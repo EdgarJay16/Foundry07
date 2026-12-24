@@ -1,6 +1,6 @@
 param(
  [string]$Blender="$PSScriptRoot\..\..\Toolchain\F07\blender-4.3.2-windows-x64\blender.exe",
- [string]$Models='0,1,2,3,4,5,6,7,w6,w7,w8,w9,w10,atlas',
+ [string]$Models='0,1,2,3,4,5,6,7,w6,w7,w8,w9,w10,w11,atlas',
  [double]$MinCommitGiB=0,
  [int]$WaitSeconds=0
 )
@@ -10,14 +10,14 @@ $ErrorActionPreference='Stop'
  $drive=[IO.DriveInfo]::new("C")
  $baseline=$drive.AvailableFreeSpace
  $queue=foreach($task in $Models.Split(',')){
-  if($task -eq 'strips'){foreach($index in 0..9){"strip$index"}}
+  if($task -eq 'strips'){foreach($index in 0..10){"strip$index"}}
   else{$task}
  }
  foreach ($model in $queue) {
-  if ($model -notmatch '^(?:[0-7]|w(?:[6-9]|10)|atlas|proof|strip[0-9])$'){throw "Unsupported job $model"}
+  if ($model -notmatch '^(?:[0-7]|w(?:[6-9]|10|11)|atlas|proof|strip(?:[0-9]|10))$'){throw "Unsupported job $model"}
   $argv=@('-b','--factory-startup','-t','2','--python-exit-code','1','--python')
   $reserve=0.6
-  if($model -match '^strip([0-9])$'){
+  if($model -match '^strip([0-9]|10)$'){
    $argv+=@('kit_atlas.py','--','--strip',$Matches[1])
   }elseif($model -eq 'atlas' -or $model -eq 'proof'){
    $argv+='kit_atlas.py'

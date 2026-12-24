@@ -42,12 +42,12 @@ body[data-range] #toast{bottom:25vh}
 .rangeAmmo b{font-size:2rem;line-height:1}
 .rangeAmmo small{color:#e6f0f6;font-weight:600;font-size:.93rem}
 .rangeAmmo.isLoading:after{content:'';position:absolute;bottom:0;left:0;background:var(--gold);height:.2rem;width:var(--progress)}
-.rangeRack{bottom:2.1vh;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:.3rem;width:min(96vw,82rem);height:var(--deck)}
+.rangeRack{bottom:2.1vh;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.3rem;width:min(96vw,82rem);height:var(--deck)}
 #practice .rangeRack button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem .35rem .3rem;gap:.28rem;background:#0b1925ed;min-width:0}
 #practice .rangeRack button[aria-pressed=true]{background:linear-gradient(135deg,#91591af5,#412e20f7);box-shadow:inset 0 .16rem var(--gold);color:#ffda92}
 #practice .rangeRack button:hover{border-color:#ffca7d}
 .rangeRack kbd{position:absolute;top:.3rem;left:.45rem;font:600 .8rem Consolas,monospace;color:#dae6ec}
-.rangeRack i{display:block;width:96%;aspect-ratio:3;background:var(--rack) center calc(var(--row)*100%/19) / 100% 2000% no-repeat;filter:drop-shadow(0 .18rem .16rem #0008)}
+.rangeRack i{display:block;width:96%;aspect-ratio:3;background:var(--rack) center calc(var(--row)*100%/20) / 100% 2100% no-repeat;filter:drop-shadow(0 .18rem .16rem #0008)}
 .rangeRack b{font-size:.87rem;letter-spacing:.018em}
 #practice.firing{--deck:clamp(3.7rem,6.8vh,5rem)}
 #practice.firing .rangeRack{width:min(92vw,71rem)}

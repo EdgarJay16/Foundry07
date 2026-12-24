@@ -218,8 +218,10 @@ export function trainMaterials(plan,textures,level){
 
 // The original sky is graded for a walled freight yard. Bring only its
 // visible lower hemisphere into a continuous marine haze on the bridge.
+const coastalSkies=new WeakMap()
 export function estuarySky(scene){
  const image=scene.background.image
+ if(coastalSkies.has(image)){scene.background=coastalSkies.get(image);return}
  const w=image.width,h=image.height,c=paper(w,h)
  c.drawImage(image,0,0,w,h)
  const fog=c.createLinearGradient(0,h*.475,0,h*.57)
@@ -230,11 +232,14 @@ export function estuarySky(scene){
  c.fillStyle=fog;c.fillRect(0,h*.475,w,h*.53)
  const t=texture(c,0)
  t.mapping=T.EquirectangularReflectionMapping
+ coastalSkies.set(image,t)
  scene.background=t
 }
 // Periodic multi-octave normal field. Mesh panel seams must never be
 // sampled as ripples. The same water texture repeats on both boundaries.
+let waveNormals
 export function swell(){
+ if(waveNormals)return waveNormals
  const size=256,N=size*size,heights=new Float32Array(N),r=generator(2237151)
  const pixels=new Uint8Array(N*4)
  for(const freq of [8,16,32,64,128]){
@@ -259,5 +264,5 @@ export function swell(){
  const t=new T.DataTexture(pixels,size,size)
  t.wrapS=t.wrapT=T.RepeatWrapping;t.generateMipmaps=true
  t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.needsUpdate=true
- return t
+ return waveNormals=t
 }

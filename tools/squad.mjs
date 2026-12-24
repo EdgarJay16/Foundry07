@@ -25,7 +25,7 @@ registerHooks({
  if(url.startsWith('embedded:'))return {shortCircuit:true,format:'module',source:packed[url.slice(9)]}
  if(url!==file.href)return next(url,context)
  return {shortCircuit:true,format:'module',source:imports+
-  '\nconst dt=1/30,randomBytes=n=>({toString:()=>Math.floor(Math.random()*4294967296).toString(16)})\n'+
+  '\nconst dt=1/30,settle=()=>{},beginSeries=()=>{},recordDeath=()=>{},recordActivity=()=>{},randomBytes=n=>({toString:()=>Math.floor(Math.random()*4294967296).toString(16)})\n'+
   server.slice(server.indexOf('const num='),server.indexOf('io.on(\'connection\''))+'\nexport {start,tick,lobby}'}
 }})
 const {start,tick,lobby}=await import(file.href)

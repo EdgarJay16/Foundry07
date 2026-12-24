@@ -1,8 +1,38 @@
 import {clamp,mix} from './world.mjs'
+// Sparse input keeps angular precision (including 0.01 mouse sensitivity).
+// Authority restores omitted zero/false fields and derives treatment from its own state.
+export function inputPacket(u,seen){
+ const packet={type:'input',round:u.round,seq:u.seq,yaw:u.yaw,pitch:u.pitch}
+ if(u.x)packet.x=u.x
+ if(u.z)packet.z=u.z
+ if(u.peek)packet.peek=u.peek
+ if(u.crouch)packet.crouch=true
+ if(u.run)packet.run=true
+ if(u.fire)packet.fire=true
+ if(u.jump)packet.jump=true
+ if(u.ads)packet.ads=true
+ if(u.gather)packet.gather=true
+ if(seen?.round===u.round)packet.ack=seen.at
+ return packet
+}
 // Measure the application round trip separately from server tick stalls.
 export class LinkMeter{
  constructor(){this.clear()}
- clear(){this.samples=[];this.p95=this.loop=this.latest=this.gap=this.last=this.high=0}
+ clear(){
+  this.samples=[];this.p95=this.loop=this.latest=this.gap=this.last=this.high=0
+  this.sent=new Map();this.acks=[];this.gaps=[]
+  this.ack95=this.gap95=this.step95=0
+ }
+ // A foreground client normally gets a world frame every 50 ms (200 in lobby).
+ // Allow several observed round trips on slow links without waiting for TCP to time out.
+ stallLimit(playing){
+  const budget=Math.max(this.p95,this.ack95,this.gap95)
+  return Math.min(playing?7500:6400,(playing?2600:3300)+budget*5)
+ }
+ input(seq,at){
+  if(this.sent.size>=64)this.sent.delete(this.sent.keys().next().value)
+  this.sent.set(seq,at)
+ }
  ping(ms){
   if(!Number.isFinite(ms)||ms<0||ms>30000)return
   this.latest=Math.round(ms)
@@ -10,10 +40,21 @@ export class LinkMeter{
   if(this.samples.length>24)this.samples.shift()
   const sorted=[...this.samples].sort((a,b)=>a-b)
   this.p95=sorted[Math.ceil(sorted.length*.95)-1]
+  const tail=a=>a.length?Math.round([...a].sort((a,b)=>a-b)[Math.ceil(.95*a.length)-1]):0
+  this.ack95=tail(this.acks);this.gap95=tail(this.gaps)
   this.gap=Math.round(this.high);this.high=0
  }
- frame(now){
-  if(this.last)this.high=Math.max(this.high,now-this.last)
+ frame(now,seq){
+  if(this.last){
+   this.high=Math.max(this.high,now-this.last)
+   this.gaps.push(now-this.last)
+   if(this.gaps.length>100)this.gaps.shift()
+  }
+  if(this.sent.has(seq)){
+   this.acks.push(now-this.sent.get(seq))
+   if(this.acks.length>100)this.acks.shift()
+   for(const key of this.sent.keys()){if(key>seq)break;this.sent.delete(key)}
+  }
   this.last=now
  }
 }

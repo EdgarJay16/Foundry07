@@ -183,7 +183,16 @@ dialog input[type=range]{padding:.31rem 0}
 
 #loadStep{float:right;color:#b0bdc3;font-size:.88rem}
 #recover{max-width:20rem}#recover button{width:100%}
-#loading{z-index:9}
+#loading{z-index:90;background:radial-gradient(ellipse at 72% 115%,#62432e70,transparent 60%),linear-gradient(123deg,#101d26,#1c303e 65%,#192631)}
+#loading::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(119deg,transparent 0 4rem,#a2cdee08 4rem 4.06rem);mask-image:linear-gradient(90deg,transparent,#000)}
+#loading .loadPanel{width:min(25rem,84vw);position:relative}
+#loading .brand{font-size:.85rem;letter-spacing:.21em;color:#acc0cb}
+#loading #loadTitle{font-size:clamp(1.6rem,3.6vw,2.6rem);font-weight:850;margin-top:.55rem;letter-spacing:.04em}
+#loading .track{width:100%;height:.22rem;background:#a7c6d331;margin:1.5rem 0 .65rem}
+#loading .track i{transition:width .19s;box-shadow:0 0 1.25rem #ffb13172}
+#loading output{font-size:1rem;color:#ffc274}
+#loading #recover{max-width:none;clear:both;line-height:1.6}
+#loading #recover button+button{margin-top:.5rem}
 
 
 #backpack{width:min(72rem,93vw);max-width:94vw;max-height:92vh;overflow:auto;background:linear-gradient(122deg,#142029f7,#0c141bf5);padding:1.65rem 2rem 1.35rem;border:1px solid #b1c4d12b;color:#edf3f6;box-shadow:0 1rem 5rem #0009;animation:bagIn .17s ease-out}

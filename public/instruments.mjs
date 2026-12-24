@@ -16,7 +16,8 @@ const silhouettes=[
  'M1 5h8l3 2h4V4h12v2h17v1h15V6h3v3h-9l3 7h-2l-4-7h-8v2H32v6h-9v-6h-5l-2 5h-4l2-6H8l-7 3z',
  'M8 6h9V4h4V2h9v2h11v3h9v3H39l-2 4h-3l1-4h-6l2 7h-5l-2-7h-4l-3 5h-4l2-6H9z',
  'M1 5h9l4 2h4V4h4V2h8v2h15l2-2h2v4h10V5h4v4H48l-5 2H32l1 6h-7l-2-6h-5l-2 5h-5l2-6H9l-8 4zM3 7v4l6-2V7z',
- 'M1 8l10-1 5 1 5-3h13V4h25V3h2v5H39v2H26l-3 2h-5l-4-2-12 5zM19 9v2h3l2-2z']
+ 'M1 8l10-1 5 1 5-3h13V4h25V3h2v5H39v2H26l-3 2h-5l-4-2-12 5zM19 9v2h3l2-2z',
+ 'M15 3l5 1 2-2h9v1h16V2h2v5H32v2h-2l-2 3h-5l-3 4h-7l4-7v-3zM24 9v2h3l1-2zM34 4v1h4V4zM40 4v1h4V4z']
 export const icon=i=>'<svg viewBox="0 0 64 18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+silhouettes[i]+'"/></svg>'
 const put=(el,str)=>{if(el.textContent!==String(str))el.textContent=str}
 const compassNames=['N','NE','E','SE','S','SW','W','NW']

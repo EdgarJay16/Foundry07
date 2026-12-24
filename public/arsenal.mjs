@@ -3,7 +3,7 @@ import {movementSpread} from './recoil.mjs'
 import {lootFor} from './distribution.mjs'
 import {suppliesKit,itemLabel} from './support.mjs'
 import {guns,loot,dir,clamp,trace,eyeHeight,eyePoint} from './world.mjs'
-import {sightRate,slots,magazine,reserve,armorCap,medCap,bagCap,has,fullRack,gunFor,part,attachments,mask,newPack,primaries,quickSlots} from './loadout.mjs'
+import {sightRate,slots,magazine,reserve,armorCap,medCap,bagCap,has,slotFull,firearms,gunFor,part,attachments,mask,newPack,primaries,quickSlots} from './loadout.mjs'
 export {reserve,armorCap,medCap,has}
 export const searchTime=.72
 // Selection keys are generated from live contents on both sides. A key never
@@ -21,7 +21,7 @@ export function entries(c){
 export function autoMount(p,t,planned=[],incoming=-1){
  const a=part(t)
  if(!a||!p.mods||!p.owned)return -1
- for(const id of [p.weapon,...quickSlots(p).slice(0,2),incoming]){
+ for(const id of [p.weapon,...quickSlots(p).slice(0,3),incoming]){
   if(a.allow.includes(id)&&(has(p,id)||id===incoming)&&!(mask(p,id)&slots[a.slot])&&
      !planned.some(m=>m.i===id&&part(m.t).slot===a.slot))return id
  }
@@ -33,7 +33,7 @@ export function supplies(p,l,key='',automatic=true){
  const rounds=(i,n)=>{add.ammo[i]=Math.max(0,Math.min(reserve[i]-(p.ammo[i]||0),n||0))}
  if(g>=0){
   if(!has(p,g)){
-   if(g!==2&&fullRack(p))return null
+   if(slotFull(p,g))return null
    add.gun=g
   }
   rounds(g,(g===10?6:guns[g].mag)*(add.gun===-1?1:2))
@@ -46,7 +46,7 @@ export function supplies(p,l,key='',automatic=true){
  else if(part(t))add.parts.push(t)
  else if(t===5){
   const {rounds:bank,gun,parts=[],extra=[]}=l.contents
-  add.gun=[gun,...extra].find(i=>i>=0&&(!key||key==='g'+i)&&(i===2||!fullRack(p))&&!has(p,i))??-1
+  add.gun=[gun,...extra].find(i=>i>=0&&(!key||key==='g'+i)&&!slotFull(p,i)&&!has(p,i))??-1
   for(let i=0;i<guns.length;i++){
    if(i===add.gun||has(p,i)&&(!key||key==='a'+i))rounds(i,bank[i])
   }
@@ -98,11 +98,11 @@ export function transfer(p,l,add){
 }
 export function fallen(p){
  const pack=newPack(p),c=pack.contents
- const weapons=[...primaries,2].filter(i=>has(p,i)).sort((a,b)=>Number(b===p.weapon)-Number(a===p.weapon))
+ const weapons=firearms.filter(i=>has(p,i)).sort((a,b)=>Number(b===p.weapon)-Number(a===p.weapon))
  c.gun=weapons.shift()??-1;c.extra=weapons
  c.rounds=reserve.map((_,i)=>i===3?0:(p.ammo[i]||0)+(p.mags[i]||0))
  c.parts=[...(p.bag||[])]
- for(const i of primaries)for(const a of attachments)if(mask(p,i)&a.bit)c.parts.push(a.id)
+ for(const i of firearms)for(const a of attachments)if(mask(p,i)&a.bit)c.parts.push(a.id)
  for(const a of suppliesKit)c[a.key]=p[a.key]||0
  return pack
 }

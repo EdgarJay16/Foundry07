@@ -1,8 +1,8 @@
 import {guns} from './world.mjs'
 import {arenaName,campus,train} from './arena.mjs'
 import {maps,duelTarget} from './operations.mjs'
-const sites=train?(await import('./train.mjs')).trainBriefings:campus?.campusBriefings
-const sectors=sites?sites.map(([cn,en,a,b],i)=>({view:i+1,label:[cn,en],desc:[a,b]})):[
+import {trainBriefings} from './train.mjs'
+const foundrySectors=[
  {view:1,label:['南部货场','Freight yard'],desc:['集装箱和铁路平车之间适合近距离交火。利用货柜端墙换弹，沿轨道向厂房侧门推进。','Use the ends of containers to reload. Follow the tracks to the side entrances.']},
  {view:2,label:['铸造大厅','Foundry hall'],desc:['从两翼楼梯登上吊车梁。控制室能观察厂内通道，屋顶通往北面的天桥。','Stairs on either flank reach the crane girders. The roof leads to the northern bridge.']},
  {view:6,label:['吊车梁通道','Crane girders'],desc:['黄扶手标出厂房内的高架通道。先看对侧楼梯，再沿梁下的设备掩护转移。','Yellow rails trace the elevated walkways. Check the opposite stairs before crossing under the girders.']},
@@ -29,8 +29,9 @@ function overview(L){
   L('可选地面出发或空降。落地只有战术刀，先找枪和弹药，再沿掩体转移。','Choose a ground start or an air drop. You carry only a knife. Find a gun and ammo before moving out.'),
   L('安全区随机收缩三次。跟随白圈提前转移，最后一名幸存者获胜。','The zone shrinks three times. Move toward the next safe area early. Last survivor wins.')]
 }
-const order=[4,9,0,6,1,8,7,5,10,2,3]
+const order=[4,9,0,6,1,8,7,5,10,2,11,3]
 export function briefing(L,weaponLabel){
+ let sectors=foundrySectors
  const nav=document.createElement('nav')
  nav.id='operations';document.getElementById('bar').insertBefore(nav,document.querySelector('.tools'))
  const stage=document.createElement('div')
@@ -50,7 +51,11 @@ export function briefing(L,weaponLabel){
  }
  nav.onclick=e=>{const dest=e.target.closest('button')?.dataset.page;if(dest)go(dest)}
  function screen(name,show){
-  if(name==='field'&&here!==name)sector=-1
+  if(name==='field'&&here!==name){
+   sector=-1
+   const sites=train?trainBriefings:campus?.campusBriefings
+   sectors=sites?sites.map(([cn,en,a,b],i)=>({view:i+1,label:[cn,en],desc:[a,b]})):foundrySectors
+  }
   here=name;go=show
   const armed=name==='arsenal',field=name==='field'
   nav.hidden=!['home','field','arsenal','customize'].includes(name)
@@ -61,7 +66,7 @@ export function briefing(L,weaponLabel){
   const g=guns[order[weapon]],strike=g.pellets?g.damage+' × '+g.pellets:g.damage
   stage.innerHTML='<div class="spin" tabindex="0" role="slider" aria-label="'+L('旋转武器','Rotate weapon')+'" aria-valuemin="0" aria-valuemax="360" aria-valuenow="'+degrees()+'"><span>↔　'+L('拖动查看','Drag to inspect')+'　 /　 '+L('双击复位','Double click to reset')+'</span></div>'
   const list=(arr,labels)=>'<div class="armStats">'+arr.map((v,j)=>'<div><small>'+L(...labels[j])+'</small><strong>'+v+'</strong></div>').join('')+'</div>'
-  return '<div class="lineTitle">'+L('武器库','Armory')+'　 /　 '+n(weapon)+'　—　11</div><h2 class="gunTitle">'+g.name+'</h2><div class="category">'+weaponLabel(order[weapon])+'</div>'+
+  return '<div class="lineTitle">'+L('武器库','Armory')+'　 /　 '+n(weapon)+'　—　'+order.length+'</div><h2 class="gunTitle">'+g.name+'</h2><div class="category">'+weaponLabel(order[weapon])+'</div>'+
    list([strike,g.range+' m',order[weapon]===3?'—':g.mag,order[weapon]===3?'—':g.load+' s'],[['基础伤害','Damage'],['有效射程','Range'],['弹匣容量','Magazine'],['换弹时间','Reload']])+
    '<div class="armList">'+order.map((id,i)=>'<button data-item="'+i+'" aria-pressed="'+(i===weapon)+'" class="'+(i===weapon?'active':'')+'"><b>'+guns[id].name+'</b><small>'+weaponLabel(id)+'</small></button>').join('')+action('home',L('返回大厅','Back to play'))+'</div><p class="disclaimer">'+L('仅供检视。入场时只携带战术刀。','Inspect only. You deploy with a knife.')+'</p>'
  }

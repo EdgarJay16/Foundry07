@@ -37,6 +37,7 @@ const profiles={
  // Independent manual action and sidearm, retaining the original bolt/slide rigs.
  bolt:{...AK,family:'bolt',climb:3.18,side:.16,cap:6,returnRate:6.6,stroke:.078,lift:4.15,bank:.89,mass:1.24,settle:.30,pulses:[]},
  pistol:{...UMP,family:'pistol',climb:1.08,side:.22,cap:5,returnRate:7.4,stroke:.036,lift:2.9,bank:.52,delay:.20,settle:.14,pulses:[]},
+ revolver:{...UMP,family:'pistol',climb:2.28,side:.31,cap:6,returnRate:6.7,stroke:.056,lift:7.6,bank:.61,delay:.18,settle:.223,pulses:[]},
  blade:{family:'blade',mass:.9,settle:.1}
 }
 export const handling=guns.map(({id})=>Object.freeze(profiles[id]))
@@ -93,7 +94,8 @@ export class WeaponRecoil {
   this.yaw+=x;this.pitch+=y
   return {yaw:wrap(yaw+dx-x),pitch:clamp(pitch+dy-y,-maxPitch,maxPitch)}
  }
- // Both the camera and each outgoing 30 Hz command sample this same ray.
+ // Outgoing commands and the sight sample this ray. The world camera
+ // stays on the unmodified look angles.
  // Finish the eye follow before the earliest possible next shot, including
  // short cycles caused by fractional cadence. Never smooth mouse travel.
  aim(yaw,pitch){

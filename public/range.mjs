@@ -1,10 +1,10 @@
 // Local practice only. This module never receives a socket or a room.
-import {guns,move,clamp,eyePoint,box} from './world.mjs'
+import {guns,move,clamp,eyePoint,box,blocks} from './world.mjs'
 import {freshLoadout,capacity,part,slots,reloadTime,armorCap} from './loadout.mjs'
 import {advanceHandling,applyDamage,resolveShot,cycleDelay,decayDelay} from './arsenal.mjs'
 
-export const rack=[4,9,0,1,8,7,5,10,6,2,3]
-export const hotkeys=['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus']
+export const rack=[4,9,0,1,8,7,5,10,6,2,3,11]
+export const hotkeys=['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal']
 export const line={x:115,y:12,z:80}
 export const paper={x:5.7,y:1.62,distance:10,size:3.2}
 const lanes=[[-3.3,5],[0,10],[-4.9,15,1.62],[4.6,20],[-4.6,40]]
@@ -12,9 +12,10 @@ const dt=1/30
 
 // Raised above the foundry. Register the exact same boxes for walking, lean,
 // bullet intersection and rendering, once on the dedicated practice page.
-let deck
+let deck,deckWorld
 export function installDeck(){
- if(deck)return deck
+ if(deckWorld===blocks)return deck
+ deckWorld=blocks
  deck=[]
  function solid(x,y,z,w,h,d,material,tag){
   deck.push(box(line.x+x,line.y+y,line.z+z,w,h,d,material,tag))

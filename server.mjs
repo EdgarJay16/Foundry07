@@ -1,11 +1,12 @@
 import {train,school,outsideZone,capacity as seats,isSchoolCode,isTrainCode,stageSeconds,matchSeconds,levelOf,floorOrder,evacuation,floorGuide} from './public/arena.mjs'
 import {child,Rooms,route} from './arena-host.mjs'
+import {createCareer,beginSeries,finishSeries,recordDeath,recordActivity} from './ws/career.mjs'
 import {lootFor} from './public/distribution.mjs'
 import {encodeSnapshot,wireVersion} from './public/wire.mjs'
 import {normalizeLook} from './public/outfit.mjs'
 import {flightPlan,advance} from './public/deploy.mjs'
 import {groundPlate,interrupt,beginUse,advanceUse,itemAction,suppliesKit} from './public/support.mjs'
-import {reloadTime,part,mask,capacity,fit,mountPlan,discard,freshLoadout,armorCap,attachments,gunFor,primaries,slots} from './public/loadout.mjs'
+import {reloadTime,part,mask,capacity,fit,mountPlan,discard,freshLoadout,armorCap,attachments,gunFor,primaries,firearms,isSidearm,quickSlots,slots} from './public/loadout.mjs'
 import http from 'node:http'
 import {createReadStream,statSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
@@ -19,9 +20,12 @@ import {path} from './navigation.mjs'
 const privateHost=process.env.F07_PRIVATE_HOST==='1'
 const cloud=process.env.F07_ORIGIN?(await import('./cloud/service.mjs')).createCloud():null
 if(cloud&&privateHost)throw Error('Conflicting hosting modes')
+const career=createCareer({child,cloud,privateHost})
+const settle=(room,abandoned=false)=>finishSeries(room,school?'school':train?'train':'foundry',career,abandoned)
 const root=fileURLToPath(new URL('./public/',import.meta.url))
 const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.css':'text/css','.wav':'audio/wav'}
 export const server=http.createServer((req,res)=>{
+ if(career.handle?.(req,res))return
  if(cloud&&cloud.handle(req,res))return
  if(privateHost&&req.headers.host!=='127.0.0.1:'+server.address().port){res.writeHead(403).end();return}
  let p
@@ -44,7 +48,8 @@ const io=new WebSocketServer({server,maxPayload:2048,verifyClient:cloud?info=>cl
  const host='127.0.0.1:'+server.address().port
  return req.headers.host===host&&origin==='http://'+host&&['/','/direct'].includes(req.url)
 }:undefined}), rooms=new Rooms(),dt=1/30
-route(io,cloud,privateHost)
+if(!child)io.addListener('connection',career.attach)
+route(io,cloud,privateHost,career.settle)
 if(privateHost){
  const {attachFriends}=await import('./tools/host.mjs')
  await attachFriends(io,server,rooms)
@@ -54,7 +59,7 @@ const num=(x,l=1)=>Number.isFinite(x)?clamp(x,-l,l):0
 const token=()=>randomBytes(18).toString('hex')
 const send=(ws,msg)=>{if(ws?.readyState===1&&ws.bufferedAmount<262144)ws.send(JSON.stringify(msg))}
 const empty=()=>({x:0,z:0,yaw:0,pitch:0})
-const botNames=['ARGON','VESPER','CINDER','LARCH','QUARTZ','KITE','FALCON']
+const botNames=['ARGON','VESPER','CINDER','LARCH','QUARTZ','KITE','FALCON','ORBIT']
 const rnum=(a,b)=>a+Math.random()*(b-a)
 function reset(p){
  Object.assign(p,spawns[p.id],{hp:100,armor:0,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,plating:false,plateSite:null,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,moveCone:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})
@@ -65,6 +70,7 @@ function reset(p){
 function broadcast(r,m){for(let p of r.players)send(p.ws,m)}
 function action(r,kind,data={}){broadcast(r,{event:kind,...data})}
 function lobby(r){
+ r.warm=null
  if(train){
   r.scores=[0,0];r.duelRound=0;r.totals=[{},{}];r.pause=0;r.elapsed=0;r.lastWin=null
  }
@@ -72,6 +78,27 @@ function lobby(r){
  r.feed=[];r.serial=0;r.seed=0;r.loot=loot;r.phase='lobby';r.players=r.players.filter(p=>!p.bot&&(p.ws||p.token&&Date.now()-p.left<=12000))
  r.players.forEach((p,i)=>{p.id=i;reset(p);send(p.ws,{event:'seat',id:i})})
  r.host=host?.ws?host.id:0;r.winner=null;r.time=0;r.zone={x:0,z:0,r:initialRadius,stage:0,left:0,...(train?{duel:{target:r.target||1,score:r.scores,number:0}}:{})};r.items=[];r.drops=[]
+}
+// Clients opt in on their opening packet. Until everyone has drawn a frame
+// after the host's request, no match exists and nobody can take damage.
+function requestStart(r){
+ if(r.warm)return
+ if(!r.players.some(p=>p.ws?.readyGate))return start(r)
+ const id=r.gateSerial=(r.gateSerial||0)+1
+ r.warm={id,until:Date.now()+30000}
+ r.zone.warm={id,total:r.players.length,ready:0,left:30}
+ r.snapshotDue=0
+}
+function checkStart(r){
+ const {id,until}=r.warm
+ const left=Math.ceil((until-Date.now())/1000)
+ const ready=r.players.filter(p=>p.ws&&(!p.ws.readyGate||p.ws.prepared===id)).length
+ const total=r.players.length
+ r.zone.warm={id,ready,total,left}
+ if(left>0&&(ready!==total||!total))return
+ r.warm=null;delete r.zone.warm
+ if(total&&ready===total)start(r)
+ else action(r,'launchTimeout')
 }
 function start(r){
  if(train){r.duelRound++;r.pause=0;r.lastWin=null;r.waitUntil=0;r.forfeit=null}
@@ -85,6 +112,7 @@ function start(r){
  }
  // Each rematch gets a fresh independent layout. Only its seed and pickup
  // bitmap go over the wire. The loopback fixture injects a fixed range.
+ if(!train||r.duelRound===1)beginSeries(r)
  r.seed=flightPlan.fixed?0:parseInt(randomBytes(4).toString('hex'),16)||1
  r.loot=lootFor(r.seed)
  const plan=flightPlan(Math.random,r.players,r.loot,r.seed)
@@ -130,7 +158,7 @@ const itemAt=(r,i)=>i<loot.length?r.loot[i]:r.drops[i-loot.length]
 function collect(r,p,i,l,add){
  r.items[i]=transfer(p,l,add)
  if(l.t===5)l.rev=++r.serial
- if(add.gun>=0&&(l.t!==5||p.weapon===3)&&(!p.bot||p.weapon===3||p.weapon===2))equip(p,add.gun)
+ if(add.gun>=0&&(l.t!==5||p.weapon===3)&&(!p.bot||p.weapon===3||isSidearm(p.weapon)))equip(p,add.gun)
  p.nGrab++
  send(p.ws,{event:'grab',t:l.t,add,i})
 }
@@ -235,7 +263,7 @@ function inventory(r,p,m){
   if(typeof m.key!=='string'||m.key.length>9||l.t!==5&&m.key)return 'changed'
   if(m.mount!==undefined){
    const t=l.t===5?Number(m.key.slice(1)):l.t,a=part(t)
-   if(!a||l.t===5&&m.key!=='p'+t||!primaries.includes(m.mount)||!has(p,m.mount))return 'changed'
+   if(!a||l.t===5&&m.key!=='p'+t||!a.allow.includes(m.mount)||!has(p,m.mount))return 'changed'
    if((mask(p,m.mount)&slots[a.slot])!==m.replacing)return 'changed'
    const add=supplies({...p,bag:[]},l,m.key,false)
    if(!add||add.parts.length!==1||add.parts[0]!==t)return 'changed'
@@ -248,12 +276,12 @@ function inventory(r,p,m){
   }
   if(l.t===3)return p.armor>=armorCap?'reserve':fitPlate(p,m.i)
   let add=supplies(p,l,m.key)
-  if(!add&&primaries.includes(m.swap)&&has(p,m.swap)){
+  if(!add&&firearms.includes(m.swap)&&has(p,m.swap)){
    // Validate every precondition before detaching a weapon. The old gun,
    // remaining rounds and installed parts are placed together at the feet.
    const owned=p.owned.slice();owned[m.swap]=false
    add=supplies({...p,owned},l,m.key)
-   if(!add||!primaries.includes(add.gun)||has(p,add.gun))return 'full'
+   if(!add||!firearms.includes(add.gun)||isSidearm(add.gun)!==isSidearm(m.swap)||has(p,add.gun))return 'full'
    const site=canDiscard(r,p)&&packSite(r,p)
    if(!site)return 'busy'
    const pack=discard(p,'weapon',m.swap)
@@ -274,15 +302,19 @@ function inventory(r,p,m){
   if(Math.abs(p.vy)>.01||blocked(p.x,p.z,floor(p.x,p.z,p.y),.18,.41))return 'busy'
   const site=packSite(r,p)
   if(!site)return 'full'
+  if(m.kind==='weapon'&&m.expected!==undefined){
+   const i=m.i,v=m.expected
+   if(!Number.isInteger(i)||!Array.isArray(v)||v[0]!==p.mods[i]||v[1]!==p.mags[i]||v[2]!==p.ammo[i])return 'changed'
+  }
   const pack=discard(p,m.kind,m.i)
   if(!pack)return 'missing'
   placePack(r,p,pack,site)
-  if(m.kind==='weapon'&&m.i===p.weapon)equip(p,has(p,2)?2:3)
+  if(m.kind==='weapon'&&m.i===p.weapon)equip(p,quickSlots(p).find(i=>has(p,i))??3)
  }
  p.inventoryNext=r.time+.12
  return 'ok'
 }
-// Only five events per round. Maintain an ordered cursor per connection.
+// Maintain an ordered cursor per connection across every elimination.
  // Never replay sounds or damage. The receiver ages each notice by match time.
 function flushFeed(r,p,live=0){
  const ws=p.ws
@@ -299,6 +331,7 @@ function damage(r,p,amt,k=null,head=false){
   send(p.ws,{event:'hurt',x:k.x,z:k.z})
  }
  if(p.hp<=0){
+  recordDeath(r,p,k)
   interrupt(p);p.search=null;p.load=0;p.drop=null
   if(k)k.kills++
   p.place=r.players.filter(q=>q.hp>0).length+1;p.survival=Math.max(0,Math.floor(r.time))
@@ -319,7 +352,7 @@ function fire(r,p){
  const {x,y,z}=eyePoint(p),from=[x,y,z],bits=mask(p)
  // Queue a fixed sound origin with a limited range. Never use an unheard
  // player's live position while routing toward an old report.
- p.noise={x:p.x,y:p.y,z:p.z,at:r.time,reach:i===3?5:bits&32?19:i===2?34:i===6?63:48}
+ p.noise={x:p.x,y:p.y,z:p.z,at:r.time,reach:i===3?5:bits&32?19:i===2?34:i===11?46:i===6?63:48}
  const rewind=Math.round(clamp(p.bot?0:(p.rtt||0)/2000+.053,0,.2)*30)
  const targets=r.players.filter(q=>q!==p&&q.hp>0&&q.drop?.stage!==1).map(q=>[q,q.history.at(-1-rewind)||q])
  const {hit,shot}=resolveShot(p,targets,from,(target,n,head)=>damage(r,target,n,p,head),!!p.ws)
@@ -363,8 +396,8 @@ function supplyGoal(r,p){
   const g=gunFor(l.t),a=part(l.t)
   let weight=Infinity
   if(g>=0&&!has(p,g)){
-   if(p.weapon===3)weight=g===2?3:0
-   else if(g!==2&&primaries.filter(i=>has(p,i)).length<2)weight=p.weapon===2?-4:3
+   if(p.weapon===3)weight=isSidearm(g)?3:0
+   else if(!isSidearm(g)&&primaries.filter(i=>has(p,i)).length<2)weight=isSidearm(p.weapon)?-4:3
   }else if(p.weapon!==3){
    if(l.t===3&&p.armor<45)weight=-3
    else if((l.t===14||l.t===17)&&!p.repairs&&!p.plates)weight=p.armor<40?-1:2
@@ -542,7 +575,7 @@ function brain(r,p){
   u.ads=p.weapon!==3&&!p.load;u.run=false
   if(t>p.react&&Math.abs(offset)<.058&&Math.abs(u.pitch-elevation)<.113&&d<guns[p.weapon].range){
    u.fire=true
-   if(p.cd<=dt&&!p.load&&!p.heal&&++p.burst>=[2,6,3,2,5,2,1,9,7,4,2][p.weapon]){p.burst=0;p.react=t+(p.weapon===6?1.22:rnum(.44,.97));p.side*=-1}
+   if(p.cd<=dt&&!p.load&&!p.heal&&++p.burst>=[2,6,3,2,5,2,1,9,7,4,2,2][p.weapon]){p.burst=0;p.react=t+(p.weapon===6?1.22:rnum(.44,.97));p.side*=-1}
   }
   if(inside&&(!train||Math.abs(p.y-q.y)<1.2&&(d>4||t-p.underFire<1.3))&&d<Math.min(36,guns[p.weapon].range*.86)&&p.weapon!==3){
    const w=p.side*(.55+.22*Math.cos(t*3.6)),v=d<8?-.63:d>25?.36:0
@@ -564,10 +597,11 @@ function brain(r,p){
   u.yaw+=clamp(angleGap(Math.atan2(u.x,-u.z),u.yaw)*.29,-.117,.117)
   u.pitch*=.87
  }else if(!p.heal)u.yaw+=dt*.48
- if(!p.mags[p.weapon]&&!p.ammo[p.weapon])equip(p,[4,9,7,8,1,0,6,5,10,2,3].find(i=>has(p,i)&&(p.mags[i]||p.ammo[i])))
+ if(!p.mags[p.weapon]&&!p.ammo[p.weapon])equip(p,[4,9,7,8,1,0,6,5,10,11,2,3].find(i=>has(p,i)&&(p.mags[i]||p.ammo[i])))
  if(p.weapon===3&&engaged&&(distance(p,q)<3.8||!n)){u.x=q.x-p.x;u.z=q.z-p.z;u.run=true;u.ads=false}
 }
 function tick(r){
+ if(r.phase==='lobby'&&r.warm)return checkStart(r)
  if(r.phase!=='play')return
  if(train&&r.pause>0){
   // Wait out a transient loss before dealing a new rack of weapons.
@@ -576,7 +610,7 @@ function tick(r){
    const victor=r.players[1-lost.id]
    r.forfeit=lost.id;r.waitUntil=0
    victor.place=1;lost.place=2;r.phase='end';r.pause=0;r.winner=victor.id;r.zone=zone(r)
-   action(r,'end',{winner:r.winner});return
+   settle(r);action(r,'end',{winner:r.winner});return
   }
   r.waitUntil=lost?lost.left+30000:0
   if(!lost)r.pause-=dt
@@ -597,6 +631,7 @@ function tick(r){
    u={...empty(),yaw:p.yaw,pitch:p.pitch,crouch:p.crouch>.5,seq:p.receivedSeq}
    p.input=u;p.queue.length=0
   }
+  if(r.series)recordActivity(r,p,u,dt)
   p.seq=u.seq||p.seq;p.yaw=u.yaw;p.pitch=u.pitch
   if(p.drop){
    advance(p,u,dt);u.jump=false
@@ -620,7 +655,10 @@ function tick(r){
   p.ads=!!u.ads&&!p.load&&!p.heal
   p.pace=Math.min(1,Math.hypot(u.x,u.z))
   const oldX=p.x,oldZ=p.z
-  if(p.heal||p.load||u.fire||u.ads)u.jump=false
+  // Derive these restrictions here. Never trust a client movement multiplier.
+  u.treat=p.heal>0
+  if(u.treat){u.run=false;u.ads=false}
+  if(p.plating||p.load||u.fire&&!p.ads)u.jump=false
   move(p,u,dt);u.jump=false
   if(p.climb){p.ads=false;u.fire=false;u.gather=false;p.search=null}
   if(train&&(p.y<-.36||Math.abs(p.x)>3.18||Math.abs(p.z)>46.58)){
@@ -683,6 +721,7 @@ function tick(r){
   }
   r.phase='end';r.winner=live[0]?.id??null
   for(let p of live.slice(1).reverse())damage(r,p,200)
+  settle(r)
   action(r,'end',{winner:r.winner})
  }
 }
@@ -751,8 +790,9 @@ io.on('connection',ws=>{
   if(!m||typeof m!=='object')return
   if(m.type==='ping'){send(ws,{event:'pong',at:num(m.at,1e12)});return}
   if(!p){
+   // New gun IDs, deck and seat indices must agree with the client's seed.
+   if((ws.roomLimit||m.wire!==undefined)&&m.wire!==wireVersion){err('version');ws.close(1008);return}
    if(ws.roomLimit){
-    if(m.wire!==wireVersion){err('version');ws.close(1008);return}
     if(m.type==='create'&&!rooms.reserve(ws.roomLimit)){err('busy');ws.close(1013);return}
     if(m.type!=='create'&&(typeof m.code!=='string'||!/^([A-F0-9]{6})$/.test(m.code))){err('missing');ws.close(1008);return}
    }
@@ -779,35 +819,39 @@ io.on('connection',ws=>{
     if(m.type==='resume'){
      if(typeof m.token!=='string'||m.token.length!==36)return err('expired')
      let old=r.players.find(q=>!q.bot&&q.token===m.token&&(q.ws||Date.now()-q.left<=(r.phase==='lobby'?12000:30000)))
-     if(!old)return err('expired')
+     if(!old||old.account!==ws.account)return err('expired')
      // A duplicated tab must not get into an endless reconnect contest.
      // Detach first, since an in-page peer can fire close synchronously.
      const previous=old.ws
      p=old;old.ws=ws
      if(previous){send(previous,{event:'replaced'});previous.close()}
-    }else if(r.phase!=='lobby'||r.players.length>=seats)return err('full')
+    }else if(r.phase!=='lobby'||r.warm||r.players.length>=seats)return err('full')
+    else if(ws.account&&r.players.some(q=>q.account===ws.account))return err('duplicate')
    }else return
    if(!p){
     p={id:r.players.length,name:(typeof m.name==='string'?m.name:'').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,14)||'Operator '+(r.players.length+1),token:token()}
+    p.account=ws.account
     p.look=normalizeLook(m.look,p.id);p.air=!school&&!train&&m.air===true
     r.players.push(p);reset(p)
    }
    clearTimeout(unclaimed);ws.pongAt=Date.now();ws.compact=m.wire===wireVersion
    ws.deltas=ws.compact&&m.deltas===1
+   ws.readyGate=m.readyGate===1
    p.ws=ws;p.last=Date.now();p.queue=[];p.input={...empty(),yaw:p.yaw,pitch:p.pitch};p.seq=p.receivedSeq=0;p.rtt=0;p.probe=null;if(r.unused||(ws.share&&r.friendPass))r.host=p.id;r.unused=0
    if(m.type==='resume'&&m.round===r.round&&Number.isInteger(m.seen))p.feedSent=clamp(m.seen,0,r.feed?.length||0)
-   send(ws,{event:'joined',code:r.code,token:p.token,id:p.id})
+   send(ws,{event:'joined',code:r.code,token:p.token,id:p.id,ackInputs:true})
    ws.share?.(r)
    snapshot(r);return
   }
   if(p.ws!==ws)return
   if(m.type==='answer'&&ws.answer){ws.answer(m.id,m.signal);return}
-  if(m.type==='seen'&&(ws.guest||ws.roomLimit)){
+  if((ws.guest||ws.roomLimit)&&(m.type==='seen'||m.type==='input'&&Number.isFinite(m.ack))){
+   const at=m.type==='seen'?m.at:m.ack
    if(ws.flight&&m.round===ws.frameRound){
-    const i=ws.flight.findIndex(entry=>entry.time===m.at)
+    const i=ws.flight.findIndex(entry=>entry.time===at)
     if(i!==-1){ws.flight.splice(0,i+1);ws.pongAt=Date.now()}
    }
-   return
+   if(m.type==='seen')return
   }
   if(m.type==='leave'){
    if(ws.share)r.friendPass=null
@@ -817,7 +861,7 @@ io.on('connection',ws=>{
     // Only a disconnected player can need the grace period. Release a
     // deliberately vacated slot before confirming closure to the client.
     if(r.players.some(q=>q.token))r.unused=Date.now()
-    else rooms.delete(r.code)
+    else{settle(r,true);rooms.delete(r.code)}
    }
    else if(p.id===r.host)r.host=other.id
    if(r.phase==='play'&&!r.pause&&p.hp&&r.players.filter(q=>q.hp).length>1)damage(r,p,200)
@@ -832,7 +876,10 @@ io.on('connection',ws=>{
   // Check before receivedSeq or any inventory state can change.
   if(m.round!==undefined&&m.round!==(r.round||0))return
   if(m.type==='entry'&&r.phase==='lobby'){p.air=!school&&!train&&m.air===true;return}
-  if(p.id===r.host&&m.type==='start'&&r.phase==='lobby')start(r)
+  if(m.type==='prepared'&&r.warm&&m.gate===r.warm.id){
+   ws.prepared=m.gate;return
+  }
+  if(p.id===r.host&&m.type==='start'&&r.phase==='lobby')requestStart(r)
   if(p.id===r.host&&m.type==='again'&&r.phase==='end')lobby(r)
   if(r.phase!=='play'||p.hp<=0||r.pause>0||p.climb&&m.type!=='input')return
   if(m.type==='input'){
@@ -846,6 +893,10 @@ io.on('connection',ws=>{
     if(lost.fire)p.queue[0].fire=true
    }
   }else if(r.time>=0&&!p.drop){
+   if(m.type==='cancelUse'){
+    if(p.heal>0&&m.use===p.use)interrupt(p)
+    return
+   }
    if(itemAction(m.type)||['fit','discard','loot'].includes(m.type)){
     const result=inventory(r,p,m)
     send(p.ws,{event:'inventory',result})
@@ -876,9 +927,17 @@ function wsAlive(ws){
 let last=performance.now(),debt=0
 setInterval(()=>{
  let now=performance.now(),gap=now-last;debt+=Math.min(300,gap)*speed;last=now
- while(debt>=dt*1000){for(let r of rooms.values())tick(r);debt-=dt*1000}
+ while(debt>=dt*1000){
+  for(let r of rooms.values()){
+   if(r.phase!=='play'){tick(r);continue}
+   const started=performance.now()
+   tick(r)
+   ;(r.costs??=[]).push(performance.now()-started)
+  }
+  debt-=dt*1000
+ }
  for(let r of rooms.values()){
-  if(r.unused&&Date.now()-r.unused>(r.players.some(p=>p.token)?35000:1000)){rooms.delete(r.code);continue}
+  if(r.unused&&Date.now()-r.unused>(r.players.some(p=>p.token)?35000:1000)){settle(r,true);rooms.delete(r.code);continue}
   if(r.phase==='lobby'&&r.players.some(q=>!q.ws&&Date.now()-q.left>12000)){
    const host=r.players[r.host]
    r.players=r.players.filter(q=>q.ws||Date.now()-q.left<=12000)
@@ -888,10 +947,14 @@ setInterval(()=>{
   r.maxGap=Math.max(r.maxGap||0,gap)
   if(now>=(r.probeDue??0)){
    r.probeDue=now+1500
+   const costs=r.costs||[]
+   costs.sort((a,b)=>a-b)
+   const step95=Math.round((costs[Math.ceil(costs.length*.95)-1]||0)*100)/100
+   costs.length=0
    for(const p of r.players)if(p.ws){
     if(wsAlive(p.ws)===false)continue
     p.probe={n:randomBytes(5).toString('hex'),at:performance.now()}
-    send(p.ws,{event:'probe',n:p.probe.n,loop:Math.round(r.maxGap)})
+    send(p.ws,{event:'probe',n:p.probe.n,loop:Math.round(r.maxGap),step95})
    }
    r.maxGap=0
   }

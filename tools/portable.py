@@ -43,6 +43,8 @@ function randomBytes(n){
 }
 export function referee(roomCode){
  if(!/^[A-F0-9]{6}$/.test(roomCode)||isSchoolCode(roomCode)!==school||isTrainCode(roomCode)!==train)throw Error('Invalid room code')
+ // A peer referee is untrusted for account earnings. It owns only the match.
+ const settle=()=>{},beginSeries=()=>{},recordDeath=()=>{},recordActivity=()=>{}
  const io={on(_,cb){this.accept=cb}},rooms=new Map(),dt=1/30,speed=1
  // Only the local owner creates the room. Reject any remote reservation.
  rooms.reserve=()=>false
@@ -92,7 +94,7 @@ def sources(root, site=False):
     modules['navigation.mjs']=read(root/'navigation.mjs').replace('./public/','./')
     modules['portable-core.mjs']=simulation(root)
     modules['portable.mjs']=read(root/'tools/portable.mjs')
-    modules['game.mjs']=client(modules['game.mjs'])
+    modules['game.mjs']=replace(client(modules['game.mjs']),"careerPanel(L,dresser,webPlay&&!friendHome)","careerPanel(L,dresser,false)")
     home=replace(modules['operations.mjs'],'创建房间后，点击房间码即可邀请好友。','创建或加入即通过公共信令建立直连，对方可能看到你的网络地址。')
     modules['operations.mjs']=replace(home,'Create a room and click its code to invite friends.','Rooms use public signaling. Peers may see your IP address.')
     html=styles(public, read(public/'index.html'),site)
@@ -103,7 +105,8 @@ def sources(root, site=False):
     render=replace(modules['render.mjs'],"'assets/'+file+'?retry'",'f07Asset(file)')
     render=replace(render,"'assets/'+file",'f07Asset(file)')
     anchor=' let [sky,vapor,halo,yard]=textures'
-    modules['render.mjs']=replace(render,anchor," for(const file of new Set([...names,...rigs.map(k=>k+'.glb')]))f07Release(file)\n"+anchor)
+    # A different map may need an omitted texture later in the same document.
+    modules['render.mjs']=replace(render,anchor," for(const file of new Set([...names,...rigs.map(k=>k+'.glb')]))if(pool.assets.has(file))f07Release(file)\n"+anchor)
     modules['sound.mjs']=replace(modules['sound.mjs'],"'assets/'+(field?'field/':'')+key+'.wav'","f07Asset((field?'field/':'')+key+'.wav')")
     html=re.sub('<script type="importmap">.*?</script>','',html,flags=re.S)
     head,run=html.split('<script type="module">')

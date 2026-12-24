@@ -3,7 +3,7 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from '../public/vendor/GLTFLoader.js'
 import {install,mounts,accessory,muzzleZ,walnut} from '../public/furniture.mjs'
 import {actor,firstPerson} from '../public/rig.mjs'
-import {attachments,primaries} from '../public/loadout.mjs'
+import {attachments,primaries,firearms} from '../public/loadout.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
@@ -87,6 +87,41 @@ async function inspectReload(weapons){
  }
  assert(maxTravel<.09,'left hand discontinuity '+maxTravel)
  console.log('TW-2, 205 reload samples, largest 10ms palm movement in mm',Math.round(maxTravel*1000))
+ const wheel=weapons[11],drum=wheel.getObjectByName('F07_Drum'),crane=wheel.getObjectByName('F07_Crane')
+ const shells=wheel.getObjectByName('F07_Magazine'),hammer=wheel.getObjectByName('F07_Hammer')
+ const seatAt=drum.position.clone(),radius=seatAt.distanceTo(crane.position)
+ scene.add(wheel)
+ state.weapon=11;state.bits=0;state.loading=state.reload=0
+ function sample(){
+  wheel.position.set(.151,-.152-.12*state.loading,-.419)
+  wheel.rotation.set(-.47*state.loading,.098+.31*state.loading,-.08-state.loading*.72)
+  fp.update(state,.01,0,wheel)
+  const palm=arm.getWorldPosition(new T.Vector3())
+  if(lastPalm)maxTravel=Math.max(maxTravel,palm.distanceTo(lastPalm))
+  lastPalm=palm
+  assert(Number.isFinite(palm.length()))
+  assert(Math.abs(radius-drum.position.distanceTo(crane.position))<1e-5)
+ }
+ lastPalm=null;maxTravel=0
+ sample()
+ for(let n=0;n<6;n++){
+  fp.shot()
+  for(let j=0;j<36;j++){
+   sample()
+   if(j===9)assert(hammer.rotation.x>.49)
+  }
+  assert(Math.abs(Math.cos(drum.rotation.z)-Math.cos((n+1)*Math.PI/3))<1e-5)
+ }
+ for(let j=0;j<=280;j++){
+  state.reload=j/280;state.loading=Math.sin(Math.PI*state.reload)
+  sample()
+  if(j===82)assert(crane.rotation.z>1.6&&drum.position.x<-.05&&shells.position.z>.045)
+  if(j===98)assert(!shells.visible)
+  if(j===185)assert(shells.visible&&drum.position.distanceTo(shells.position)<.003)
+ }
+ assert(maxTravel<.042,'support hand discontinuity '+maxTravel)
+ assert(shells.visible&&drum.position.distanceTo(seatAt)<1e-5&&shells.position.distanceTo(seatAt)<1e-5)
+ console.log('R-6, six hammer strokes, 281 reload samples, largest 10ms palm movement in mm',Math.round(maxTravel*1000))
 }
 async function inspectCulling(weapons){
  const bytes=await readFile('public/assets/crew.glb')
@@ -119,7 +154,7 @@ for(const suffix of ['','-far']){
  if(!suffix)for(const o of library.children)checkGaps(o,o.name)
  const weapons=[]
  for(let i=0;i<muzzleZ.length;i++){
-  if(!primaries.includes(i)){
+  if(!firearms.includes(i)){
    if(!suffix)checkGaps(await model(i),i)
    weapons.push(new T.Group());continue
   }
@@ -127,7 +162,7 @@ for(const suffix of ['','-far']){
   if(!suffix)checkGaps(g,key)
   weapons.push(g)
   assert(Math.abs(extent(g).min.z-muzzleZ[i])<.003,key+' muzzle tip')
-  for(const piece of ['Bolt','Magazine','Sights','weapon'])assert(g.getObjectByName('F07_'+piece),key+' '+piece)
+  for(const piece of i===11?['Hammer','Crane','Drum','Magazine','Sights','weapon']:i===2?['Bolt','Magazine','weapon']:['Bolt','Magazine','Sights','weapon'])assert(g.getObjectByName('F07_'+piece),key+' '+piece)
   let triangles=0
   g.traverse(o=>{
    if(!o.isMesh)return
@@ -139,7 +174,7 @@ for(const suffix of ['','-far']){
  }
  const magBounds=weapons.map((w,i)=>primaries.includes(i)?extent(w.getObjectByName('F07_Magazine')):null)
  install(weapons,library)
- for(const i of primaries){
+ for(const i of firearms){
   const weapon=weapons[i],mount=mounts(weapon)
   const iron=weapon.getObjectByName('F07_Sights')
   const mag=weapon.getObjectByName('F07_Magazine')
@@ -149,7 +184,8 @@ for(const suffix of ['','-far']){
    if(!o)continue
    mount(a.bit)
    assert(o.visible)
-   assert.equal(iron.visible,a.slot!==0)
+   if(iron)assert.equal(iron.visible,a.slot!==0)
+   if(i===2&&a.slot===0)assert.equal(o.parent,weapon.getObjectByName('F07_Bolt'))
    if(a.slot===1)assert.equal(o.position.z,muzzleZ[i])
    if(a.slot===2){
     assert.equal(o.parent,mag)
@@ -164,10 +200,10 @@ for(const suffix of ['','-far']){
    weapon.updateMatrixWorld(true)
    const parts=[]
    weapon.traverseVisible(o=>{if(o.isMesh)parts.push(o)})
-   const radius=bit?.022:.001
+   const radius=bit?(i===2?.0105:.022):.001
    for(let k=-1;k<12;k++){
     const x=k<0?0:radius*Math.sin(Math.PI*k/6)
-    const y=(bit?.108:.079)+(k<0?0:radius*Math.cos(Math.PI*k/6))
+    const y=(i===2||i===11?(bit?.05584:.039):(bit?.108:.079))+(k<0?0:radius*Math.cos(Math.PI*k/6))
     const ray=new T.Raycaster(new T.Vector3(x,y,.362),new T.Vector3(0,0,-1))
     assert.equal(ray.intersectObjects(parts,false).length,0,'ADS obstruction '+i+' '+bit+' '+k)
     rays++

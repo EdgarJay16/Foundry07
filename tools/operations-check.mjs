@@ -30,9 +30,14 @@ try{
  const background=resolve(output+'/high-local-view-0.jpg')
  const harness=`
 window.qaBag=bag
+window.qaDrops=[]
+window.qaInventorySocket=on=>{
+ sessionReady=on
+ socket=on?{readyState:1,send:data=>qaDrops.push(JSON.parse(data))}:null
+}
 window.qaCtrl=()=>{
- const old={playing,snapshot,me,self,socket,focused}
- playing=true;focused=true;socket={readyState:1,send(){}};snapshot={};self=me={hp:100,weapon:3}
+ const old={playing,snapshot,me,self,socket,focused,sessionReady}
+ playing=true;focused=sessionReady=true;socket={readyState:1,send(){}};snapshot={};self=me={hp:100,weapon:3}
  Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>world})
  try{
   const event=(code,down=true,ctrlKey=true)=>!document.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,bubbles:true,cancelable:true,ctrlKey}))
@@ -45,7 +50,7 @@ window.qaCtrl=()=>{
   return {capture,left,right,after:sample(),guard:guard.enabled()}
  }finally{
   delete document.pointerLockElement
-  resetInput();({playing,snapshot,me,self,socket,focused}=old)
+  resetInput();({playing,snapshot,me,self,socket,focused,sessionReady}=old)
  }
 }
 `
@@ -60,10 +65,11 @@ window.qaCtrl=()=>{
   const path=url.pathname
   const reply=(body,contentType='application/javascript')=>r.fulfill({contentType,body})
   if(path==='/')return reply(html,'text/html')
+  if(path==='/api/career')return reply('{"ok":true,"profile":null}','application/json')
   if(path==='/qa-view.jpg')return r.fulfill({path:background})
   if(path==='/cloud-info.mjs')return reply("export const region='TEST'")
   if(path==='/render.mjs')return reply("export async function createRenderer(){return {auto:true,draw(v){window.view=v},muzzle(){},shot(){},footing(){return 'stone'},level:2,stats:{gpu:true,scale:1,calls:501,ms:8}}}")
-  if(path==='/sound.mjs')return reply("const n=()=>{};export {n as confirmedHit,n as step,n as play,n as listen,n as volume,n as balance,n as nearMiss};export async function unlock(){}")
+  if(path==='/sound.mjs')return reply("const n=()=>{};export {n as confirmedHit,n as step,n as play,n as listen,n as volume,n as balance,n as nearMiss,n as postureSound};export async function unlock(){}")
   if(path==='/game.mjs')return reply(source('public/game.mjs')+'\n'+harness)
   const file=(['/schema.mjs','/diagnostics.mjs','/diagnostics.css'].includes(path)?'cloud':'public')+path
   if(!existsSync(file)){problems.push('Missing '+path);return r.fulfill({status:404})}
@@ -112,6 +118,10 @@ window.qaCtrl=()=>{
  assert.equal(await p.locator('#volume+output').textContent(),'100%')
  await click('[data-setting-page="controls"]')
  await p.waitForSelector('#safeScreen')
+ await p.fill('#sensExact','0.01')
+ await p.locator('#sensExact').press('Enter')
+ assert.equal(await p.inputValue('#sens'),'0.01')
+ assert.equal(await p.evaluate(()=>localStorage.f07sens),'0.01')
  await shot('controls')
  assert.equal(await p.inputValue('#quickCtrl'),'off')
  await p.selectOption('#quickCtrl','on')
@@ -176,13 +186,36 @@ window.qaCtrl=()=>{
   assert(layout.every(([x])=>x<=1))
   assert(layout[0][1]<=1)
  }
- await p.evaluate(()=>{qaBag.close();document.querySelectorAll('#bar,#menu,#foot,#shade').forEach(n=>n.hidden=false)})
+ await p.evaluate(()=>qaInventorySocket(true))
+ const card=await p.locator('.bagRack button[data-index="9"]').boundingBox()
+ const startDrag=async()=>{
+  await p.mouse.move(card.x+20,card.y+18);await p.mouse.down()
+  await p.mouse.move(card.x+46,card.y+22,{steps:4})
+  await p.waitForSelector('.dropGunHint')
+ }
+ await startDrag();await p.mouse.up()
+ assert.equal(await p.evaluate(()=>qaDrops.length),0)
+ await startDrag()
+ await p.evaluate(()=>{update();window.dispatchEvent(new Event('blur'))})
+ await p.mouse.move(2,100);await p.mouse.up()
+ assert.equal(await p.evaluate(()=>qaDrops.length),0)
+ await startDrag();await p.mouse.move(5,220,{steps:5})
+ assert(await p.locator('#backpack.gun-out').count())
+ await p.mouse.up()
+ assert.deepEqual(await p.evaluate(()=>qaDrops),[{type:'discard',kind:'weapon',round:1,i:9,expected:[170,19,61]}])
+ const vicinity=await p.locator('.vicinity').boundingBox()
+ await startDrag();await p.mouse.move(vicinity.x+50,vicinity.y+40,{steps:6});await p.mouse.up()
+ assert.equal(await p.evaluate(()=>qaDrops.length),2)
+ await p.evaluate(()=>{qaInventorySocket(false);qaBag.close();document.querySelectorAll('#bar,#menu,#foot,#shade').forEach(n=>n.hidden=false)})
  await click('#create')
  await p.waitForURL('**/?map=train&target=10')
  await ready()
  await p.waitForFunction(()=>window.sent?.type==='create')
  assert.deepEqual(await p.evaluate(()=>[sent.url,sent.target,sent.name]),['wss://interface.test/train',10,'ECHO'])
  await load('/?map=train&target=30')
+ await click('#quickShield')
+ await p.waitForFunction(()=>document.querySelector('#quickShield').dataset.state==='on')
+ await p.evaluate(()=>window.sameDocument=true)
  await click('[data-map=school]')
  await click('#operations [data-page=field]')
  await p.waitForURL('**/?map=school')
@@ -191,9 +224,10 @@ window.qaCtrl=()=>{
  await click('#operations [data-page=home]')
  await click('[data-map=train]')
  await click('#operations [data-page=field]')
- await p.waitForURL('**/?map=train&target=1')
+ await p.waitForURL('**/?map=train&target=30')
  await ready()
  assert.equal(await p.locator('[data-location]').count(),4)
+ assert(await p.evaluate(()=>window.sameDocument&&document.querySelector('#quickShield').dataset.state==='on'&&window.protectedKeys.includes('Escape')))
  await click('#operations [data-page=home]')
  await click('#lang')
  await shot('english')

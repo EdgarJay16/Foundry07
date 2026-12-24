@@ -77,6 +77,17 @@ try{
    assert.equal(b.s.repairs,1)
    assert.equal(b.p.armor,0)
    await sleep(430)
+   b.send({type:'take',i:station[1][1]});await until(()=>b.s.med>0)
+   const oldHp=b.p.hp,oldMed=b.s.med
+   b.send({type:'heal'});await until(()=>b.p.use==='heal')
+   b.input={jump:true,x:1,run:true};await until(()=>b.p.y>y+.1)
+   b.input={x:1,run:true};assert(Math.hypot(b.s.vx,b.s.vz)<=2.61)
+   b.send({type:'cancelUse',use:'heal'});await until(()=>!b.p.heal);b.input={}
+   assert.equal(b.s.med,oldMed);assert.equal(b.p.hp,oldHp)
+   await until(()=>b.p.y===y&&!b.p.vy)
+   b.input={ads:true,jump:true,x:1,run:true};await until(()=>b.p.y>y+.1&&b.p.ads)
+   b.input={};assert(Math.hypot(b.s.vx,b.s.vz)<=3.01)
+   await until(()=>b.p.y===y&&!b.p.vy)
    b.send({type:'repair'});await until(()=>b.p.use==='repair')
   }
   b.ws.close();await until(()=>!a.s.players[1].online)

@@ -5,7 +5,7 @@ import {lootFor} from '../public/distribution.mjs'
 import {gunFor} from '../public/loadout.mjs'
 import {inReach} from '../public/arsenal.mjs'
 import assert from 'node:assert/strict'
-const seats=Array.from({length:7},()=>({air:false}))
+const seats=Array.from({length:8},()=>({air:false}))
 const runs=Number(process.argv[2]||256)
 let misses=0,plateBeforeGun=0,min=Infinity
 for(let i=0;i<runs;i++){
@@ -27,5 +27,5 @@ for(let i=0;i<runs;i++){
   min=Math.min(min,window)
  }
 }
-console.log({routes:runs*7,misses,min,plateBeforeGun})
+console.log({routes:runs*seats.length,misses,min,plateBeforeGun})
 assert.equal(misses,0)

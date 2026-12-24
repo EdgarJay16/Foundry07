@@ -86,6 +86,8 @@ export function sustainedRate(frames,elapsed,peak){
 // and cannot be used to gate adaptation at 2–4 FPS.
 export function presentationMeter(){
  let last,playing,elapsed=0,frames=0,peak=0,at30=0,windows=0
+ // Reuse a bounded sample buffer; sort once per reporting window, never per frame.
+ const sampleMs=new Float32Array(512)
  function clear(){elapsed=frames=peak=at30=0}
  return function sample(t,play,hidden){
   const dt=t-last
@@ -93,12 +95,16 @@ export function presentationMeter(){
   if(hidden||playing!==play||!(dt>0&&dt<4)){
    playing=play;windows=0;clear();return
   }
+  sampleMs[frames%sampleMs.length]=dt*1000
   elapsed+=dt;frames++;peak=Math.max(peak,dt)
   if(Math.abs(dt-1/30)<.0022)at30++
   if(elapsed<1||frames<3)return
   const fps=Math.round(frames/elapsed)
   windows=play&&fps>=29&&fps<=31&&at30>=frames*.9?windows+1:0
-  const result={fps,sustained:sustainedRate(frames,elapsed,peak),steady30:windows>=3}
+  const sample=sampleMs.subarray(0,Math.min(sampleMs.length,frames)).sort()
+  const percentile=p=>Math.round(10*sample[Math.ceil(sample.length*p)-1])/10
+  const result={fps,sustained:sustainedRate(frames,elapsed,peak),steady30:windows>=3,
+   frame95:percentile(.95),frame99:percentile(.99)}
   clear()
   return result
  }

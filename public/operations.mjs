@@ -1,7 +1,7 @@
-import {arenaName,mapForCode} from './arena.mjs'
+import {arenaName} from './arena.mjs'
 import {landmark} from './postcards.mjs'
 export const maps={
- foundry:[['铸造厂 07','Foundry 07'],['7 人单排','7 solos'],['滨海工业区　 /　 清晨','COASTAL PLANT  /  DAWN'],['地面出发或选择空降。搜集装备，穿过三轮缩圈，生存到最后。','Deploy by land or air. Gear up and survive three zone collapses.']],
+ foundry:[['铸造厂 07','Foundry 07'],['8 人单排','8 solos'],['滨海工业区　 /　 清晨','COASTAL PLANT  /  DAWN'],['地面出发或选择空降。搜集装备，穿过三轮缩圈，生存到最后。','Deploy by land or air. Gear up and survive three zone collapses.']],
  school:[['白桦教学楼','Birch Academy'],['4 人单排','4 solos'],['四层教学楼　 /　 白昼','FOUR FLOORS  /  DAY'],['每层部署一人。封锁预警持续 36 秒，及时换层，留到最后。','One player per floor. Move within 36 seconds of a lockdown warning.']],
  train:[['海峡特快','Strait Express'],['1 对 1','1 v 1'],['跨海大桥　 /　 朝阳','SEA BRIDGE  /  SUNRISE'],['沿车厢或车顶推进。每轮从出生点拾取满配枪，坠车即输掉本轮。','Fight inside or on the roof. Pick up a fitted gun at spawn. A fall costs the round.']]
 }
@@ -23,35 +23,15 @@ function destination(map){
  url.hash=''
  return url
 }
-export function selectMap(next,room=''){
- const map=room?mapForCode(room):typeof next==='boolean'?(next?'school':'foundry'):next
+// A card click changes only the briefing. The game applies the latest
+// selection when creating a room or opening Recon, in the same document.
+export const selectedArena=()=>selected
+export function commitArena(map,range=false){
+ if(!range)selected=map
  const url=destination(map)
- url.hash=room?'join='+room:''
- sessionStorage.removeItem('f07')
- if(room)sessionStorage.f07Switch=JSON.stringify({room,at:Date.now()})
- else sessionStorage.removeItem('f07Switch')
- location.assign(url.href)
-}
-// The map buttons switch only this lightweight local briefing. Load the 3D
-// scene once, when the player chooses to host or to open Recon.
-export function changeArena(intent){
- if(selected===arenaName)return false
- if(sessionStorage.f07)return false
- sessionStorage.f07Destination=JSON.stringify({map:selected,at:Date.now(),intent})
- selectMap(selected)
- return true
-}
-export function recoverArena(linked){
- const item=sessionStorage.f07Destination
- if(!item)return
- sessionStorage.removeItem('f07Destination')
- if(linked||sessionStorage.f07)return
- try{
-  const {map,at,intent}=JSON.parse(item)
-  if(map!==arenaName||Date.now()-at<0||Date.now()-at>150000)return
-  if(intent==='create')document.querySelector('#create')?.click()
-  else if(intent==='field')document.querySelector('#operations [data-page=field]')?.click()
- }catch{}
+ if(range){url.searchParams.set('range','1');url.searchParams.delete('clean')}
+ else url.searchParams.delete('range')
+ history.replaceState(null,'',url)
 }
 export const sectorText=L=>'<b>'+L(...maps[arenaName][0])+'</b><small>'+L(...maps[arenaName][2])+'</small>'
 function contract(L){

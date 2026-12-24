@@ -2,7 +2,7 @@
 // content key. Sorting or filtering a panel cannot redirect a pending request.
 import {entries,supplies,options} from './arsenal.mjs'
 import {guns} from './world.mjs'
-import {part,gunFor,atlasRow,primaries,fullRack,has,mountPlan,magazine} from './loadout.mjs'
+import {part,gunFor,atlasRow,primaries,firearms,slotFull,isSidearm,quickSlots,has,mountPlan,magazine} from './loadout.mjs'
 import {itemLabel,suppliesKit} from './support.mjs'
 import {supplyIcon} from './wheel.mjs'
 
@@ -40,7 +40,7 @@ export function vicinity(p,s,prior){
  return options(p,s,s.items,s.drops,prior,undefined,true).sort((a,b)=>Number(b.i===prior)-Number(a.i===prior)||a.d-b.d||a.i-b.i)
 }
 export function fieldList(L,s,near,selected,filter){
- const rack=primaries.includes(selected)?selected:primaries.find(i=>has(s,i))
+ const primary=primaries.includes(selected)?selected:primaries.find(i=>has(s,i))
  const tabs=[L('全部','All'),L('武器','Arms'),L('配件','Parts'),L('补给','Kit')]
  const filters=tabs.map((t,j)=>'<button data-filter="'+j+'" aria-pressed="'+(j===filter)+'">'+t+'</button>').join('')
  let rows=0
@@ -53,8 +53,9 @@ export function fieldList(L,s,near,selected,filter){
    const tab=gun>=0||r.ammo>=0?1:mod?2:3
    if(filter&&filter!==tab)return ''
    const take=packed?supplies(s,l,r.key):add
-   const swap=!take&&primaries.includes(gun)&&fullRack(s)&&!has(s,gun)
-   const direct=mod&&primaries.some(i=>has(s,i)&&mountPlan(s,i,mod.id).draft)
+   const rack=isSidearm(gun)?quickSlots(s)[2]:primary
+   const swap=!take&&firearms.includes(gun)&&slotFull(s,gun)&&!has(s,gun)
+   const direct=mod&&firearms.some(i=>has(s,i)&&mountPlan(s,i,mod.id).draft)
    const able=take||swap||direct
    let label,icon,detail='',cls='kit'
    if(gun>=0){

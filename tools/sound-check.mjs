@@ -108,9 +108,9 @@ for(const [i,gun] of guns.entries()){
   const seconds=reloadTime(i,bits)
   const cancel=play('load',.57,null,false,0,seconds,i)
   const take=effects()
-  assert.equal(take.length,i===7||i===10?13:i===2?8:9)
+  assert.equal(take.length,i===7||i===10?13:i===11?11:i===2?8:9)
   const seat=take.find(s=>s.buffer.key.startsWith('seat'))
-  assert(Math.abs(seat.begins-ctx.currentTime-(i===10?.51:.583)*seconds)<1e-5)
+  assert(Math.abs(seat.begins-ctx.currentTime-(i===10?.51:i===11?.657:.583)*seconds)<1e-5)
   if(i===10){
    const time=key=>take.filter(s=>s.buffer.key.startsWith(key)).map(s=>+((s.begins-ctx.currentTime)/seconds).toFixed(3))
    assert.deepEqual(time('seat'),[.51,.619])
@@ -128,7 +128,7 @@ for(const [i,gun] of guns.entries()){
   const report=effects()[0]
   assert(report.buffer.key.startsWith(key==='bolt'?'single':key))
   assert.equal(effects().some(s=>s.buffer.key.startsWith('cycle')),i===6)
-  if(i===10&&key==='twin')assert(!effects().some(s=>/^(case|husk)/.test(s.buffer.key)))
+  if((i===10&&key==='twin')||(i===11&&key==='revolver'))assert(!effects().some(s=>/^(case|husk)/.test(s.buffer.key)))
   ctx.advance(3)
  }
 }
@@ -278,12 +278,12 @@ for(const fps of [60,10,7,6,4])for(let i=0;i<guns.length;i++){
    observe();observe()
    const made=diagnostics().remoteCues-previous
    if(made>1){
-    const starts=effects().filter(s=>/^(?:seat|feed|gear|husk|cycle|strip|release|rustle|bolt)/.test(s.buffer.key)).slice(-made).map(s=>s.begins)
+    const starts=effects().filter(s=>/^(?:seat|feed|gear|husk|cycle|strip|release|rustle|bolt|case)/.test(s.buffer.key)).slice(-made).map(s=>s.begins)
     assert.equal(new Set(starts).size,made)
     assert(Math.max(...starts)-Math.min(...starts)<.074)
    }
   }
-  assert.equal(diagnostics().remoteCues-before,i===7||i===10?13:i===2?8:9,'weapon '+i+' at '+fps+' FPS')
+  assert.equal(diagnostics().remoteCues-before,i===7||i===10?13:i===11?11:i===2?8:9,'weapon '+i+' at '+fps+' FPS')
   ctx.advance(2)
   reloadTrials++
  }

@@ -21,7 +21,7 @@ export class Rooms extends Map{
  }
 }
 const instances=new Map()
-function sendToArena(ws,role){
+function sendToArena(ws,role,settle){
  let instance=instances.get(role)
  if(!instance){instance={clients:new Set()};instances.set(role,instance)}
  const {clients}=instance
@@ -31,6 +31,7 @@ function sendToArena(ws,role){
    env:{...process.env,F07_MAP:role,F07_ORIGIN:'',F07_TEST_SPEED:ws.roomLimit?'1':process.env.F07_TEST_SPEED||'1',F07_PRIVATE_HOST:'0'},
    workerData:{role,counts,limit:ws.roomLimit}
   })
+  simulation.on('message',m=>{if(m.match)settle?.(m.match)})
   simulation.on('error',e=>console.error(role+' simulation stopped',e.message))
   simulation.on('exit',()=>{
    instances.delete(role)
@@ -50,7 +51,7 @@ function sendToArena(ws,role){
   if(bytes!==queued){queued=bytes;tx({queued})}
  }
  clients.add(ws)
- simulation.postMessage(port2,[port2])
+ simulation.postMessage({port:port2,account:ws.account},[port2])
  ws.on('error',()=>ws.terminate())
  ws.on('close',()=>{clients.delete(ws);port.close()})
  ws.on('message',bytes=>{
@@ -68,11 +69,11 @@ function sendToArena(ws,role){
   progress()
  })
 }
-export function route(io,cloud,privateHost){
+export function route(io,cloud,privateHost,settle){
  if(child){
-  parentPort.on('message',port=>{
+  parentPort.on('message',({port,account})=>{
    const ws=Object.assign(new EventEmitter(),{
-    readyState:1,bufferedAmount:0,roomLimit:workerData.limit,
+    readyState:1,bufferedAmount:0,roomLimit:workerData.limit,account,
     send(data){if(this.readyState===1)port.postMessage({data})},
     ping(){port.postMessage({ping:true})},
     close(close=1000){if(this.readyState===1){this.readyState=2;port.postMessage({close})}},
@@ -92,7 +93,7 @@ export function route(io,cloud,privateHost){
    if(cloud)ws.roomLimit=cloud.roomLimit
    if(!privateHost&&['/school','/train'].includes(req?.url)){
     ws.bridged=true
-    sendToArena(ws,req.url.slice(1))
+    sendToArena(ws,req.url.slice(1),settle)
    }
   })
  }

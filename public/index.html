@@ -21,11 +21,12 @@
  <div class="armour"><i id="plateLine"></i></div><div class="hp"><i id="hpLine"></i></div><div id="kitHint"></div></div>
  <div id="belt"></div><div id="ammo"></div><div id="spectate"></div></div>
 <div id="toast"></div><div id="perf"></div><dialog id="settings"></dialog>
-<div id="loading"><div><div class="brand">FOUNDRY <b>07</b></div><div class="track"><i></i></div><output>00%</output><span id="loadStep"></span><div id="recover" hidden><p></p><button id="retry" class="action primary"></button><button id="fallback" class="action"></button></div></div></div>
+<div id="loading"><div class="loadPanel"><div class="brand">FOUNDRY <b>07</b></div><div id="loadTitle">熔铸行动</div><div class="track"><i></i></div><output>00%</output><span id="loadStep" role="status">准备客户端</span><div id="recover" hidden><p></p><button id="retry" class="action primary"></button><button id="fallback" class="action"></button></div></div></div>
 <script type="module">
  const q=document.querySelector.bind(document)
  const url=new URL(location.href)
  const en=localStorage.f07lang==='en'
+ if(en){q('#loadTitle').textContent='Foundry';q('#loadStep').textContent='Preparing client'}
  const gl=url.searchParams.has('gl')
  function showRetry(message){
   q('#recover p').textContent=message

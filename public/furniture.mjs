@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import {texture,uv,length,smoothstep} from 'three/tsl'
 import {attachments} from './loadout.mjs'
-export const muzzleZ=[-.71,-.49,-.21,0,-.588,-.75,-.864,-.718,-.482,-.654,-.593]
+export const muzzleZ=[-.71,-.49,-.21,0,-.588,-.75,-.864,-.718,-.482,-.654,-.593,-.281]
 export const accessory=(group,a)=>group.getObjectByName('F07_'+a.key)
 // One shared, periodic walnut board for the fore-end and stock. Tangential
 // grain, open pores, oil and the corresponding normal all use the same cut.
@@ -70,6 +70,13 @@ export function install(guns,library,textures){
     if(!glass.has(a.bit))glass.set(a.bit,lens(a.bit,textures))
     o.add(glass.get(a.bit).clone())
    }
+   // The P-12 carries a low-profile slide-mounted reflex. Match the
+   // downsized muzzle collar to the bore rather than scaling about y=0.
+   if(i===2&&a.slot===0){
+    o.scale.setScalar(.48);o.position.set(0,.004,.017)
+   }else if(i===2&&a.slot===1){
+    o.scale.setScalar(.73);o.position.y=.008*(1-.73)
+   }
    if(hinge&&a.slot===0)o.position.z=-.244
    if(a.slot===1)o.position.z=muzzleZ[i]
    if(a.slot===2){
@@ -77,7 +84,8 @@ export function install(guns,library,textures){
     if(i===8){o.scale.set(.86,1,.72);o.position.z=-.028}
    }
    o.visible=false
-   if(a.slot===2)gun.getObjectByName('F07_Magazine').add(o)
+   if(i===2&&a.slot===0)gun.getObjectByName('F07_Bolt').add(o)
+   else if(a.slot===2)gun.getObjectByName('F07_Magazine').add(o)
    else foreEnd(o)
   }
  }

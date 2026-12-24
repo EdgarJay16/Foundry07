@@ -144,6 +144,13 @@ body[data-page=home] #menu .operationHome .action{margin:0;padding-inline:1.25re
 }
 
 /* Three independent columns keep nearby loot and weapon controls in reach. */
+#backpack .bagRack [data-act="select"]:not([data-index="3"]){cursor:grab;touch-action:none;user-select:none}
+#backpack .bagRack [data-act="select"] *{-webkit-user-drag:none}
+#backpack.gun-drag .bagRack [data-act="select"]{cursor:grabbing}
+#backpack.gun-drag .vicinity{outline:1px dashed #ffb653;outline-offset:-2px}
+#backpack.gun-out .vicinity{outline-style:solid;background:#ffb6531c}
+#backpack .dropGunHint{position:fixed;pointer-events:none;z-index:1000;background:#102331f5;color:#fff;padding:.8rem 1rem;border-left:3px solid #91aabe;box-shadow:0 .65rem 2rem #02080c9c;font-weight:650;white-space:nowrap}
+#backpack.gun-out .dropGunHint{color:#ffcb7f;border-color:#ffae42}
 #backpack{width:min(104rem,95vw);max-height:94vh;padding:1.2rem 1.56rem;background:linear-gradient(112deg,#162936f5,#0d1a24fb 48%,#0a1620fa);overscroll-behavior:contain}
 #backpack::backdrop{background:#030913a8;backdrop-filter:none}
 #backpack .bagHead{gap:1rem}

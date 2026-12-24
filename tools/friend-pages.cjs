@@ -60,7 +60,7 @@ async function test(){
   }
   const owner=await make(),guest=await make()
   await owner.route('**/render.mjs',r=>r.fulfill({contentType:'text/javascript',body:"export async function createRenderer(){return {draw(q){window.view=q},muzzle(){},shot(){},footing(){return 'stone'},level:1,stats:{}}}"}))
-  await owner.route('**/sound.mjs',r=>r.fulfill({contentType:'text/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play"}))
+  await owner.route('**/sound.mjs',r=>r.fulfill({contentType:'text/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play,postureSound=play"}))
   await owner.goto('http://127.0.0.1:'+server.address().port+'/?friends=1')
   await owner.click('#create')
   await owner.waitForFunction(()=>document.querySelector('#copy.friendsReady'),null,{timeout:59000})

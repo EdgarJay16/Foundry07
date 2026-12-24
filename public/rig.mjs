@@ -178,6 +178,38 @@ export function prepareMaterials(models,textures){
 function equip(g){
  let mag=g.getObjectByName('F07_Magazine'),bolt=g.getObjectByName('F07_Bolt')
  const origin=mag?.position.clone(),home=bolt?.position.clone()
+ const drum=g.getObjectByName('F07_Drum')
+ if(drum){
+  const hammer=g.getObjectByName('F07_Hammer')
+  const crane=g.getObjectByName('F07_Crane')
+  const centre=drum.position.clone()
+  let indexed=false,step=0
+  return (id,p,fire,elapsed=10)=>{
+   // Rotate once per report, even at low frame rates. The yoke carries
+   // both chamber and rims. The hammer settles on each indexed chamber.
+   const recent=elapsed<.19
+   if(recent&&!indexed)step=(step+1)%6
+   indexed=recent
+   const angle=(step-1+smooth(.012,.132,elapsed))*Math.PI/3
+   const swing=windowed(p,.098,.224,.717,.836)
+   const theta=1.72*swing
+   crane.rotation.z=theta
+   const axle=centre.clone().sub(crane.position)
+   const shift=axle.clone().applyQuaternion(crane.quaternion).sub(axle)
+   drum.position.copy(centre).add(shift)
+   drum.rotation.z=angle+theta
+   hammer.rotation.x=.51*windowed(elapsed,.018,.086,.114,.18)
+   const extract=.068*smooth(.235,.307,p)
+   const insert=.092*(1-smooth(.53,.664,p))
+   const reach=windowed(p,.337,.436,.486,.587)
+   mag.visible=p<.326||p>=.435
+   mag.rotation.z=drum.rotation.z
+   mag.position.copy(origin).add(shift)
+   mag.position.z+=p<.326?extract:insert
+   if(reach)mag.position.add(V(-.134*reach,-.212*reach,.046*reach))
+   return {wheel:true,angle:turn(.13,.025,-.28),shift:mag.position.clone().sub(origin),travel:0,cycle:0}
+  }
+ }
  const hinge=g.getObjectByName('F07_Barrels')
  let retained
  if(hinge)return (id,p,fire,elapsed,rounds)=>{
@@ -240,7 +272,7 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
  if(left){
   if(gun.getObjectByName('F07_Stop')?.visible){p.y-=.031;p.z+=.013;rotate=turn(.11,-.18,-.43)}
   if(gun.getObjectByName('F07_Angle')?.visible){p.y-=.014;p.z+=.004;rotate=turn(.07,-.08,-.16)}
-  if(id===2){p.set(-.057,-.118,.132);rotate=turn(-.095,.23,.27)}
+  if(id===2||id===11){p.set(-.057,-.118,.132);rotate=turn(-.095,.23,.27)}
   if(id===3){p.set(-.248,-.187,-.125);rotate=turn(-.26,.14,-.68)}
   if(motion.pump){p.z+=motion.pump;rotate.multiply(turn(-motion.pump*.78,0,motion.pump*.52))}
   const twin=!!motion.hinge
@@ -248,10 +280,10 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
    p.sub(motion.hinge).applyQuaternion(motion.angle).add(motion.hinge)
    rotate.premultiply(motion.angle)
   }
-  take=twin?windowed(pull,.313,.419,.678,.765):windowed(pull,.012,.142,.664,.74)
-  rack=id===6||twin?0:windowed(pull,.681,.762,.855,.986)
-  const wrap=twin?turn(.14,-.15,-.27):turn(id===2?1.78:1.46,-.076,.024)
-  const grip=twin?V(0,.008,-.157):id===2?V(0,-.169,.08):V(0,id===7?-.173:-.145,-.099)
+  take=motion.wheel?windowed(pull,.077,.223,.692,.828):twin?windowed(pull,.313,.419,.678,.765):windowed(pull,.012,.142,.664,.74)
+  rack=id===6||twin||motion.wheel?0:windowed(pull,.681,.762,.855,.986)
+  const wrap=motion.wheel?turn(.22,.06,-.27):twin?turn(.14,-.15,-.27):turn(id===2?1.78:1.46,-.076,.024)
+  const grip=motion.wheel?V(0,-.021,.036):twin?V(0,.008,-.157):id===2?V(0,-.169,.08):V(0,id===7?-.173:-.145,-.099)
   const offset=V(.105,id===2?.046:.052,-.082).applyQuaternion(wrap)
   p.lerp(grip.sub(offset).applyQuaternion(motion.angle).add(motion.handShift||motion.shift),take)
   rotate.slerp(motion.angle.clone().multiply(wrap),take)
@@ -308,6 +340,12 @@ export function firstPerson(scene,asset,weapons){
   gun.rotation.x+=pose.pitch-.33*lower+.56*loading-.41*tuck
   gun.rotation.y+=pose.yaw+tuck*.37-.097*loading
   gun.rotation.z+=pose.roll-.084*support+.087*motion.cycle
+  if(id===11&&p){
+   // The wheel opens toward the supporting palm. Hold the receiver
+   // below the eye line so that neither wrist can cover the next target.
+   gun.position.y-=.083*loading;gun.position.z-=.051*loading
+   gun.rotation.z+=.315*loading
+  }
   // Apply all hand, stock and action motion before resolving the palms.
   if(impulse){
    const release=1-Math.max(loading,lower)

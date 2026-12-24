@@ -1,0 +1,35 @@
+// Only the server selects the final reward and grants ownership.
+export const cap=20
+export const threshold=level=>Math.round((level-1)*(140+10*level))
+export function levelAt(xp){
+ let level=1
+ while(level<cap&&xp>=threshold(level+1))level++
+ return level
+}
+export const badges=[
+ [1,'新兵','Recruit','M4 10 16 3l12 7-12 7zM4 16l12 7 12-7M4 22l12 7 12-7'],
+ [3,'瞭望','Lookout','M3 16Q16-3 29 16Q16 35 3 16ZM16 11a5 5 0 1 1-.1 0Z'],
+ [5,'锋刃','Vanguard','M4 27 18 7l10-3-3 10L4 27Zm5-13 9 9M4 23l5 5'],
+ [10,'夜枭','Night owl','M3 5l13 6 13-6-4 18-9 5-9-5ZM8 13l5 3m11-3-5 3m-6 4 3 4 3-4'],
+ [15,'破浪','Breaker','M2 22q4-4 8 0t8 0t10 0M5 17 22 4l-3 13ZM4 27h24'],
+ [20,'熔铸','Foundry','M16 2 4 14l12 16 12-16ZM16 9l-5 6 5 8 5-8ZM3 7l4-4m18 0 4 4']
+]
+export const goods=[
+ ['mist','港湾晨雾','Harbor mist',240,'36510'],
+ ['cinder','余烬','Cinders',260,'64030'],
+ ['reed','风芦','Reed',260,'20111'],
+ ['ores','矿脉','Ore',300,'41620'],
+ ['coast','浅滩','Shallows',300,'73121'],
+ ['coal','冷煤','Cold coal',340,'62643'],
+ ['dusk','落日','Sunset',360,'51302'],
+ ['dune','沙海','Dune',380,'17450'],
+ ['tidal','潮汐','Tides',120,null,'#62ced4','#17334b'],
+ ['signal','信号','Signal',160,null,'#ffb858','#4b2216'],
+ ['vector','向量','Vector',200,null,'#d4d59a','#303a27'],
+ ['violet','极光','Aurora',240,null,'#c2a0ec','#292746']
+]
+export const mapTitles={foundry:['铸造厂 07','Foundry 07'],school:['白桦教学楼','Birch Academy'],train:['海峡特快','Strait Express']}
+export function estimateReward(valid,human,won){
+ const scale=valid?(human?1:.35):0
+ return {xp:Math.round((won?120:100)*scale),coins:Math.round((won?48:40)*scale)}
+}

@@ -1,17 +1,17 @@
 // Geometry-independent mixing calculations. Distances and heights are in metres.
 const sat=x=>Math.max(0,Math.min(1,x))
-export const reports=['rifle','smg','pistol','blade','carbine','scatter','single','belt','pdw','heavy','twin']
+export const reports=['rifle','smg','pistol','blade','carbine','scatter','single','belt','pdw','heavy','twin','revolver']
 export const strides=['metal','stone','splash','tile']
-export const velocity=[770,410,352,0,694,389,886,728,463,748,376]
-export const suppressedPitch=[.91,1.065,1.14,1,.985,1,.77,.85,1.17,.815,1]
-export const reloadPitch=[.93,1.12,1.21,1,1.03,.856,.88,.786,1.154,.851,.93]
+export const velocity=[770,410,352,0,694,389,886,728,463,748,376,424]
+export const suppressedPitch=[.91,1.065,1.14,1,.985,1,.77,.85,1.17,.815,1,1]
+export const reloadPitch=[.93,1.12,1.21,1,1.03,.856,.88,.786,1.154,.851,.93,1.055]
 // Reference distance, pre-limiter gain, contribution to reflected energy,
 // shell bounce gain. The manually opened twin does not eject on firing.
 const styles={
  rifle:[12.4,.96,1.03,.078],smg:[8.3,.9,.64,.054],pistol:[8.75,.92,.72,.056],
  carbine:[10,.94,.89,.066],scatter:[12.8,1.02,1.13,.086],single:[14.5,1.04,1.25,.098],
  belt:[11,.82,.86,.064],pdw:[7.9,.86,.61,.05],heavy:[12.2,.96,1.07,.081],
- twin:[12.6,1.03,1.13,0],quiet:[4.2,.91,.23,.066]
+ revolver:[11.8,.97,.98,0],twin:[12.6,1.03,1.13,0],quiet:[4.2,.91,.23,.066]
 }
 const profiles=new Map(Object.entries(styles).map(([key,[ref,gain,room,caseLevel]])=>
  [key,Object.freeze({ref,gain,room,caseLevel})]))

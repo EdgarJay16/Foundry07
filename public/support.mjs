@@ -1,9 +1,9 @@
 // Shared item metadata. An action reserves time, never inventory. Spend the item
 // only at completion, while the same transaction still owns the use timer.
 export const suppliesKit=[
- {key:'med',type:'heal',t:4,title:['医疗包','Med kit'],stat:'hp',duration:2.4,value:58,limit:3,cap:100},
+ {key:'med',type:'heal',t:4,title:['医疗包','Med kit'],stat:'hp',duration:4.8,value:58,limit:3,cap:100},
  {key:'plates',type:'plate',t:14,title:['备用插板','Spare plate'],stat:'armor',duration:2,value:35,limit:3,cap:75},
- {key:'wraps',type:'wrap',t:16,title:['急救绷带','Bandage'],stat:'hp',duration:1.12,value:24,limit:5,cap:100},
+ {key:'wraps',type:'wrap',t:16,title:['急救绷带','Bandage'],stat:'hp',duration:2.24,value:24,limit:5,cap:100},
  {key:'repairs',type:'repair',t:17,title:['护甲修复包','Armor kit'],stat:'armor',duration:2,value:75,limit:1,cap:75}
 ]
 export const itemAction=key=>suppliesKit.find(a=>a.type===key)

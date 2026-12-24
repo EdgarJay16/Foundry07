@@ -1,11 +1,20 @@
 // Pure input tests. No OS key events, no browser permissions.
 import assert from 'node:assert/strict'
 import {LookFilter,Roll,actions,bindings,defaults,gameKeys,shieldKeys,preferences,protection,readSensitivity,reassigned,shotPitch,stance,wrap} from '../public/controls.mjs'
-import {MotionBuffer,LinkMeter} from '../public/network.mjs'
+import {MotionBuffer,LinkMeter,inputPacket} from '../public/network.mjs'
 import {StrideCamera,readBob} from '../public/controls.mjs'
 const link=new LinkMeter()
+const command={round:7,seq:19,x:0,z:-1,fire:false,run:false,jump:true,ads:true,peek:0,crouch:false,yaw:1e-6,pitch:.07,treat:true}
+assert.deepEqual(inputPacket(command,{round:7,at:9}),{type:'input',seq:19,round:7,z:-1,jump:true,ads:true,yaw:1e-6,pitch:.07,ack:9})
+assert.equal(inputPacket(command,{round:6,at:8}).ack,undefined)
+link.input(17,940);link.input(19,975);link.frame(1065,19);link.ping(40)
+assert.equal(link.ack95,90);assert.equal(link.sent.size,0)
+ assert.equal(link.stallLimit(true),3050)
+ link.clear();assert.equal(link.stallLimit(false),3300)
 for(let i=0;i<24;i++)link.ping(i<22?48:500)
 assert.equal(link.p95,500)
+ assert.equal(link.stallLimit(true),5100)
+ assert.equal(link.stallLimit(false),5800)
 link.frame(1000);link.frame(1050);link.frame(1500);link.ping(51)
 assert.equal(link.gap,450)
 link.clear()
@@ -32,7 +41,7 @@ for(const hz of [20,30,60,144,240]){
 let samples=0,stances=0,layouts=0,wraps=0
 for(const value of ['NaN','Infinity',undefined,'','bad'])assert.equal(readSensitivity(value),1)
 assert.equal(readSensitivity('54'),3)
-assert.equal(readSensitivity('-4'),.2)
+assert.equal(readSensitivity('-4'),.01)
 assert.equal(readSensitivity('1.35'),1.35)
 for(const json of ['{}','null','{',JSON.stringify({...defaults,crouch:'KeyW'}),JSON.stringify({...defaults,right:'KeyC'})]){
  assert.deepEqual(preferences(json),defaults)
@@ -55,7 +64,7 @@ for(let mask=0;mask<256;mask++){
  stances++
 }
 const filter=new LookFilter()
-for(const sens of [.2,.55,1,1.5,3])for(const hz of [60,125,250,500,1000,4000])for(const sign of [-1,1]){
+for(const sens of [.01,.05,.2,.55,1,1.5,3])for(const hz of [60,125,250,500,1000,4000])for(const sign of [-1,1]){
  const gain=sens*.00208,dt=1000/hz
  filter.reset(0)
  let angle=0,expected=0

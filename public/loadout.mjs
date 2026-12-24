@@ -1,17 +1,19 @@
 import {suppliesKit} from './support.mjs'
 import {guns} from './world.mjs'
-export const reserve=[60,192,75,0,140,36,30,216,144,100,24],armorCap=75,medCap=3,bagCap=10
-export const gunSlots=guns.map((_,i)=>i),primaries=gunSlots.filter(i=>i!==2&&i!==3)
+export const reserve=[60,192,75,0,140,36,30,216,144,100,24,36],armorCap=75,medCap=3,bagCap=10
+export const sidearms=[2,11],isSidearm=i=>sidearms.includes(i)
+export const gunSlots=guns.map((_,i)=>i),primaries=gunSlots.filter(i=>!isSidearm(i)&&i!==3)
+export const firearms=primaries.concat(sidearms)
 const magazineFed=primaries.filter(i=>i!==10)
 const brakeScale=.84,foregripScale=.88,angledScale=.82
 const reduction=scale=>'−'+Math.round(100*(1-scale))+'%'
 export const attachments=[
- {id:8,bit:1,slot:0,key:'Reflex',name:['反射瞄具','Reflex sight'],hint:['1.7 倍 · 加快开镜','1.7× · faster ADS'],allow:primaries},
+ {id:8,bit:1,slot:0,key:'Reflex',name:['反射瞄具','Reflex sight'],hint:['1.7 倍 · 加快开镜','1.7× · faster ADS'],allow:[...primaries,2]},
  {id:9,bit:2,slot:0,key:'Scope',name:['中距瞄准镜','3× optic'],hint:['3 倍 · 提升精度','3× · tighter ADS'],allow:[0,4,6,7,9]},
  {id:10,bit:4,slot:1,key:'Brake',name:['制退器','Muzzle brake'],hint:['垂直与水平后坐 '+reduction(brakeScale),'Vertical and horizontal recoil '+reduction(brakeScale)],allow:magazineFed},
  {id:11,bit:8,slot:2,key:'Extension',name:['扩容弹匣','Extended mag'],hint:['增加容量 · 需换弹','Larger capacity · reload'],allow:magazineFed.filter(i=>i!==7)},
  {id:12,bit:16,slot:3,key:'Stop',name:['战术握把','Foregrip'],hint:['垂直后坐 '+reduction(foregripScale)+' · 移动散布 −20%','Vertical recoil '+reduction(foregripScale)+' · moving spread −20%'],allow:primaries},
- {id:13,bit:32,slot:1,key:'Can',name:['消音器','Suppressor'],hint:['降低枪声和枪口焰','Lower report and flash'],allow:[0,1,4,6,8,9]},
+ {id:13,bit:32,slot:1,key:'Can',name:['消音器','Suppressor'],hint:['降低枪声和枪口焰','Lower report and flash'],allow:[0,1,2,4,6,8,9]},
  {id:21,bit:64,slot:0,key:'Prism',name:['棱镜瞄具','Prism sight'],hint:['2 倍 · 提升精度','2× · tighter ADS'],allow:primaries},
  {id:22,bit:128,slot:3,key:'Angle',name:['斜角握把','Angled grip'],hint:['水平后坐 '+reduction(angledScale)+' · 开镜提速 17%','Horizontal recoil '+reduction(angledScale)+' · 17% faster ADS'],allow:primaries},
  {id:23,bit:256,slot:2,key:'Quick',name:['快拔弹匣','Quick mag'],hint:['换弹时间 −22%','Reload time −22%'],allow:magazineFed}
@@ -19,14 +21,14 @@ export const attachments=[
 export const slots=attachments.reduce((a,p)=>{a[p.slot]|=p.bit;return a},[0,0,0,0])
 const lookup=new Map(attachments.map(a=>[a.id,a]))
 export const part=t=>lookup.get(t)
-export const weaponTypes=[0,1,15,-1,6,7,18,19,20,24,25]
+export const weaponTypes=[0,1,15,-1,6,7,18,19,20,24,25,26]
 export const gunFor=t=>t===-1?-1:weaponTypes.indexOf(t)
 export const atlasRow=t=>gunFor(t)>=0?gunFor(t):guns.length+attachments.indexOf(part(t))
 export const has=(p,i)=>gunSlots.includes(i)&&(i===3||!!(p.owned?p.owned[i]:(p.mags[i]||p.ammo[i])))
 export function quickSlots(p){
  // Retain the hand a player assigned, including an empty first slot. Older
  // snapshots and scripted opponents can have owned weapons without a rack.
- const slots=[-1,-1,2,3]
+ const slots=[-1,-1,sidearms.find(i=>has(p,i))??2,3]
  for(let n=0;n<2;n++){
   const i=p.rack?.[n]
   if(primaries.includes(i)&&has(p,i)&&!slots.includes(i))slots[n]=i
@@ -39,12 +41,13 @@ export function quickSlots(p){
  return slots
 }
 export const fullRack=p=>primaries.filter(i=>has(p,i)).length>=2
+export const slotFull=(p,i)=>isSidearm(i)?sidearms.some(g=>has(p,g)):fullRack(p)
 export const mask=(p,i=p.weapon)=>p.mods?.[i]||0
-export const magazine=(i,bits=0)=>guns[i].mag+((bits&8)?[6,12,0,0,12,3,3,0,10,8,0][i]:0)
+export const magazine=(i,bits=0)=>guns[i].mag+((bits&8)?[6,12,0,0,12,3,3,0,10,8,0,0][i]:0)
 export const magnification=(i,bits)=>bits&2?3:bits&64?2:bits&1?1.7:guns[i].zoom
 // Fraction of the iron-sight swing retained by each optic, before FOV scaling.
 export const sightSway=bits=>bits&2?.40:bits&64?.50:bits&1?.60:1
-export const sightRate=(i,bits)=>[5.3,7.6,8.9,9,6.2,5.6,4.15,4.62,8.35,5.52,6.74][i]*(bits&1?1.22:bits&2?.87:1)*(bits&128?1.17:1)
+export const sightRate=(i,bits)=>[5.3,7.6,8.9,9,6.2,5.6,4.15,4.62,8.35,5.52,6.74,7.72][i]*(bits&1?1.22:bits&2?.87:1)*(bits&128?1.17:1)
 export const reloadTime=(i,bits)=>guns[i].load*(bits&256?.78:1)
 // Apply the muzzle device to both axes. Grips share one slot and affect
 // only their own axis. The loadout preview uses the same multipliers.
@@ -90,7 +93,7 @@ export function newPack(p){
 export function discard(p,kind,i){
  if(!Number.isInteger(i))return
  const pack=newPack(p),c=pack.contents
- if(kind==='weapon'&&(primaries.includes(i)||i===2)&&has(p,i)){
+ if(kind==='weapon'&&firearms.includes(i)&&has(p,i)){
   c.gun=i;c.rounds[i]=p.ammo[i]+p.mags[i]
   for(const a of attachments)if(mask(p,i)&a.bit)c.parts.push(a.id)
   if(primaries.includes(i))p.rack=quickSlots(p).slice(0,2).map(k=>k===i?-1:k)

@@ -1,6 +1,6 @@
 import {school,train} from './arena.mjs'
 import {duelStarts} from './distribution.mjs'
-const railway=train?await import('./train.mjs'):null
+import * as railway from './train.mjs'
 import {blocked,floor,contacts,roadY,trace,clamp,move,loot,spawns,towers,stacks} from './world.mjs'
 import {gunFor} from './loadout.mjs'
 import {inReach} from './arsenal.mjs'

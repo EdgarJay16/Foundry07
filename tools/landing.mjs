@@ -40,6 +40,7 @@ const a=freshLoadout()
 assert.equal(a.owned.length,guns.length);assert(a.owned.every((v,i)=>v===(i===3)));assert(!a.ammo.some(Boolean))
 assert(a.mags.every((v,i)=>v===(i===3?1:0)))
 assert.deepEqual([[0,0],[0,-24],[46,0],[0,31],[-30,0]].map(([x,y])=>sector(x,y)),[-1,0,1,2,3])
+assert.deepEqual(suppliesKit.map(k=>k.duration),[4.8,2,2.24,2])
 for(const item of suppliesKit){
  const p={...freshLoadout(),hp:21,armor:0}
  assert.equal(beginUse(p,item),'missing')
@@ -49,7 +50,10 @@ for(const item of suppliesKit){
  assert.equal(p[item.key],2)
  const prior=p[item.stat]
  assert.equal(beginUse(p,item),'ok')
- for(let j=0;j<120;j++)advanceUse(p,1/30)
+ const ticks=Math.ceil(30*item.duration)
+ for(let j=1;j<ticks;j++)advanceUse(p,1/30)
+ assert.equal(p[item.stat],prior);assert.equal(p[item.key],2)
+ advanceUse(p,1/30)
  assert.equal(p[item.stat],Math.min(prior+item.value,item.cap))
  assert.equal(p[item.key],1);assert.equal(p.use,'')
  p[item.stat]=item.cap

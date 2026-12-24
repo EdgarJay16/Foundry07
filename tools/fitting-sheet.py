@@ -6,11 +6,11 @@ from pathlib import Path
 import devcache
 root=Path(__file__).resolve().parents[1]/'public'
 raw=Image.open(devcache.ROOT/'fittings-render.png')
-assert raw.size==(5280,1760)
+assert raw.size==(5280,1920)
 targets=json.loads((devcache.ROOT/'fitting-matrices.json').read_text(encoding='utf-8'))
 tiles=[]
-frames=[[None]*11 for i in range(11)]
-for row in range(11):
+frames=[[None]*11 for i in range(len(targets))]
+for row in range(len(targets)):
     for col in range(11):
         tile=raw.crop((480*col,160*row,480*(col+1),160*(row+1)))
         box=tile.getchannel('A').getbbox()

@@ -158,7 +158,7 @@ export function effects(scene,arms,textures){
    // The pump and manual bolt extract after the initial impulse. Both
    // barrels of a break action retain their shells until the hinge opens.
    if(i===10)spent=Math.min(2,spent+1)
-   else eject(i,i===5?pumpRelease:i===6?.37:0)
+   else if(i!==11)eject(i,i===5?pumpRelease:i===6?.37:0)
    const e=puffs[puffNext++%puffs.length]
    e.puff.visible=true;e.life=.57
   }
@@ -189,10 +189,15 @@ export function effects(scene,arms,textures){
    for(let n=0;n<shells;n++)eject(weapon,dt,n)
    spent=0
   }
-  lastReload=weapon===10?reload:0
+  // Only the extractor throws revolver cases, at the open yoke's
+  // position. Leave the firing stroke itself free of slide ejecta.
+  if(weapon===11&&reload>=.326&&lastReload<.326){
+   for(let n=0;n<6;n++)eject(weapon,dt,n)
+  }
+  lastReload=weapon===10||weapon===11?reload:0
   flare.visible=flash>0
-  flare.position.set(0,.009,muzzleZ[weapon]-(bits&32?.19:bits&4?.073:.012)).applyQuaternion(hand.quaternion).add(hand.position)
-  flare.scale.setScalar([.132,.091,.062,0,.098,.165,.174,.131,.079,.145,.181][weapon]*(1-ads*.78)*(bits&32?.24:1))
+  flare.position.set(0,.009,muzzleZ[weapon]-(bits&32?(weapon===2?.139:.19):bits&4?.073:.012)).applyQuaternion(hand.quaternion).add(hand.position)
+  flare.scale.setScalar([.132,.091,.062,0,.098,.165,.174,.131,.079,.145,.181,.119][weapon]*(1-ads*.78)*(bits&32?.24:1))
   spike.opacity=Math.min(1,flash*40)*(.84-.49*ads)
   flash=Math.max(0,flash-dt)
   for(const e of brief)if(e.obj.visible&&(e.life-=dt)<=0)e.obj.visible=false
@@ -213,10 +218,23 @@ export function effects(scene,arms,textures){
    const t=e.t
    if(t>.34||!e.origin&&weapon!==e.i){casings.splice(j,1);continue}
    if(t<0)continue
-   const b=e.hull?hulls:cases[e.i===0||e.i>=4?1:0]
+   const b=e.hull?hulls:cases[e.i===0||e.i>=4&&e.i!==11?1:0]
    if(e.hull){
     if(!e.origin)launchShell(e,hand)
     flyShell(casing,e,t)
+   }else if(e.i===11){
+    if(!e.origin){
+     const a=e.chamber*Math.PI/3
+     const x=Math.cos(a),y=Math.sin(a)
+     e.origin=V(-.0574+x*.021,-.0356+y*.021,.074).applyQuaternion(hand.quaternion).add(hand.position)
+     e.v.set(-.54+x*.178,-.32+y*.18,.247+.116*Math.random()).applyQuaternion(hand.quaternion)
+     e.orientation=hand.quaternion.clone()
+    }
+    casing.position.copy(e.origin).addScaledVector(e.v,t)
+    casing.position.y-=4.905*t*t
+    casing.quaternion.copy(e.orientation)
+    casing.rotateX(Math.PI*.5+e.spin*t);casing.rotateY(-8*t);casing.rotateZ(11*t)
+    casing.scale.set(1.46,2.35,1.46)
    }else{
     if(!e.origin)e.origin=V(.041,e.i===2?.024:.008,-.042).applyQuaternion(hand.quaternion).add(hand.position)
     casing.scale.setScalar(1)

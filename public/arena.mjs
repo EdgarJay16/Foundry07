@@ -5,13 +5,21 @@ const join=here?.hash.match(/^#join=([a-f0-9]{6})$/i)
 export const isTrainCode=code=>/^B[0-9A-F]{5}$/i.test(code||'')
 export const mapForCode=code=>isSchoolCode(code)?'school':isTrainCode(code)?'train':'foundry'
 const requested=here?join?mapForCode(join[1]):here.searchParams.get('map'):globalThis.process?.env?.F07_MAP
-export const arenaName=['school','train'].includes(requested)?requested:'foundry'
-export const school=arenaName==='school',train=arenaName==='train'
-export const campus=school?await import('./campus.mjs'):null
-export const capacity=train?2:school?4:7
-export const arenaPath=arenaName==='foundry'?'/':'/'+arenaName
-export const stageSeconds=school?80:140
-export const matchSeconds=stageSeconds*3
+// Per-process on a room server, live bindings in the client. Prepare optional
+// modules before committing the change so a failed fetch leaves the old arena intact.
+export let arenaName,school,train,campus,capacity,arenaPath,stageSeconds,matchSeconds
+export async function activateArena(map){
+ const building=map==='school'?await import('./campus.mjs'):null
+ arenaName=map==='school'||map==='train'?map:'foundry'
+ school=arenaName==='school'
+ train=arenaName==='train'
+ campus=building
+ capacity=train?2:school?4:8
+ arenaPath=arenaName==='foundry'?'/':'/'+arenaName
+ stageSeconds=school?80:140
+ matchSeconds=stageSeconds*3
+}
+await activateArena(requested)
 export const levelOf=y=>Math.min(3,Math.max(0,Math.floor((y+.6)/4)))
 export const outsideZone=(p,z)=>z.sealed!==undefined?!!(z.sealed&(1<<levelOf(p.y))):z.duel?false:Math.hypot(p.x-z.x,p.z-z.z)>z.r||z.height!==undefined&&Math.abs(p.y-z.y)>z.height
 

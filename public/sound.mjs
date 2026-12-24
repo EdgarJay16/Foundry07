@@ -1,7 +1,7 @@
 // Field mixer. Ambient sources stay attached to the audio clock for the life of the page.
 // Network events and rendering never schedule the loop boundaries.
 import {dir,distance,lamps,machines,industry,eyePoint,trace,clamp,halfDepth,halfWidth} from './world.mjs'
-import {school,train,levelOf} from './arena.mjs'
+import {arenaName,school,train,levelOf} from './arena.mjs'
 import {reloadTime} from './loadout.mjs'
 import {reports,strides,velocity,suppressedPitch,reloadPitch,profile,stepMix,roomAt,transmission} from './acoustics.mjs'
 let bearing=[0,0],context,master,airBus,effects,returns,reverb,limiter,head,ear,lastMix=-1,nextMetal=0,nextDrop=0,nextBird=0,readyTask,echoSend,hallReflections,fieldReflections
@@ -18,12 +18,18 @@ for(const key of strides)library[key]=6
 for(const key of [...firearms,'gear','drip','bolt','release','seat','case','feed','strip','cycle'])library[key]=4
 for(const key of ['crack','groan','thud','rustle','heal','kit','plate','kill','blade','passby','husk','wren'])library[key]=2
 export const audioCount=layers.length+uiEvents.length+Object.values(library).reduce((sum,n)=>sum+n,0)
-const fixtures=lamps.map(p=>({x:p.x,y:school?p.h:p.h-.31,z:p.z,floor:levelOf(p.y)}))
-const floorLights=school?Array.from({length:4},(_,i)=>fixtures.filter(p=>p.floor===i)):null
-const vents=machines.filter(m=>m.type==='pump'||m.type==='kiln').map(m=>({x:m.x,y:m.h-.56,z:m.z}))
-for(const {x,z,r,storage} of industry.columns)if(!storage)vents.push({x:x+(x<134?r:-r),y:3.34,z})
-for(const {x,z} of industry.hoppers)vents.push({x,y:3.28,z})
-const steelwork=[...industry.cranes.map(({x,z})=>({x,y:10,z})),...industry.hoppers.map(({x,z})=>({x,y:7,z}))]
+let fixtures,floorLights,vents,steelwork,soundStage
+function positionSources(){
+ soundStage=arenaName
+ layers[1]=school?'atrium':train?'rolling':'surf'
+ fixtures=lamps.map(p=>({x:p.x,y:school?p.h:p.h-.31,z:p.z,floor:levelOf(p.y)}))
+ floorLights=school?Array.from({length:4},(_,i)=>fixtures.filter(p=>p.floor===i)):null
+ vents=machines.filter(m=>m.type==='pump'||m.type==='kiln').map(m=>({x:m.x,y:m.h-.56,z:m.z}))
+ for(const {x,z,r,storage} of industry.columns)if(!storage)vents.push({x:x+(x<134?r:-r),y:3.34,z})
+ for(const {x,z} of industry.hoppers)vents.push({x,y:3.28,z})
+ steelwork=[...industry.cranes.map(({x,z})=>({x,y:10,z})),...industry.hoppers.map(({x,z})=>({x,y:7,z}))]
+}
+positionSources()
 const status={loads:0,failed:[],resumes:0,interruptions:0,starts:0,crossfades:0,culled:0,peakVoices:0,sharedPaths:0,peakPaths:0,tests:0,occluded:0,lightPans:0,restarts:0,remoteCues:0,postureCues:0}
 let ambienceTrim,raised=false,braced=false,lastFabric=-1
 const random=(a,b)=>a+Math.random()*(b-a)
@@ -240,11 +246,8 @@ function create(){
  limiter.threshold.value=-10;limiter.ratio.value=6;limiter.knee.value=5;limiter.attack.value=.003;limiter.release.value=.104
  limiter.connect(master)
  effects=gain(limiter,fxLevel)
- reverb=context.createConvolver();reverb.buffer=response()
- returns=gain(effects,.123);reverb.connect(returns)
- echoSend=gain()
- hallReflections=reflect(train?[[.006,-.62,7130],[.014,.54,5630]]:school?[[.011,-.45,6430],[.023,.52,4980]]:[[.024,-.56,5290],[.041,.61,4310]])
- fieldReflections=reflect(train?[[.047,.51,3390],[.085,-.53,2410]]:school?[[.046,.56,3750],[.072,-.65,2900]]:[[.118,.66,2190],[.183,-.71,1640]])
+ returns=gain(effects,.123)
+ setRoom()
  head=school||train?{x:0,y:0,z:0}:{x:-96,y:1.1,z:88}
  ear=eyePoint(head)
  nextBird=random(4,13);nextMetal=random(8,18);nextDrop=random(1,3)
@@ -281,7 +284,31 @@ window.addEventListener('online',()=>recover(true))
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})
 export function volume(v){localStorage.f07vol=setting(v,.65);if(master)set(master.gain,setting(v,.65),.025)}
 export function balance(bed,fx){localStorage.f07amb=amb=setting(bed,.87);localStorage.f07fx=fxLevel=setting(fx,.85);if(context){set(airBus.gain,amb);set(effects.gain,fxLevel)}}
+function setRoom(){
+ reverb?.disconnect();echoSend?.disconnect()
+ reverb=context.createConvolver();reverb.buffer=response();reverb.connect(returns)
+ echoSend=gain()
+ hallReflections=reflect(train?[[.006,-.62,7130],[.014,.54,5630]]:school?[[.011,-.45,6430],[.023,.52,4980]]:[[.024,-.56,5290],[.041,.61,4310]])
+ fieldReflections=reflect(train?[[.047,.51,3390],[.085,-.53,2410]]:school?[[.046,.56,3750],[.072,-.65,2900]]:[[.118,.66,2190],[.183,-.71,1640]])
+}
+function changeStage(){
+ const old=layers[1],bed=beds.get(old)
+ positionSources()
+ if(!context)return
+ lastMix=-1
+ remote.clear();setRoom()
+ if(bed){
+  beds.delete(old)
+  set(bed.g.gain,0,.055)
+  bed.src.onended=()=>{bed.src.disconnect();bed.g.disconnect()}
+  bed.src.stop(context.currentTime+.32)
+ }
+ const key=layers[1]
+ if(bank.has(key))startBed(key,bank.get(key))
+ else load(key).then(clip=>{if(key===layers[1])startBed(key,clip)})
+}
 export function listen(p,a,b,players,viewer=p.id){
+ if(soundStage!==arenaName)changeStage()
  if(!context)return
  const t=context.currentTime,l=context.listener
  head=p;bearing=[a,b];ear=eyePoint(p,a)
@@ -423,6 +450,21 @@ function cueSheet(i){
  function at(time,key,volume,pan,pitch=1){
   events.push({time,key,volume,pan,rate:scale*pitch})
  }
+ if(i===11){
+  // The latch, swing-out yoke and extractor are timed to the wheel rig.
+  at(.029,'rustle',.21,-.08)
+  at(.104,'release',.62,.034,1.08)
+  at(.213,'strip',.36,-.16,.89)
+  at(.268,'cycle',.51,-.18,1.21)
+  at(.378,'case',.18,-.28,1.07)
+  at(.414,'case',.15,-.38,.91)
+  at(.484,'gear',.23,-.21)
+  at(.587,'feed',.44,-.24,1.22)
+  at(.657,'seat',.63,-.18,.97)
+  at(.816,'bolt',.69,.04,.87)
+  at(.869,'release',.35,.088,1.17)
+  return events
+ }
  if(i===10){
   // Break-open receiver. Two distinct ejection clicks, falling plastic
   // hulls, two insertions guided by the support hand, then the latch.
@@ -532,6 +574,7 @@ export function play(key,level=1,pos=null,loop=false,delay=0,rate=1,weapon=0){
   parts.push(voice('cycle',.33,null,delay+.283,.93,.18))
   parts.push(voice('bolt',.39,null,delay+.548,.856,.16))
  }
+ if(key==='revolver')parts.push(voice('release',.148*level,null,delay+.108,1.115,-.047))
  if(key==='belt'&&Math.random()<.32)parts.push(voice('feed',.085*level,null,delay+.023,1.105,-.18))
  const when=delay+random(.302,.487)+(manual?.401:key==='scatter'?.197:0)
  if(firing.caseLevel)parts.push(voice(key==='scatter'?'husk':'case',firing.caseLevel*level,null,when,key==='scatter'?.86:random(.94,1.07),random(.21,.45)))

@@ -36,7 +36,7 @@ async function run(){
    document.exitPointerLock=()=>capture(null)
   })
   await page.route(/\/render\.m?js$/,route=>route.fulfill({contentType:'text/javascript',body:"export async function createRenderer(){return {draw(v){window.view=v},muzzle(){},shot(){},footing(){return 'stone'},level:1,stats:{}}}"}))
-  await page.route(/\/sound\.m?js$/,route=>route.fulfill({contentType:'text/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,nearMiss=play"}))
+  await page.route(/\/sound\.m?js$/,route=>route.fulfill({contentType:'text/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play,postureSound=play"}))
   const res=await page.goto(address,{waitUntil:'commit',timeout:36000})
   record({role,status:res.status(),https:address.startsWith('https:')})
   assert.equal(res.status(),200)

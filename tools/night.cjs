@@ -89,7 +89,7 @@ async function main(){
   }
   if(panels||process.argv.includes('--silent')){
    log({audio:false})
-   await page.route('**/sound.mjs',r=>r.fulfill({contentType:'text/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play"}))
+   await page.route('**/sound.mjs',r=>r.fulfill({contentType:'text/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play,postureSound=play"}))
   }
   await page.goto(url+'/?test'+(process.env.GL?'&gl':'')+(bench?'&clean':''))
   if(!process.argv.includes('--before'))await page.evaluate(async()=>{window.readTestFrame=(await import('/wire.mjs')).decoder()})

@@ -70,6 +70,6 @@ export function createCloud(){
   const id=tags[path.slice(8)]
   return typeof id==='string'&&url===path+'?v='+id
  },verify({origin:from,req},count){
-  return (req.url==='/'||req.url==='/school'||req.url==='/train')&&from===origin.origin&&req.headers.host===origin.host&&count<roomLimit*7+12
+  return (req.url==='/'||req.url==='/school'||req.url==='/train')&&from===origin.origin&&req.headers.host===origin.host&&count<roomLimit*8+12
  }}
 }

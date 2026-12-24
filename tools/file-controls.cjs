@@ -33,7 +33,7 @@ function extract(){
   const modules=JSON.parse(tail.slice(0,tail.indexOf('</script>')))
   assert(modules['controls.mjs']&&modules['portable-core.mjs'])
   modules['render.mjs']="export async function createRenderer(){return {draw(state){window.view=state},muzzle(){},shot(){},footing(){return 'stone'},level:1,stats:{}}}"
-  modules['sound.mjs']="export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play"
+  modules['sound.mjs']="export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play,postureSound=play"
   for(const name in modules)if(name.startsWith('vendor/'))delete modules[name]
   return head+rack+start+JSON.stringify(modules).replaceAll('<','\\u003c')+tail.slice(tail.indexOf('</script>'))
  }finally{fs.closeSync(fd)}

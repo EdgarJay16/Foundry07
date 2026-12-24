@@ -28,7 +28,7 @@ export function backpack(L,send,lock,resetInput){
  const action=(label,cmd,index,extra='',disabled=false)=>'<button data-act="'+cmd+'" data-index="'+index+'" '+(disabled?'disabled':'')+' class="'+extra+'">'+label+'</button>'
  function close(restore=false){
   if(!panel.open)return
-  ui.reset();panel.close();resetInput()
+  cancelGun();ui.reset();panel.close();resetInput()
   if(restore)lock()
  }
  function open(s,p,prior=-1){
@@ -47,6 +47,11 @@ export function backpack(L,send,lock,resetInput){
   const i=selected,bits=mask(s,i),keys=quickSlots(s),owned=keys.filter(g=>has(s,g)&&g!==3)
   const near=vicinity(p,s,priority)
   const stamp=[filter,near.map(q=>q.i+'-'+(q.l.rev||0)),s.owned,s.rack,s.mods,s.bag,s.mags,s.ammo,s.med,s.plates,s.repairs,s.wraps,!!p.heal,!!p.load,p.weapon,p.hp,p.armor,i].join('|')
+  // A refreshed snapshot must not replace the element holding pointer capture.
+  if(gunDrag){
+   if(gunDrag.signature===gunSignature(s,gunDrag.i))return
+   cancelGun()
+  }
   if(stamp===key)return
   ui.reset();key=stamp
   const shelf=panel.querySelector('.lootScroll')?.scrollTop||0
@@ -79,7 +84,7 @@ export function backpack(L,send,lock,resetInput){
    return '<div class="bagItem doseItem '+(n?'stock':'')+'"><span class="supplyIcon">'+supplyIcon(j)+'</span><div><b>'+L(...a.title)+'　× '+n+'</b><small>+'+a.value+'　 /　'+a.duration+' s</small></div>'+action(L('使用','Use'),'use'+a.type,0,'fit',!n||disabled)+action(L('丢弃','Drop'),a.type,0,'discard',!n)+'</div>'
   }
   const main=i===3?'<section><h3>'+L('武器','WEAPONS')+'　0 / 2</h3><div class="bagRack">'+action('<div><kbd>4</kbd>　'+guns[3].name+'</div>'+preview(3),'select',3,'selected')+'</div>'+weaponView(L,3,0)+'<p>'+L('手持战术刀。靠近地面的武器，按 F 拾取。','Knife equipped. Press F to take a weapon nearby.')+'</p></section>':'<section><h3>'+L('武器','WEAPONS')+'　'+owned.filter(g=>primaries.includes(g)).length+' / 2</h3><div class="bagRack">'+weapons+'</div>'+weaponView(L,i,bits)+'<div class="bagStats">'+spec+'</div>'+
-   (primaries.includes(i)?'<div class="mounts">'+mounts+'</div>':'<p>'+L('副武器使用固定机械瞄具。','Sidearm uses fixed sights.')+'</p>')+
+   (attachments.some(a=>a.allow.includes(i))?'<div class="mounts">'+mounts+'</div>':'<p>'+L('左轮采用固定机械瞄具，不能安装配件。','The revolver has fixed sights and takes no attachments.')+'</p>')+
    '<div class="weaponTools">'+action(L('切换到手持','Equip'),'equip',i,'',p.weapon===i)+action(L('丢一匣备弹','Drop ammo'),'ammo',i,'',!s.ammo[i])+action(L('放下武器','Drop gun'),'weapon',i,'discard',i===3)+'</div><div class="gearAdvice" aria-live="polite"></div></section>'
   const right='<section><h3>'+L('补给','SUPPLIES')+'</h3>'+suppliesKit.map(supply).join('')+
    '<h3>'+L('配件','ATTACHMENTS')+'　'+s.bag.length+' / '+bagCap+'</h3><div class="bagList">'+(mods||'<p>'+L('拾取时优先装入适配的空槽。多余配件放在这里，悬停可预览装配。','Parts fit empty slots automatically. Hover a spare to preview the change.')+'</p>')+'</div></section>'
@@ -95,7 +100,55 @@ export function backpack(L,send,lock,resetInput){
   return text
  }
  panel.oncancel=e=>{e.preventDefault();close(true)}
- let dragging
+ let dragging,gunDrag,skipClick=false
+ const gunSignature=(s,i)=>[s.round,has(s,i),s.mods[i],s.mags[i],s.ammo[i],...s.rack||[]].join('/')
+ function cancelGun(){
+  const drag=gunDrag
+  if(!drag)return
+  gunDrag=null
+  drag.hint?.remove()
+  panel.classList.remove('gun-out','gun-drag')
+  if(drag.card.hasPointerCapture(drag.id))drag.card.releasePointerCapture(drag.id)
+  if(drag.hint){skipClick=true;setTimeout(()=>skipClick=false,0)}
+ }
+ function discardArea(e){
+  const x=e.clientX,y=e.clientY,b=panel.getBoundingClientRect()
+  if(x<0||y<0||x>=innerWidth||y>=innerHeight)return false
+  return x<b.left||x>b.right||y<b.top||y>b.bottom||!!document.elementFromPoint(x,y)?.closest('.vicinity')
+ }
+ panel.addEventListener('pointerdown',e=>{
+  const card=e.target.closest('.bagRack [data-act="select"]')
+  if(!card||e.button!==0||!e.isPrimary||gunDrag||!state)return
+  const i=+card.dataset.index
+  if(i===3||!has(state,i))return
+  gunDrag={x:e.clientX,y:e.clientY,i,id:e.pointerId,card,signature:gunSignature(state,i)}
+  card.setPointerCapture(e.pointerId)
+ })
+ panel.addEventListener('pointermove',e=>{
+  const d=gunDrag
+  if(!d||d.id!==e.pointerId)return
+  if(!d.hint){
+   if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<6)return
+   d.hint=document.createElement('div');d.hint.className='dropGunHint'
+   panel.append(d.hint);panel.classList.add('gun-drag')
+  }
+  const active=discardArea(e),i=d.i
+  panel.classList.toggle('gun-out',active)
+  const parts=attachments.filter(a=>a.bit&state.mods[i]).length
+  d.hint.textContent=guns[i].name+'  ·  '+(state.mags[i]+state.ammo[i])+L(' 发',' rounds')+'  ·  '+parts+L(' 件配件',' mods')+'   '+(active?L('松开放下','Release to drop'):L('拖至附近或面板外','Drag outside or to Nearby'))
+  d.hint.style.left=Math.max(10,Math.min(innerWidth-d.hint.offsetWidth-10,e.clientX+15))+'px'
+  d.hint.style.top=Math.max(10,Math.min(innerHeight-d.hint.offsetHeight-10,e.clientY+14))+'px'
+ })
+ panel.addEventListener('pointerup',e=>{
+  const d=gunDrag
+  if(!d||d.id!==e.pointerId)return
+  const drop=d.hint&&discardArea(e)&&panel.open&&player.hp>0&&gunSignature(state,d.i)===d.signature
+  cancelGun()
+  if(drop)send({type:'discard',kind:'weapon',i:d.i,round:state.round,expected:[state.mods[d.i],state.mags[d.i],state.ammo[d.i]]})
+ })
+ for(const name of ['pointercancel','lostpointercapture'])panel.addEventListener(name,e=>{if(gunDrag?.id===e.pointerId)cancelGun()})
+ window.addEventListener('blur',cancelGun)
+ panel.addEventListener('click',e=>{if(skipClick){e.preventDefault();e.stopImmediatePropagation()}},true)
  function receive(el,mount){
   if(!el||el.disabled||!panel.contains(el))return
   const d=el.dataset

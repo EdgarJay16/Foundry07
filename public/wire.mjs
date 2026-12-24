@@ -1,7 +1,7 @@
 // Ordered WebSocket and reliable RTCDataChannel only. Inventory is absolute.
 // A peer that requests changes gets the fields changed since its own last
 // transmission, with a full refresh at least every two simulation seconds.
-export const wireVersion=4
+export const wireVersion=5
 const fields=['id','name','bot','online','look','air','x','y','z','yaw','pitch','hp','armor','kills','weapon','ads','pace','load','heal','travel','speed','vy','shot','place','crouch','peek','plating','bits','drop','use','rounds','heat','forward','lateral','moveCone']
 const own=['id','mags','ammo','bag','plates','wraps','repairs','mods','med','armor','owned','search','cd','heat','report','seq','vx','vz','vy','rack','climb','moveCone']
 const pack=(keys,obj)=>keys.map(k=>obj[k])

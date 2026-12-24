@@ -32,7 +32,7 @@ export function customize(L,go,click=()=>{}){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
  let saved
  try{saved=normalizeLook(localStorage.f07look)}catch{saved=looks[0]}
- let active=false,draft=saved,tab=0,view=1,angle=facing,drag=null,prevTime=0
+ let active=false,draft=saved,tab=0,view=1,angle=facing,drag=null,prevTime=0,signed=false,saving=false
  let [depth,height]=presets[view]
  const el=id=>document.getElementById(id)
  const title=()=>{const n=looks.indexOf(draft);return n<0?L('自定义','Custom'):L(...kits[n])}
@@ -90,12 +90,22 @@ export function customize(L,go,click=()=>{}){
   sync()
  })
  menu.addEventListener('change',e=>{if(active&&e.target.dataset.shape!==undefined)click()})
- menu.addEventListener('click',e=>{
+ menu.addEventListener('click',async e=>{
   const node=e.target.closest('#fitPanel button')
-  if(!active||!node)return
+  if(!active||!node||saving)return
   const d=node.dataset
   click()
   if(node.id==='fitSave'){
+   if(signed){
+    saving=true
+    node.disabled=true
+    try{
+     await api.onCommit(draft)
+     if(active)go()
+    }catch(error){if(active){node.disabled=false;el('fitStatus').textContent=error.message}}
+    finally{saving=false}
+    return
+   }
    try{localStorage.f07look=draft}catch{
     el('fitStatus').textContent=L('无法保存，请检查浏览器存储','Browser storage unavailable')
     return
@@ -167,5 +177,13 @@ export function customize(L,go,click=()=>{}){
   stage.innerHTML=orbit()
   return panel()
  }
- return {screen,get look(){return active?draft:saved},get saved(){return saved},get fitting(){return active?fitting:null}}
+ let preview
+ const api={screen,get look(){return active?draft:preview||saved},get saved(){return saved},get fitting(){return active?fitting:null},
+  tryOn(value){preview=value?normalizeLook(value):null},
+  useProfile(value,connected){
+   signed=connected
+   saved=normalizeLook(value)
+   if(!active)draft=saved
+  }}
+ return api
 }

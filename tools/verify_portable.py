@@ -44,9 +44,9 @@ def dependencies(expected,table,head):
     required.update(f'{kind}{n}.png' for kind in 'cnm' for n in (0,1,2,4,5,6))
     required.update(f'{n}.glb' for n in [*range(8),'sleeves','crew','cargo'])
     required.update(f'{n}-far.glb' for n in (0,1,2,4,5,6))
-    required.update(f'w{n}{lod}.glb' for n in range(6,11) for lod in ('','-far'))
+    required.update(f'w{n}{lod}.glb' for n in range(6,12) for lod in ('','-far'))
     required.update(f'field/{key}.wav' for key in ('surf','atrium','draught','roomtone','duct','vapor','buzz'))
-    for key,count in [('tile',6),('husk',2),('wren',2),('heavy',4),('twin',4)]:
+    for key,count in [('tile',6),('husk',2),('wren',2),('heavy',4),('twin',4),('revolver',4)]:
         required.update(f'field/{key}{i}.wav' for i in range(count))
     assert required<=expected.keys(),required-expected.keys()
     for name in ('game','controls','render','navigation','world','portable','portable-core','arena','campus',
@@ -120,8 +120,8 @@ async function run(school,train=false){
  const {capacity,isSchoolCode,isTrainCode,school:actual}=resolve('f07/arena.mjs').namespace
  const {wireVersion,decoder}=resolve('f07/wire.mjs').namespace
  const {guns}=resolve('f07/world.mjs').namespace
- assert.equal(actual,school);assert.equal(capacity,train?2:school?4:7)
- assert.equal(guns.length,11);assert.equal(guns[9].id,'heavy');assert.equal(guns[10].id,'twin')
+ assert.equal(actual,school);assert.equal(capacity,train?2:school?4:8)
+ assert.equal(guns.length,12);assert.equal(guns[11].id,'revolver');assert.equal(guns[9].id,'heavy');assert.equal(guns[10].id,'twin')
  async function connect(intent,first=intent){
   const ws=openRoom(intent,()=>{},(cn,en)=>en),decode=decoder()
   const seat={ws,frames:0,ack:true,send:m=>ws.send(JSON.stringify(m))}

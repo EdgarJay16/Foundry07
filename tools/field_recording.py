@@ -23,6 +23,7 @@ SHOTS={
     'pdw':   (.264,144,127,.032,12100,2750,.037),
     'heavy': (.603,63,94,.102,10200,915,.080),
     'twin':  (.685,60,73,.121,7200,681,None),
+    'revolver':(.551,76,156,.067,12500,1390,None),
 }
 DURATIONS={k:v[0] for k,v in SHOTS.items()}
 DURATIONS.update(metal=.53,splash=.48,stone=.36,tile=.383,gear=.316,drip=.74,bolt=.202,release=.293,
@@ -210,6 +211,14 @@ def event(params):
             body+=.46*air(420,2180,.31)*pulse(.017,.021,.002)
             ring(data,1713*shift,.027,.147,.019)
             body+=.26*air(147,490,.38)*pulse(.013,.027,.0017)
+        elif key=='revolver':
+            # Two staggered transients: gap vent and muzzle. No slide or
+            # shell impact after firing, only the double-action indexing pawl.
+            crack+=air(2920,13900,.24)*pulse(.0015,.009,.00009)*.55
+            body+=air(153,1040,.38)*pulse(.011,.041,.0016)*.62
+            chest+=air(61,165,.39)*pulse(.018,.063,.0036)*.42
+            for at,f in ((.045,1480),(.082,1970)):
+                ring(data,f*shift,at,.082,.016)
         elif key=='pistol':
             crack+=air(1920,6480,.18)*pulse(.002,.012,.00011)*.52
             body+=air(313,911,.29)*pulse(.015,.031,.001)*.42

@@ -14,7 +14,7 @@ if os.environ.get('F07_STAGE')=='1':
     out=Path(__file__).resolve().parents[1]/'review'/'armory'
     out.mkdir(exist_ok=True)
 job=sys.argv[-1]
-new_gun=job in ('w6','w7','w8','w9','w10')
+new_gun=job in ('w6','w7','w8','w9','w10','w11')
 random.seed(70)
 palette={'oxy':'92372a','carbon':'212429','grip':'12171a','alloy':'484d50','steel':'878785','brass':'c79450','paint':'85745d','sand':'b4a78d','tape':'635642','coat':'414939','cloth':'353b38','orange':'ff6b24','lens':'31565b','chalk':'eeeade','baffle':'111317'}
 palette.update(walnut='925135',burnished='64574a',phosphate='334247')
@@ -899,7 +899,110 @@ def twin_shotgun():
         fastener(33,-4,158,4,s)
     for k in range(8):box('carbon',0,-.002-.013*k,.31+.0021*k,.065,.005,.005,.001)
 
+def revolver():
+    # R-6: six-shot wheel gun. Top bore shares its centre with the barrel.
+    # Each object origin is a rig pivot in game space, exported via glTF.
+    y0,z0=-.013,-.008
+    # Hammer spur and knurled pad.
+    plate('alloy',12,[(63,-20),(69,7),(77,16),(100,21),(103,16),(86,10),(81,-13)],1.5)
+    for j in range(6):
+        box('phosphate',0,.018+.00078*j,.083+.00345*j,.015,.0024,.0015,.00042,-.22)
+    join('Hammer',(0,-.011,.073))
+    # Fluted cylinder. Cut scallops directly into longitudinal rings to
+    # preserve highlights without boolean seams or sub-pixel trim decals.
+    N=96
+    sections=[(-.049,.029,0),(-.047,.0322,0),(-.044,.033,1),(.008,.033,1),(.014,.033,.4),(.017,.033,0),(.027,.033,0),(.029,.032,0),(.031,.030,0)]
+    verts=[]
+    for z,r,fade in sections:
+        for i in range(N):
+            a=2*pi*i/N
+            d=r-.0038*fade*max(0,-cos(6*a))**2
+            verts.append(pt((d*sin(a),y0+d*cos(a),z)))
+    faces=[]
+    for j in range(len(sections)-1):
+        for i in range(N):
+            k=j*N+i;l=j*N+(i+1)%N
+            faces.append((k,k+N,l+N,l))
+    faces.extend([tuple(range(N)),tuple(reversed(range(len(verts)-N,len(verts))))])
+    mesh=b.data.meshes.new('Scalloped drum')
+    mesh.from_pydata(verts,[],faces);mesh.update()
+    ob=b.data.objects.new('Drum',mesh);b.context.scene.collection.objects.link(ob)
+    mesh.materials.append(mats['phosphate'])
+    uv=mesh.uv_layers.new(name='Turning')
+    for f in mesh.polygons:
+        f.use_smooth=len(f.vertices)==4
+        for k in f.loop_indices:
+            j,i=divmod(mesh.loops[k].vertex_index,N)
+            uv.data[k].uv=(.38*sections[j][0],i/N)
+    for j in range(6):
+        a=j*pi/3
+        x,y=.021*sin(a),y0+.021*cos(a)
+        for z,d in [(-.049,-1),(.031,1)]:
+            rod('baffle',(x,y,z-d*.0004),(x,y,z+d*.0003),.009,n=16,bevel=.00015)
+            ring('alloy',x,y,z,.009,.00056)
+        rod('alloy',(x*.42,y0+(y-y0)*.42,.031),(x*.42,y0+(y-y0)*.42,.034),.0028,n=6)
+        # Rear lock cuts.
+        box('carbon',.0326*sin(a),y0+.0326*cos(a),.022,.006,.0017,.007,.0005).rotation_euler[1]=-a
+    rod('burnished',(0,y0,.027),(0,y0,.037),.007,n=16)
+    ring('alloy',0,y0,-.042,.032,.00085)
+    join('Drum',(0,y0,z0))
+    # Crane pin sits below the cylinder. The ejector rod follows the yoke.
+    rod('alloy',(0,y0,-.115),(0,y0,-.046),.005,n=16)
+    rod('phosphate',(0,y0,-.056),(-.019,-.049,-.056),.0064,n=16)
+    rod('alloy',(-.019,-.049,-.059),(-.019,-.049,-.031),.007,n=16)
+    join('Crane',(-.019,-.049,z0))
+    # Six rimmed shells, individual primer pockets and a sprung extractor.
+    for j in range(6):
+        a=j*pi/3
+        x,y=.021*sin(a),y0+.021*cos(a)
+        rod('brass',(x,y,-.024),(x,y,.031),.0079,n=16,bevel=.0005)
+        rod('brass',(x,y,.03),(x,y,.0336),.0088,n=20,bevel=.00048)
+        rod('burnished',(x,y,.0335),(x,y,.0339),.0037,n=12,bevel=.00012)
+        rod('steel',(x,y,.0337),(x,y,.0342),.0026,n=12,bevel=.00012)
+    join('Magazine',(0,y0,z0))
+    # Low notch and high contrast front bead.
+    for s in (-1,1):
+        box('carbon',s*.010,.033,.061,.012,.012,.029,.0014)
+        box('chalk',s*.009,.035,.075,.0029,.0029,.002,.0005)
+    box('carbon',0,.033,-.252,.006,.010,.029,.0014)
+    box('orange',0,.035,-.237,.004,.005,.0017,.0004)
+    join('Sights')
+    # Full underlug, vent rib and recessed muzzle crown.
+    tube(0,.008,[(-.281,.015),(-.279,.016),(-.072,.016),(-.054,.022),(-.05,.022),(-.05,.009),(-.281,.009)],'phosphate',32)
+    rod('baffle',(0,.008,-.243),(0,.008,-.229),.0096,n=18)
+    ring('steel',0,.008,-.281,.012,.00079)
+    plate('phosphate',26,[(-278,5),(-273,-17),(-265,-23),(-72,-23),(-59,-26),(-54,5)],3.8)
+    plate('alloy',19,[(-278,23),(-272,32),(-50,32),(-50,29),(-273,29)],1.0)
+    for j in range(7):
+        box('phosphate',0,.026,-.257+j*.033,.018,.011,.010,.0015,.23)
+    # Frame wraps the drum without filling the open window.
+    plate('phosphate',39,[(-73,-12),(-70,18),(-56,29),(61,29),(78,19),(79,-15),(36,-18),(36,21),(-49,21),(-50,-16)],2.1)
+    plate('carbon',41,[(36,11),(71,8),(86,-16),(99,-31),(89,-43),(72,-56),(103,-151),(45,-165),(16,-63),(1,-47),(35,-47)],3.8)
+    plate('phosphate',30,[(-64,-18),(-49,-14),(-48,-46),(53,-46),(42,-59),(-46,-57),(-56,-46)],2)
+    # Trigger bow and curved trigger.
+    plate('phosphate',14,[(-44,-55),(-36,-54),(-33,-74),(-24,-82),(18,-82),(24,-76),(28,-73),(28,-83),(18,-89),(-27,-89),(-39,-81)],1.7)
+    plate('burnished',10,[(-12,-54),(2,-53),(-2,-66),(3,-76),(-4,-74),(-12,-66)],1.7)
+    plate('grip',40,[(19,-65),(71,-52),(105,-144),(102,-166),(45,-174),(40,-150)],4)
+    for s in (-1,1):
+        # Tapered walnut scales, oval escutcheon, milled cross-hatching.
+        plate('walnut',12,[(24,-69),(40,-57),(64,-62),(97,-144),(94,-164),(48,-169),(43,-146)],4.6,s*19)
+        plate('burnished',3,[(33,-80),(54,-71),(84,-141),(57,-149)],1.2,s*24)
+        for j in range(9):
+            z=.042+.003*j
+            box('walnut',s*.025,-.088-.0064*j,z+.006,.002,.002,.023,.00056,.25)
+        for y,z,r in [(-18,56,4),(-39,45,3),(-53,8,3),(-29,73,3)]:
+            fastener(20,y,z,r,s)
+        fastener(25,-116,61,4,s)
+        rod('brass',(s*.023,-.075,.048),(s*.026,-.075,.048),.008,n=16)
+        rod('burnished',(s*.026,-.075,.048),(s*.0268,-.075,.048),.0056,n=6)
+        rod('alloy',(s*.017,-.012,-.057),(s*.024,-.012,-.057),.0068,n=16)
+        # Ribbed cylinder release under the thumb.
+        box('phosphate',s*.022,.000,.052,.009,.017,.024,.003)
+        for k in range(5):box('alloy',s*.026,.000,.043+k*.004,.002,.012,.0015,.0004,.21)
+    for j in range(8):box('carbon',0,.0291,-.02+j*.008,.022,.0016,.003,.0006)
+
 def new_weapon(i):
+    if i==11:return revolver()
     if i==9:return battle_rifle()
     if i==10:return twin_shotgun()
     new_magazine(i)

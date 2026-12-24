@@ -25,7 +25,7 @@ export function rangeUI(range,L,{lock,leave,settings,changed,weaponLabel}){
   '<div class="rangeHint">'+L('滚轮 / 数字键 换枪　　R 换弹　　F 重置　　Tab 选枪与配件','Wheel / digits Switch　 R Reload　 F Reset　 Tab Loadout')+'</div>'+
   '<div class="rangeAmmo"><span></span><b></b><small></small></div>'+
   '<div class="rangeRack" role="group" aria-label="'+L('选择武器','Choose weapon')+'">'+
-  rack.map((i,n)=>'<button data-gun="'+i+'" title="'+weaponLabel(i)+'"><kbd>'+('1234567890-'[n])+'</kbd><i style="--row:'+i+'"></i><b>'+guns[i].name+'</b></button>').join('')+'</div>'
+  rack.map((i,n)=>'<button data-gun="'+i+'" title="'+weaponLabel(i)+'"><kbd>'+('1234567890-='[n])+'</kbd><i style="--row:'+i+'"></i><b>'+guns[i].name+'</b></button>').join('')+'</div>'
  document.body.append(root)
  const get=q=>root.querySelector(q)
  const gunName=get('.rangeReport b'),values=root.querySelectorAll('dd'),mods=get('.rangeMods')

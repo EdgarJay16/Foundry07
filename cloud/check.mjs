@@ -22,7 +22,7 @@ async function client(first){
   if(raw.event==='frame'){
    c.frames++
    if(raw.diff)c.diffs++
-   const ack={type:'seen',round:raw.round,at:raw.time}
+   const ack=c.combine?{type:'input',seq:c.frames,round:raw.round,ack:raw.time,yaw:0,pitch:0}:{type:'seen',round:raw.round,at:raw.time}
    if(c.hold)c.lastAck=ack
    else c.send(ack)
   }
@@ -90,13 +90,13 @@ try{
  assert.equal((await client({type:'create'})).error.reason,'busy')
  assert.equal((await client({type:'join',code,wire:99})).error.reason,'version')
  const peers=[]
- for(let i=0;i<6;i++)peers.push(await client({type:'join',code,deltas:i===5?0:1}))
+ for(let i=0;i<7;i++)peers.push(await client({type:'join',code,deltas:i===5?0:1}))
  const overflow=await client({type:'join',code})
  assert.equal(overflow.error.reason,'full');overflow.sock.close()
- await until(()=>host.state?.players.length===7)
+ await until(()=>host.state?.players.length===8)
  host.send({type:'start'})
  await until(()=>peers.every(c=>c.frames>=8))
- assert(peers.every(c=>c.state.players.length===7&&c.state.players.every(p=>!p.bot)))
+ assert(peers.every(c=>c.state.players.length===8&&c.state.players.every(p=>!p.bot)))
  const saved=host.joined
  host.sock.close()
  await until(()=>peers.every(c=>c.state.host===1&&!c.state.players[0].online))
@@ -109,6 +109,8 @@ try{
  // A congested client's window fills, while other seats continue to
  // receive, decode and acknowledge changes on their own timelines.
  const slow=peers[2],fast=peers[3]
+ assert.equal(fast.joined.ackInputs,true)
+ fast.combine=true
  const a=slow.frames,b=fast.frames
  slow.hold=true
  await wait(740)
@@ -119,5 +121,5 @@ try{
  await until(()=>slow.frames>=n+5)
  assert(Math.abs(slow.state.time-fast.state.time)<.14)
  console.log('PASS isolated 740ms ACK stall, mixed delta and absolute clients')
- console.log('PASS seven real sockets, eighth rejected, room limit, owner transfer, same-seat resume, 1x time, ACK flow',guest.frames)
+ console.log('PASS eight real sockets, ninth rejected, room limit, owner transfer, same-seat resume, 1x time, ACK flow',guest.frames)
 }finally{for(const c of clients)c.sock.terminate();stop()}

@@ -21,33 +21,19 @@ def publish(root,modules,html):
     # Expose only browser modules and game media. No launcher, SSH, logs or server files.
     modules['sound.mjs']=read(public/'sound.mjs')
     render=read(public/'render.mjs')
-    start=render.index(' let done=0\n async function asset(')
-    end=render.index(' let [sky,vapor,halo,yard]',start)
-    render=render[:start]+"""
- const tasks=[...names,...rigs.map(key=>key+'.glb')]
- const results=[]
- let next=0,done=0
- async function asset(file,retry){
-  const extra=retry?'?retry='+retry:''
-  if(!file.endsWith('.glb'))return loadTexture.loadAsync('assets/'+file+extra)
-  const response=await fetch('assets/'+file+'.bin'+extra)
+    # Retain the shared renderer cache, per-map omissions and resource ownership.
+    # Only the transport of compressed GLBs differs in the static edition.
+    render=substitute(render," async function fetchAsset(loader,file){",""" async function loadHosted(loader,file,retry=false){
+  const suffix=retry?'?retry':''
+  if(!file.endsWith('.glb'))return loader.loadAsync('assets/'+file+suffix)
+  const response=await fetch('assets/'+file+'.bin'+suffix)
   if(!response.ok)throw Error('Model '+file+' '+response.status)
-  const raw=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-  return loadMesh.parseAsync(raw,'')
+  const source=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  return loader.parseAsync(source,'')
  }
- async function worker(){
-  while(next<tasks.length){
-   const i=next++
-   for(let retry=0;;retry++){
-    try{results[i]=await asset(tasks[i],retry);break}
-    catch(e){if(retry>=2)throw e;await new Promise(resolve=>setTimeout(resolve,500*(1+retry)))}
-   }
-   report(.12+.285*(++done/tasks.length))
-  }
- }
- await Promise.all(Array.from({length:6},worker))
- const textures=results.slice(0,names.length),models=results.slice(names.length)
-"""+render[end:]
+ async function fetchAsset(loader,file){""")
+    render=substitute(render,"loader.loadAsync('assets/'+file)","loadHosted(loader,file)")
+    render=substitute(render,"loader.loadAsync('assets/'+file+'?retry')","loadHosted(loader,file,true)")
     modules['render.mjs']=render
     game=modules['game.mjs']
     game=substitute(game,"icon='→'","icon=''").replace("true,'→'","true").replace("false,'↗'","false").replace("true,'▷'","true")
@@ -83,11 +69,11 @@ def publish(root,modules,html):
     html=html.replace('<html lang=', '<html data-foundry-web lang=')
     html=html.replace('熔铸 07 · YANFA','熔铸 07 · Foundry 07 | 多人在线射击')
     html=html.replace('</head>','''<meta name="referrer" content="no-referrer">
-<meta name="description" content="七人铸造厂、四人教学楼与跨海列车双人对决。支持桌面浏览器键鼠操作与链接邀请。">
+<meta name="description" content="八人铸造厂、四人教学楼与跨海列车双人对决。支持桌面浏览器键鼠操作与链接邀请。">
 <link rel="stylesheet" href="web.css"><script defer src="vendor/peerjs.min.js"></script></head>''')
-    html=html.replace('<div id="loading"><div>', '''<div id="loading"><div id="progressBox">
+    html=html.replace('<div id="loading"><div class="loadPanel">', '''<div id="loading"><div id="progressBox" class="loadPanel">
 <div class="eyebrow" id="mission">熔铸 07　 /　 线上对战</div>''')
-    html=html.replace('<span id="loadStep"></span>', '''<span id="loadStep" aria-live="polite">正在连接…</span>
+    html=html.replace('<span id="loadStep" role="status">准备客户端</span>', '''<span id="loadStep" aria-live="polite">正在连接…</span>
 <p id="loadNote">首次进入需要载入场景和装备，建议使用桌面浏览器和键鼠。</p>''')
     html=html.replace("const gl=url.searchParams.has('gl')","""const gl=url.searchParams.has('gl')
  if(en){

@@ -28,6 +28,7 @@ try{
    window.WebSocket=class extends WebSocket{
     constructor(...args){
      super(...args)
+     const observe=window.qaDecoder?.()
      window.qaSocket=this
      window.qaConnections=(window.qaConnections||0)+1
      this.addEventListener('message',e=>{
@@ -40,8 +41,8 @@ try{
       if(packet.event==='frame'||packet.event==='state')window.qaHost=packet.host
       if(packet.event==='state')window.qaRoster=packet.players.map(q=>q.online)
       if(packet.event==='frame'){
-       const row=packet.actors[window.qaSeat]
-       if(row)window.qaPoint={x:row[6],y:row[7],z:row[8],hp:row[11],round:packet.round}
+       const row=observe?.(packet).players[window.qaSeat]
+       if(row)window.qaPoint={x:row.x,y:row.y,z:row.z,hp:row.hp,round:packet.round}
       }
       if(packet.event==='frame'||packet.event==='state')window.qaTime=packet.time
      })
@@ -54,8 +55,9 @@ try{
    document.exitPointerLock=()=>{lock=null;document.dispatchEvent(new Event('pointerlockchange'))}
   })
   await p.route('**/render.mjs',r=>r.fulfill({contentType:'application/javascript',body:"export async function createRenderer(){return {draw(v){window.view=v},muzzle(){},shot(){},footing(){return 'stone'},level:2,stats:{gpu:true,train:location.search.includes('map=train')||location.hash.startsWith('#join=B'),school:location.search.includes('map=school')||location.hash.startsWith('#join=A'),scale:1,calls:501,ms:8}}}"}))
-  await p.route('**/sound.mjs',r=>r.fulfill({contentType:'application/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,step=play,volume=play,listen=play,nearMiss=play,confirmedHit=play"}))
+  await p.route('**/sound.mjs',r=>r.fulfill({contentType:'application/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,step=play,volume=play,listen=play,nearMiss=play,confirmedHit=play,postureSound=play"}))
   await p.goto(url)
+  await p.evaluate(async()=>{window.qaDecoder=(await import('/wire.mjs')).decoder})
   await p.waitForFunction(()=>window.ready,null,{timeout:13000})
   return p
  }
@@ -112,7 +114,7 @@ try{
   console.log(arena,kind,'stall resumed in',Date.now()-t,'ms')
  }
  if(process.argv.includes('--stall'))await stall('all')
- const extra=[],capacity=train?2:school?4:7
+ const extra=[],capacity=train?2:school?4:8
  if(process.argv.includes('--crowd')){
   assert(!train)
   for(let n=2;n<capacity;n++){
@@ -125,7 +127,7 @@ try{
   await owner.waitForFunction(n=>window.qaRoster.length===n&&qaRoster.every(Boolean),capacity)
  }
  await owner.click('#start')
- await guest.waitForFunction(n=>window.view?.play&&view.players.length===n,train?2:school?4:7)
+ await guest.waitForFunction(n=>window.view?.play&&view.players.length===n,train?2:school?4:8)
  await owner.waitForFunction(()=>window.view?.play&&view.players[1].online)
  if(train){
   for(const page of [owner,guest])assert.equal(await page.evaluate(()=>view.zone.duel.target),single?1:10)

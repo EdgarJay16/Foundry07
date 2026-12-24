@@ -23,8 +23,8 @@ export function settingsView(d,L,action,{playing,room,r,metrics,diagnostics,sens
  const guide=[
   ['WASD','移动','Move'],['Space','跳跃 / 攀爬 / 开伞','Jump / mantle / deploy'],[L('左键　右键','LMB　RMB'),'射击 / 瞄准','Fire / aim'],
   ['R','装填','Reload'],['1 – 4','切换武器','Weapon slots'],['F','拾取 / 长按搜集','Loot / hold to collect'],
-  ['G','切换附近物资','Cycle items'],['B　Tab','背包','Pack'],['V','按住打开补给轮盘','Hold for supplies'],
-  ['H　J','治疗 / 护甲','Heal / plate'],['M','展开地图','Map'],['Tab','切换观战','Cycle spectator']
+  ['G','切换附近物资','Cycle items'],['B　Tab','背包 · 拖出丢枪','Pack · drag out to drop'],['V','按住打开补给轮盘','Hold for supplies'],
+  ['H　J','治疗 / 护甲 · 再按取消','Heal / plate · repeat to cancel'],['M','展开地图','Map'],['Tab','切换观战','Cycle spectator']
  ]
  const first=groups.some(([id])=>id===tab)?tab:'display'
  d.setAttribute('aria-labelledby','settingsTitle')
@@ -41,11 +41,13 @@ export function settingsView(d,L,action,{playing,room,r,metrics,diagnostics,sens
  (r.stats?.software?'<p class="deviceHint">'+L('浏览器正在用 CPU 绘制画面。本次已启用轻量画质，原画质偏好保留。请在浏览器「设置 → 系统」中开启图形加速，重启浏览器后重试。','The browser is rendering on the CPU. Low quality is active for this session. Enable graphics acceleration in browser system settings and restart the browser.')+'</p>':
  r.stats?.steady30?'<p class="deviceHint">'+L('局内持续约 30 帧。请检查显示器刷新率、浏览器节能和驱动限帧。','Steady 30 FPS in match. Check refresh rate, power saving and driver frame limits.')+'</p>':'')+
  (playing&&link?'<div class="renderPath">'+L('往返延迟 · 近期 P95','RTT · P95')+'<b id="livePing">—</b></div>'+
- '<div class="renderPath">'+L('收包间隔 · 服务循环','Snapshot · Server tick')+'<b id="liveGap">—</b></div>':''))+
+ '<div class="renderPath">'+L('收包与输入确认 P95','Snapshot / Input P95')+'<b id="liveGap">—</b></div>'+
+ '<div class="renderPath">'+L('帧耗时 P95 / P99','Frame P95 / P99')+'<b id="liveFrame">—</b></div>'+
+ '<div class="renderPath">'+L('服务器模拟 P95','Simulation P95')+'<b id="liveSim">—</b></div>':''))+
  head('sound',row(range('volume',localStorage.f07vol??.65),'主音量','Master volume')+
  row(range('bed',localStorage.f07amb??.87),'环境音量','Ambience',L('风声与场景环境音','Wind and environmental beds'))+
  row(range('effects',localStorage.f07fx??.85),'动作与战斗','Effects',L('脚步、枪声和装备操作','Footsteps, gunfire and equipment'))) +
- head('controls',row(range('sens',sensitivity,.2,3,.05),'鼠标灵敏度','Sensitivity')+'<div id="controls"></div>')+
+ head('controls',row(range('sens',sensitivity,.01,3,.01),'鼠标灵敏度','Sensitivity')+'<div id="controls"></div>')+
  head('guide','<div class="settingsGuide">'+guide.map(([keys,cn,en])=>'<div><kbd>'+keys+'</kbd>'+L(cn,en)+'</div>').join('')+'</div>')+
  (diagnostics?head('diagnostics','<div class="tuning"></div>'):'')+'</div></div>'+
  '<div class="settingActions">'+(playing?'<button id="leaveMatch" class="back">'+L('离开房间','Leave room')+'</button>':'')+
@@ -60,7 +62,9 @@ export function settingsView(d,L,action,{playing,room,r,metrics,diagnostics,sens
   const ping=strip.querySelector('#livePing'),gap=strip.querySelector('#liveGap')
   const refresh=()=>{
    if(link.samples.length)ping.textContent=link.latest+' / '+link.p95+' ms'
-   if(link.gap)gap.textContent=link.gap+' / '+link.loop+' ms'
+   if(link.gap95)gap.textContent=link.gap95+' / '+(link.ack95||'—')+' ms'
+   if(r.stats?.frame95)strip.querySelector('#liveFrame').textContent=r.stats.frame95+' / '+r.stats.frame99+' ms'
+   if(link.step95)strip.querySelector('#liveSim').textContent=link.step95+' ms'
   }
   refresh()
   const timer=setInterval(refresh,600)
@@ -78,6 +82,21 @@ export function settingsView(d,L,action,{playing,room,r,metrics,diagnostics,sens
   }
   refresh();el.addEventListener('input',refresh)
  }
+ const slider=d.querySelector('#sens')
+ const number=document.createElement('input')
+ number.type='number';number.min=slider.min;number.max=slider.max;number.step=slider.step
+ number.id='sensExact';number.setAttribute('aria-label',L('精确灵敏度','Exact sensitivity'))
+ number.style.cssText='width:5.4em;color:inherit;font:inherit;text-align:right;background:#101d29;border:1px solid #8291a4;padding:.3em'
+ number.value=Number(slider.value).toFixed(2)
+ slider.nextElementSibling.replaceWith(number)
+ number.addEventListener('change',()=>{
+  if(Number.isFinite(number.valueAsNumber)){
+   slider.value=number.value
+   slider.dispatchEvent(new Event('input',{bubbles:true}))
+  }
+  number.value=Number(slider.value).toFixed(2)
+ })
+ number.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();number.blur()}})
  const buttons=[...d.querySelectorAll('[data-setting-page]')]
  const open=(id,focus=false)=>{
   for(const button of buttons){

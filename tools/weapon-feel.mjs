@@ -18,7 +18,7 @@ import {start,lobby,fire} from './authority.mjs'
 
 const close=(a,b,tol=1e-7)=>assert(Math.abs(a-b)<tol,a+' != '+b)
 const finite=pose=>assert(Object.values(pose).every(Number.isFinite),JSON.stringify(pose))
-assert.deepEqual(handling.map(g=>g.family),['AK','UMP45','pistol','blade','AK','M3','bolt','M249','UMP45','AK','M3'])
+assert.deepEqual(handling.map(g=>g.family),['AK','UMP45','pistol','blade','AK','M3','bolt','M249','UMP45','AK','M3','pistol'])
 
 // Interleave real 30 Hz trigger ticks and independent display times. Repeated
 // frames and late shot echoes must never double the kick or move the ray.
@@ -61,7 +61,7 @@ function burst(i,hz,bits=0,ads=0){
  close(motion.pitch,0);close(motion.yaw,0)
  return {first,highest,peak,bank,result}
 }
-for(const i of [0,1,2,4,5,6,7,8,9,10]){
+for(const i of [0,1,2,4,5,6,7,8,9,10,11]){
  const a=burst(i,60),aimed=burst(i,60,0,1)
  assert(a.first>0&&a.peak>.015&&a.bank>0&&a.peak<.105)
  assert(aimed.first<a.first&&aimed.peak<a.peak)
@@ -292,6 +292,12 @@ fx.draw(.05,hand,10,0,0,twinRelease)
 assert.equal(hulls.count,2);assert.equal(casings(),2)
 assert(position(0).distanceTo(position(1))>.04)
 fx.draw(.04,hand,10,0,0,.35);assert.equal(casings(),2);fx.clear()
+fx.muzzle(11);fx.draw(.01,hand,11,0,0,0)
+assert.equal(casings(),0,'revolver retains its cases until the extractor stroke')
+fx.draw(.01,hand,11,0,0,.30);assert.equal(casings(),0)
+fx.draw(.01,hand,11,0,0,.33);assert.equal(casings(),6)
+fx.draw(.01,hand,11,0,0,.34);assert.equal(casings(),6)
+fx.draw(.35,hand,11,0,0,.48);assert.equal(casings(),0);fx.clear()
 const load=async file=>new GLTFLoader().parseAsync(Uint8Array.from(await readFile('public/assets/'+file+'.glb')).buffer,'')
 const models=await Promise.all(guns.map(async (_,i)=>(await load(i<6?i:'w'+i)).scene))
 const hands=firstPerson(arms,await load('sleeves'),models)
@@ -299,7 +305,7 @@ const loc={x:-98,y:0,z:93,vx:0,vz:0,vy:0}
 const state={loc,weapon:5,id:0,yaw:0,pitch:0,ads:0,loading:0,run:false,play:true,bits:0}
 const recoil=new WeaponRecoil(rng(421))
 let time=0
-for(const i of [1,4,5,7,8,9,10]){
+for(const i of [1,2,4,5,7,8,9,10,11]){
  const model=models[i];arms.add(model);state.weapon=i
  recoil.reset(i)
  for(let k=0;k<150;k++){

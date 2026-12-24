@@ -32,7 +32,7 @@ export const maxPitch=1.46
 export const shotPitch=(pitch,kick)=>Math.max(-1.51,Math.min(1.51,pitch+kick*.62))
 export const readSensitivity=value=>{
  const n=Number(value)
- return value&&Number.isFinite(n)?Math.max(.2,Math.min(3,n)):1
+ return value&&Number.isFinite(n)?Math.max(.01,Math.min(3,n)):1
 }
 
 // Pointer lock may report a single desktop-sized displacement, or a pair

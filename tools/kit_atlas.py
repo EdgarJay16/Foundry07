@@ -16,7 +16,7 @@ scene.cycles.samples=16
 scene.cycles.max_bounces=3
 scene.cycles.use_denoising=True
 scene.cycles.seed=93
-weapons=['0','1','2','3','4','5','w6','w7','w8','w9','w10']
+weapons=['0','1','2','3','4','5','w6','w7','w8','w9','w10','w11']
 parts=['Reflex','Scope','Brake','Extension','Stop','Can','Prism','Angle','Quick']
 rows=len(weapons)+len(parts)
 scene.render.resolution_x=576
@@ -29,7 +29,7 @@ scene.render.image_settings.color_depth='8'
 scene.render.filepath=str(assets/'rack.png')
 proof='--proof' in sys.argv
 if proof:
-    weapons=weapons[-2:]
+    weapons=['2','w11']
     rows=len(weapons)
     scene.render.resolution_x=1644
     scene.render.resolution_y=408*rows
@@ -149,7 +149,7 @@ for i,key in enumerate(weapons+([] if proof or fittings else ['6'])):
     b.ops.object.select_all(action='DESELECT')
     b.ops.import_scene.gltf(filepath=str(assets/(key+'.glb')))
     mesh=[o for o in b.context.selected_objects if o.type=='MESH']
-    if key=='w10':wood_preview()
+    if key in ('w10','w11'):wood_preview()
     if key=='6':
         for j,label in enumerate(parts):
             row=len(weapons)+j
@@ -158,15 +158,20 @@ for i,key in enumerate(weapons+([] if proof or fittings else ['6'])):
             else:
                 for ob in group:ob.hide_render=True
     else:
-        if proof:
+        if proof and key=='2':
             b.ops.object.select_all(action='DESELECT')
             b.ops.import_scene.gltf(filepath=str(assets/'6.glb'))
-            kit=[('Scope','Angle'),('Prism','Stop')][i]
+            kit=['Reflex','Can']
             for ob in list(b.context.selected_objects):
                 name=ob.name.split('.')[0].removeprefix('F07_')
                 if name not in kit:b.data.objects.remove(ob,do_unlink=True)
                 else:
-                    if key=='w10' and name=='Prism':ob.location.y=.244
+                    if name=='Reflex':
+                        ob.scale=(.48,)*3
+                        ob.location=(0,-.017,.004)
+                    else:
+                        ob.scale=(.73,)*3
+                        ob.location=(0,.21,.00216)
                     mesh.append(ob)
             for ob in mesh:
                 if ob.name.startswith('F07_Sights'):ob.hide_render=True

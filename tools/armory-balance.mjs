@@ -2,7 +2,7 @@
 // Runs the shared 30 Hz trigger and collision geometry with seeded dispersion.
 import assert from 'node:assert/strict'
 import {guns,rng,clamp} from '../public/world.mjs'
-import {quickSlots,has,mask,part,slots,freshLoadout,discard,fit,magazine,reloadTime,attachments,weaponTypes,gunFor,primaries,atlasRow,sightRate,recoil} from '../public/loadout.mjs'
+import {quickSlots,has,mask,part,slots,freshLoadout,discard,fit,magazine,reloadTime,attachments,weaponTypes,gunFor,firearms,atlasRow,sightRate,recoil} from '../public/loadout.mjs'
 import {lootFor} from '../public/distribution.mjs'
 import {characterHit,ballisticRay,cycleDelay,decayDelay,fallen,transfer,supplies,cone} from '../public/arsenal.mjs'
 
@@ -24,14 +24,29 @@ assert.deepEqual(quickSlots(ready),[10,9,2,3])
 give(ready,15)
 assert.deepEqual(quickSlots(JSON.parse(JSON.stringify(ready))),[10,9,2,3])
 assert(!part(24)&&!part(25))
-assert.equal(guns.length,11)
+assert.equal(guns.length,12)
+assert(!supplies(ready,{t:26}),'R-6 must compete with P-12 for one sidearm slot')
+ready.weapon=2
+give(ready,8);give(ready,13)
+assert.equal(ready.mods[2],33)
+const pistolPack=discard(ready,'weapon',2)
+assert.deepEqual(pistolPack.contents.parts,[8,13])
+give(ready,26)
+assert.equal(ready.mags[11],6)
+assert.deepEqual(quickSlots(ready),[10,9,11,3])
+assert(!supplies(ready,pistolPack,'g2'))
+assert(!supplies(ready,{t:15}))
+assert.equal(fallen(ready).contents.extra.includes(11),true)
+for(const a of attachments)assert.equal(fit(ready,11,a.id,false),'incompatible')
+discard(ready,'weapon',11);transfer(ready,pistolPack,supplies(ready,pistolPack,'g2'))
+assert.deepEqual(quickSlots(ready),[10,9,2,3])
 let checks=0,layouts=0
 for(let seed=142;seed<242;seed++){
  const valid=new Set(lootFor(seed).filter(p=>!p.inactive).map(p=>p.t))
  for(const t of weaponTypes)if(t>=0)assert(valid.has(t),'missing gun '+t)
  layouts++
 }
-for(let i of primaries){
+for(let i of firearms){
  const t=weaponTypes[i],g=guns[i],p=fresh()
  assert.equal(gunFor(t),i);assert.equal(atlasRow(t),i)
  give(p,t)

@@ -88,7 +88,7 @@ async function soak(school){
  await until(()=>other.state.phase==='end','both ended')
  assert(resumed)
  assert.equal(host.state.winner,other.state.winner)
- assert.equal(host.state.standings.length,school?4:7)
+ assert.equal(host.state.standings.length,school?4:8)
  assert.equal(host.state.players.filter(p=>p.hp>0).length,1)
  const pct=(lst,n)=>Math.round(lst.sort((a,b)=>a-b)[Math.floor(lst.length*n)])
  console.log('PASS 1x',school?'School':'Foundry',{seconds:Math.round(host.state.time),frames:host.frames,
@@ -164,7 +164,7 @@ async function trainMatch(){
  }
 }
 async function match(school){
- const n=school?4:7
+ const n=school?4:8
  const host=await open(school,{type:'create',air:school})
  const code=host.joined.code
  assert.equal(isSchoolCode(code),school)
@@ -220,6 +220,7 @@ try{
  }
  console.log('PASS armor timing 60 ticks, interrupt and consume')
  await Promise.race([once(proc.stdout,'data'),once(proc,'exit').then(()=>{throw Error('startup')})])
+ await open(false,{type:'create',wire:wireVersion-1},'version')
  if(process.argv.includes('--soak')){
   await Promise.all([soak(true),soak(false)])
  }else{

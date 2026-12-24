@@ -1,9 +1,9 @@
-import {train,school,campus} from './arena.mjs'
+import {train,school,campus,arenaName,activateArena} from './arena.mjs'
 import {trainBounds,trainGround,trainSpawns,populateTrain} from './train.mjs'
 import {details} from './precision.mjs'
 import {bays} from './cover.mjs'
 // Coordinates in metres. +Z is rail yard, -Z is coast. Feet are the player origin.
-export const halfWidth=train?trainBounds.halfWidth:school?campus.campusBounds.halfWidth:150,halfDepth=train?trainBounds.halfDepth:school?campus.campusBounds.halfDepth:100,initialRadius=train?54:school?Math.ceil(Math.hypot(halfWidth,halfDepth)):185
+export let halfWidth,halfDepth,initialRadius
 export const roadY=(x,z)=>train?trainGround(x,z):!school&&Math.abs(x-38)<3&&Math.abs(z)<55.2?-4:0
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 export const mix=(a,b,f)=>a+(b-a)*f
@@ -14,16 +14,16 @@ export const guns=[
  {id:'pistol',name:'P-12',mag:15,delay:.199,load:1.38,damage:27,head:1.91,kick:.019,spread:.028,ads:.0045,zoom:1.35,range:55,heat:.34,falloff:.27},
  {id:'blade',name:'M-4',mag:1,delay:.465,load:0,damage:74,head:1.4,kick:.011,spread:0,ads:0,zoom:1.13,range:2.24,heat:0,falloff:0},
  {id:'carbine',name:'V-21',mag:28,delay:.101,load:1.97,damage:24,head:1.73,kick:.016,spread:.026,ads:.0029,zoom:1.47,range:81,heat:.22,falloff:.2},
- {id:'scatter',name:'SG-8',mag:6,delay:.68,load:2.49,damage:14,pellets:8,head:1.24,kick:.047,spread:.069,ads:.036,zoom:1.24,range:38,heat:.67,falloff:.76},
+ {id:'scatter',name:'SG-8',mag:6,delay:.68,load:2.49,damage:14,pellets:8,head:1.24,kick:.047,spread:.069,ads:.031,zoom:1.24,range:38,heat:.67,falloff:.76},
  {id:'bolt',name:'BR-9',mag:5,delay:1.19,load:2.68,damage:89,head:2.18,kick:.061,spread:.057,ads:.00036,zoom:1.84,range:95,heat:.81,falloff:.075},
  {id:'belt',name:'LM-42',mag:72,delay:.094,load:4.15,damage:23,head:1.62,kick:.019,spread:.042,ads:.004,zoom:1.46,range:84,heat:.19,falloff:.24},
  {id:'pdw',name:'CX-5',mag:24,delay:.071,load:1.53,damage:17,head:1.65,kick:.012,spread:.02,ads:.0049,zoom:1.4,range:53,heat:.25,falloff:.38},
  {id:'heavy',name:'AR-68',mag:20,delay:.143,load:2.32,damage:30,head:1.87,kick:.024,spread:.035,ads:.00195,zoom:1.58,range:87,heat:.32,falloff:.15},
- {id:'twin',name:'TW-2',mag:2,delay:.205,load:2.04,damage:12,pellets:10,head:1.18,kick:.056,spread:.073,ads:.042,zoom:1.2,range:26,heat:.79,falloff:.82}]
+ {id:'twin',name:'TW-2',mag:2,delay:.185,load:2.04,damage:12,pellets:10,head:1.18,kick:.056,spread:.067,ads:.042,zoom:1.2,range:26,heat:.79,falloff:.82},
+ {id:'revolver',name:'R-6',mag:6,delay:.36,load:2.8,damage:55,head:1.7,kick:.039,spread:.032,ads:.0022,zoom:1.44,range:68,heat:.57,falloff:.41}]
 const freightLanes=[-100,-60,-20,20,60,100].map(x=>({x,y:0,z:93}))
-export const spawns=train?trainSpawns:school?campus.campusSpawns:[-120,-80,-40,0,40,80,120].map(x=>({x,y:0,z:93}))
-export const blocks=[], bins=new Map(), containers=[],rails=[],lamps=[],stairs=[],machines=[],loot=[],towers=train?[]:[-48,51],stacks=train?[]:[-15,-4,7],cars=[],girders=[],markers=[]
-const rand=rng(7734)
+export let spawns,blocks,bins,containers,rails,lamps,stairs,machines,loot,towers,stacks,cars,girders,markers,slabs,industry
+let rand,detailed
 function index(b){
  for(let x=Math.floor(b.l/8);x<=Math.floor(b.r/8);x++)for(let z=Math.floor(b.n/8);z<=Math.floor(b.s/8);z++){
   let k=x+z*64;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(b)
@@ -131,7 +131,6 @@ function switchgear(){
 }
 // The west ore quay, east refinery and four walk-in machine shops share
 // construction dimensions with the visual model and the shot tests.
-export const industry={shops:[],columns:[],hoppers:[],cranes:[],braces:[]}
 function workshop(x,z){
  const side=Math.sign(x*z)
  industry.shops.push({x,z,side})
@@ -279,8 +278,24 @@ function harbor(){
  for(const [x,z] of [[-30,-14],[132,24],[-138,-62]])machine(x,z,2.6,6,2.7,'bay')
  machine(-16,0,7,2.4,2.6,'bay')
 }
-let detailed=new Map()
-export const slabs=school||train?[]:[[(35-halfWidth)/2,0,halfWidth+35,200],[(halfWidth+41)/2,0,halfWidth-41,200],[38,0,6,96],[38,77.6,6,44.8],[38,-77.6,6,44.8]]
+// Replace the complete collision and pickup snapshot between rooms. Never
+// mutate the old map's arrays, which a suspended scene may still reference.
+export async function switchWorld(map,fresh=false){
+ if(map===arenaName&&!fresh)return
+ await activateArena(map)
+ populateWorld()
+}
+function populateWorld(){
+ halfWidth=train?trainBounds.halfWidth:school?campus.campusBounds.halfWidth:150
+ halfDepth=train?trainBounds.halfDepth:school?campus.campusBounds.halfDepth:100
+ initialRadius=train?54:school?Math.ceil(Math.hypot(halfWidth,halfDepth)):185
+ spawns=train?trainSpawns:school?campus.campusSpawns:[-126,-90,-54,-18,18,54,90,126].map(x=>({x,y:0,z:93}))
+ blocks=[];bins=new Map();containers=[];rails=[];lamps=[];stairs=[];machines=[];loot=[]
+ towers=train?[]:[-48,51];stacks=train?[]:[-15,-4,7];cars=[];girders=[];markers=[]
+ industry={shops:[],columns:[],hoppers:[],cranes:[],braces:[]}
+ rand=rng(7734)
+ detailed=new Map()
+ slabs=school||train?[]:[[(35-halfWidth)/2,0,halfWidth+35,200],[(halfWidth+41)/2,0,halfWidth-41,200],[38,0,6,96],[38,77.6,6,44.8],[38,-77.6,6,44.8]]
 if(train){
  populateTrain({box,drop,lamp,stairs})
 }else if(school){
@@ -511,6 +526,8 @@ for(let [k,{x}] of freightLanes.entries()){
  ])station(x,z)
 }
 }
+}
+populateWorld()
 export function contacts(x,z,r,fn){
  for(let i=Math.floor((x-r)/8);i<=Math.floor((x+r)/8);i++)for(let j=Math.floor((z-r)/8);j<=Math.floor((z+r)/8);j++)
  for(let b of bins.get(i+j*64)||[]){
@@ -631,7 +648,7 @@ function climb(p,dt){
  if(t>=1){p.vy=0;delete p.climb}
 }
 export function move(p,u,dt){
- if(!p.climb&&u.jump){
+ if(!p.climb&&u.jump&&!u.treat&&!u.ads){
   const plan=climbPlan(p,u)
   if(plan)p.climb=plan
  }
@@ -643,7 +660,7 @@ export function move(p,u,dt){
  freeRail(p,head)
  const airborne=Math.abs(p.vy)>.9||p.y>floor(p.x,p.z,p.y)+.012
  const side=!u.run&&!u.jump&&!airborne?clamp(u.peek||0,-1,1):0
- const rate=(side?.73:1)*mix(u.ads?3.1:u.run?7.6:5.15,u.ads?1.79:2.47,p.crouch||0)
+ const rate=(side?.73:1)*mix(u.treat?2.6:u.ads?3:u.run?7.6:5.15,u.treat?1.5:u.ads?1.79:2.47,p.crouch||0)
  // Approach a normalized target velocity in metres/second. The same integrator
  // handles ground traction, release, reversals and prediction after a correction.
  const m=Math.hypot(u.x,u.z),k=rate/Math.max(1,m),vx=p.vx||0,vz=p.vz||0
@@ -657,6 +674,11 @@ export function move(p,u,dt){
  const accel=airborne?7.8:m<.01?49:brake
  const blend=d<.0001?1:Math.min(1,dt*accel/d)
  p.vx=vx+dx*blend;p.vz=vz+dz*blend
+ // No sprint carry into a healing / ADS jump, including the first airborne tick.
+ if((u.ads||u.treat)&&(u.jump||airborne)){
+  const speed=Math.hypot(p.vx,p.vz)
+  if(speed>rate){p.vx*=rate/speed;p.vz*=rate/speed}
+ }
  let x=clamp(p.x+p.vx*dt,.6-halfWidth,halfWidth-.6),z=clamp(p.z+p.vz*dt,.6-halfDepth,halfDepth-.6)
  if(!blocked(x,p.z,Math.max(p.y,floor(x,p.z,p.y)),.36,head))p.x=x;else p.vx=0
  if(!blocked(p.x,z,Math.max(p.y,floor(p.x,z,p.y)),.36,head))p.z=z;else p.vz=0
