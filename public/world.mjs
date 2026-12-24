@@ -16,9 +16,9 @@ export const guns=[
  {id:'carbine',name:'V-21',mag:28,delay:.101,load:1.97,damage:24,head:1.73,kick:.016,spread:.026,ads:.0029,zoom:1.47,range:81,heat:.22,falloff:.2},
  {id:'scatter',name:'SG-8',mag:6,delay:.68,load:2.49,damage:14,pellets:8,head:1.24,kick:.047,spread:.069,ads:.036,zoom:1.24,range:38,heat:.67,falloff:.76},
  {id:'bolt',name:'BR-9',mag:5,delay:1.19,load:2.68,damage:89,head:2.18,kick:.061,spread:.057,ads:.00036,zoom:1.84,range:95,heat:.81,falloff:.075},
- {id:'belt',name:'LM-42',mag:72,delay:.094,load:4.15,damage:22,head:1.62,kick:.019,spread:.042,ads:.004,zoom:1.46,range:84,heat:.19,falloff:.24},
+ {id:'belt',name:'LM-42',mag:72,delay:.094,load:4.15,damage:23,head:1.62,kick:.019,spread:.042,ads:.004,zoom:1.46,range:84,heat:.19,falloff:.24},
  {id:'pdw',name:'CX-5',mag:24,delay:.071,load:1.53,damage:17,head:1.65,kick:.012,spread:.02,ads:.0049,zoom:1.4,range:53,heat:.25,falloff:.38},
- {id:'heavy',name:'AR-68',mag:20,delay:.143,load:2.32,damage:32,head:1.87,kick:.024,spread:.035,ads:.00195,zoom:1.58,range:87,heat:.32,falloff:.15},
+ {id:'heavy',name:'AR-68',mag:20,delay:.143,load:2.32,damage:30,head:1.87,kick:.024,spread:.035,ads:.00195,zoom:1.58,range:87,heat:.32,falloff:.15},
  {id:'twin',name:'TW-2',mag:2,delay:.205,load:2.04,damage:12,pellets:10,head:1.18,kick:.056,spread:.073,ads:.042,zoom:1.2,range:26,heat:.79,falloff:.82}]
 const freightLanes=[-100,-60,-20,20,60,100].map(x=>({x,y:0,z:93}))
 export const spawns=train?trainSpawns:school?campus.campusSpawns:[-120,-80,-40,0,40,80,120].map(x=>({x,y:0,z:93}))

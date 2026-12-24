@@ -1,3 +1,6 @@
+import {twinRelease,extractorTravel,separateLiveRound} from './shot-shell.mjs'
+import {GunMotion} from './gun-motion.mjs'
+import {pumpPull,WeaponRecoil} from './recoil.mjs'
 import {canopy} from './canopy.mjs'
 import {mounts,walnut} from './furniture.mjs'
 import * as T from 'three/webgpu'
@@ -176,14 +179,15 @@ function equip(g){
  let mag=g.getObjectByName('F07_Magazine'),bolt=g.getObjectByName('F07_Bolt')
  const origin=mag?.position.clone(),home=bolt?.position.clone()
  const hinge=g.getObjectByName('F07_Barrels')
- if(hinge)return (id,p)=>{
+ let retained
+ if(hinge)return (id,p,fire,elapsed,rounds)=>{
   const opening=windowed(p,.16,.31,.72,.839)
   const lever=windowed(p,.065,.147,.771,.858)
   const angle=turn(-.698*opening,0,0)
   hinge.quaternion.copy(angle)
   bolt.rotation.y=-.57*lever
-  // The case pair turns about the fore-end pin. Spent cases coast upward,
-  // fresh shells rise in the left hand and slide into the moving chambers.
+  // The extractor holds the spent shell until the hinge opens. From release
+  // on, only the effects pass owns its flight. Keep a live round in its bore.
   const shift=hinge.position.clone().negate().applyQuaternion(angle).add(hinge.position)
   const handShift=shift.clone()
   if(p<.676){
@@ -191,14 +195,19 @@ function equip(g){
    handShift.add(V(0,.003,.108).multiplyScalar(1-smooth(.525,.676,p)).applyQuaternion(angle))
    handShift.add(V(-lift*.188,-lift*.218,lift*.048))
   }
-  if(p>.24&&p<.372){
-   const t=clamp((p-.24)/.132,0,1)
-   shift.add(V(0,0,.265*t).applyQuaternion(angle))
-   shift.y-=t*t*.09
-   shift.x+=.103*t*t
-  }else if(p>=.372)shift.copy(handShift)
-  mag.visible=p<.368||p>=.399
+  if(p>0&&rounds===1&&!retained)retained=separateLiveRound(mag)
+  if(retained&&rounds===1){
+   retained.visible=true
+   retained.position.copy(origin).add(shift);retained.quaternion.copy(angle)
+  }
+  if(p<twinRelease)shift.add(V(0,0,extractorTravel*smooth(.24,twinRelease,p)).applyQuaternion(angle))
+  else shift.copy(handShift)
+  mag.visible=p<twinRelease||p>=.399
   mag.position.copy(origin).add(shift);mag.quaternion.copy(angle)
+  if(retained&&rounds!==1){
+   retained.visible=mag.visible
+   retained.position.copy(mag.position);retained.quaternion.copy(angle)
+  }
   return {angle,shift,handShift,cycle:0,travel:0,hinge:hinge.position}
  }
  return (id,progress,fire,elapsed=10)=>{
@@ -219,9 +228,10 @@ function equip(g){
   const cycle=manual?(progress?windowed(progress,.678,.734,.89,.973):windowed(elapsed,.12,.26,.64,.79)):0
   let slide=windowed(progress,.746,.817,.841,.885)
   slide=Math.max(slide,manual?(progress?0:windowed(elapsed,.29,.405,.455,.592)):fire)
-  const travel=(id===2?.031:manual?.085:.044)*slide
+  const pump=id===5&&!progress?pumpPull(elapsed):0
+  const travel=pump||(id===5&&!progress?0:(id===2?.031:manual?.085:.044)*slide)
   if(bolt){bolt.position.copy(home);bolt.position.z+=travel}
-  return {angle,shift,travel,cycle}
+  return {angle,shift,travel,cycle,pump}
  }
 }
 function reach(model,side,gun,id,pull,motion,fp,flex){
@@ -232,6 +242,7 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
   if(gun.getObjectByName('F07_Angle')?.visible){p.y-=.014;p.z+=.004;rotate=turn(.07,-.08,-.16)}
   if(id===2){p.set(-.057,-.118,.132);rotate=turn(-.095,.23,.27)}
   if(id===3){p.set(-.248,-.187,-.125);rotate=turn(-.26,.14,-.68)}
+  if(motion.pump){p.z+=motion.pump;rotate.multiply(turn(-motion.pump*.78,0,motion.pump*.52))}
   const twin=!!motion.hinge
   if(twin){
    p.sub(motion.hinge).applyQuaternion(motion.angle).add(motion.hinge)
@@ -267,43 +278,50 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
 export function firstPerson(scene,asset,weapons){
  const model=rig(asset),mechanics=weapons.map(equip)
  scene.add(model.root)
- let last=0,press=0,run=0,velocity=0,spring=0,tuck=0,roll=0,elapsed=10,owner=-1,weapon=-1
+ const carry=new GunMotion()
+ let press=0,tuck=0,elapsed=10,owner=-1,weapon=-1
  const parts=weapons.map(mounts)
- function shot(i){press=1;elapsed=0;velocity+=[1.65,.83,.93,.93,1.07,2.1,2.36,1.29,.78,1.47,2.23][i]??1}
+ function shot(){press=1;elapsed=0}
  function update(state,dt,t,gun){
-  const {weapon:id,ads,play,loading,pace,sway}=state
-  model.root.visible=play&&!state.loc?.drop
-  if(!model.root.visible){owner=weapon=-1;return}
+  const {weapon:id,ads,play,loading,impulse}=state
+  model.root.visible=play&&!state.loc?.drop&&!state.replay
+  if(!model.root.visible){if(owner!==-1)carry.clear();owner=weapon=-1;return}
   if(owner!==state.id||weapon!==id){
-   last=state.yaw;owner=state.id;weapon=id
-   press=velocity=spring=roll=run=tuck=0;elapsed=10
+   owner=state.id;weapon=id
+   press=tuck=0;elapsed=10
   }
   model.dress(state.look??state.loc.look,state.id)
   const p=state.reload||0
   parts[id](state.bits)
-  const motion=mechanics[id](id,p,press,elapsed)
+  const pose=carry.step(state,dt,t)
+  const motion=mechanics[id](id,p,press,impulse?.age??elapsed,state.rounds)
   elapsed+=dt
   press=Math.max(0,press-dt*17)
-  for(let i=0,n=Math.ceil(dt*128);i<n;i++){
-   velocity+=(-688*spring-34*velocity)*dt/n
-   spring+=velocity*dt/n
-  }
   const aim=dir(state.yaw,state.pitch)
   const eye=eyePoint(state.loc,state.yaw)
   const d=trace(eye.x,eye.y,eye.z,...aim,1.08)
   tuck+=(clamp((.84-d)*2,0,1)*(1-ads)-tuck)*(1-Math.exp(-dt*19))
-  run+=((state.run&&!p&&!state.loc.climb&&!state.loc.vy?1:0)-run)*(1-Math.exp(-dt*(ads>.05?23:11)))
-  let rate=clamp(Math.atan2(Math.sin(state.yaw-last),Math.cos(state.yaw-last))*.16,-.047,.047)
-  last=state.yaw
-  roll+=(rate-roll)*(1-Math.exp(-dt*15))
-  const lower=state.swap||0,rest=1-ads
-  gun.position.z+=tuck*.12+spring*(.91-.61*ads)+run*.055-loading*.069
-  const support=id===7?windowed(p,.1,.22,.61,.74):0
-  gun.position.y+=-.062*lower+.236*loading+.005*Math.sin(t*1.57)*rest-tuck*.052-.038*support-.017*motion.cycle
-  gun.position.x+=(roll+Math.cos(sway-.24)*run*(state.reduced?.004:.015))*rest-.014*loading
-  gun.rotation.y+=rest*(roll*.64+run*.29)+tuck*.37-.097*loading
-  gun.rotation.x+=spring*(.61-.51*ads)-.33*lower-.27*run+.56*loading-.41*tuck
-  gun.rotation.z-=rest*(roll+run*(id===8?.23:.34))+.084*support-.087*motion.cycle
+  const lower=state.swap||0,support=id===7?windowed(p,.1,.22,.61,.74):0
+  gun.position.x+=pose.x-.014*loading
+  gun.position.y+=pose.y-.062*lower+.236*loading-tuck*.052-.038*support-.017*motion.cycle
+  gun.position.z+=pose.z+tuck*.12-loading*.069
+  gun.rotation.x+=pose.pitch-.33*lower+.56*loading-.41*tuck
+  gun.rotation.y+=pose.yaw+tuck*.37-.097*loading
+  gun.rotation.z+=pose.roll-.084*support+.087*motion.cycle
+  // Apply all hand, stock and action motion before resolving the palms.
+  if(impulse){
+   const release=1-Math.max(loading,lower)
+   gun.position.x+=impulse.x*release;gun.position.y+=impulse.y*release
+   if(id===5||id===10){
+    // Shotgun poses are in eye space, independent of current muzzle rise.
+    gun.position.z+=impulse.z*release
+    gun.rotateY(impulse.yaw*release);gun.rotateX(impulse.pitch*release)
+   }else{
+    gun.translateZ(impulse.z*release)
+    gun.rotateX(impulse.pitch*release);gun.rotateY(impulse.yaw*release)
+   }
+   gun.rotateZ(impulse.roll*release)
+  }
   gun.updateMatrixWorld(true)
   model.mixer.update(dt)
   for(let side of sides)reach(model,side,gun,id,p,motion,true,press)
@@ -439,10 +457,21 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
  const animate=arms.map(equip),parts=arms.map(mounts)
  scene.add(root)
  let gait=0,shot=0,hurt=0,stagger=0,vel=0,fall=0,dead=false,travel=0,last=null,face=0
- const onImpact=()=>{hurt=.95;vel=2.6}
- const onShot=()=>{shot=1;elapsed=0}
+ const response=new WeaponRecoil(()=>shotSide)
+ let shotSide=.5
+ const onImpact=(hit={})=>{
+  hurt=hit.head?1.07:.95;vel=hit.kill?3.4:hit.head?3:2.6
+ }
+ const onShot=m=>{
+  shot=1;elapsed=0
+  if(m){
+   shotSide=((m.serial||1)*.618+index*.23)%1
+   response.fire(m.i,m.bits,0)
+  }
+ }
  function hide(){
   root.visible=false;last=null;flying=false
+  if(response.weapon!==-1)response.reset()
   model.arms.release()
   shot=hurt=vel=stagger=landing=turnLag=gait=descent=compression=0
   elapsed=10
@@ -594,14 +623,17 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
   }
   parts[id](q.bits)
   let progress=q.load&&guns[id]?.load?clamp(1-q.load/reloadTime(id,q.bits),0,1):0
-  let lower=Math.sin(Math.PI*progress),tilt=angle+.038*recoil-.337*lower-.187*(q.ads?0:stride)
+  response.equip(id);response.advance(dt)
+  const kick=response.history.length?response.pose(q.ads?1:0):null
+  const sprint=!q.ads&&!q.load&&q.speed>.82?stride*(1-recoil):0
+  let lower=Math.sin(Math.PI*progress),tilt=angle+(kick?kick.pitch*.83:0)-.337*lower-.187*(q.ads?0:stride)-.102*sprint
   gun.position.copy(gunPivot)
   gun.position.y+=bob+(q.ads?.087:0)+.205*Math.sin(tilt)-lower*.118-sink-collapse*.443
-  gun.position.z+=recoil*.047-.026*crouch+.132*lower+.098*Math.abs(tilt)
+  gun.position.z+=(kick?.z||0)*.74-.026*crouch+.132*lower+.098*Math.abs(tilt)
   gun.position.y-=.042*peek*peek
   gun.position.x+=.274*peek+.017*footfall*stride+.46*face*collapse
   if(state.portrait){gun.position.y-=.088;gun.position.z+=.032;tilt=-.412+.011*Math.sin(t*1.9)}
-  gun.quaternion.copy(turn(tilt,-.082*stride+.28*lower,-.16*peek-.6*lower-.18*injury-side*1.51))
+  gun.quaternion.copy(turn(tilt,-.082*stride+.28*lower+.16*sprint,-.16*peek-.6*lower-.18*injury-side*1.51+(kick?.roll||0)*.62))
   if(!dead)model.arms.clearance(gun,id)
   gun.updateWorldMatrix(true,false)
   let motion=animate[id](id,progress,recoil,elapsed)

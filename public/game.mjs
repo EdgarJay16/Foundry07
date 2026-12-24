@@ -1,10 +1,12 @@
+import {hitDisplay} from './hit-marker.mjs'
 import {LastMoment,actionOverlay} from './finale.mjs'
 import {settingsView} from './preferences.mjs'
 import {lobbyHome,bindMaps,sectorText,changeArena,recoverArena} from './operations.mjs'
 import {school,train,arenaName,capacity,arenaPath,mapForCode,levelOf,outsideZone,floorGuide} from './arena.mjs'
 import {duelTarget,victory,selectMap} from './operations.mjs'
 import {parseFriend,joinInfo,friendSocket,hostSignal,stopPeers,roomLink,linkTarget} from './friends.mjs'
-import {LookFilter,readSensitivity,readBob,wrap,maxPitch,shotPitch,stance,held,preferences,protection,setupBindings,gameKeys,label,modified} from './controls.mjs'
+import {WeaponRecoil,movementSpread} from './recoil.mjs'
+import {LookFilter,readSensitivity,readBob,wrap,maxPitch,stance,held,preferences,protection,setupBindings,gameKeys,label,modified} from './controls.mjs'
 import {customize} from './customize.mjs'
 import {lootFor} from './distribution.mjs'
 import {briefing} from './briefing.mjs'
@@ -21,7 +23,7 @@ const $=s=>document.getElementById(s),args=new URLSearchParams(location.search)
 import {backpack} from './backpack.mjs'
 import {PickupFocus} from './scavenge.mjs'
 import {decoder,wireVersion} from './wire.mjs'
-import {quickSlots,reloadTime,bagCap,part,mask,magazine,gunFor,gunSlots,fullRack,recoil,gunSound,sightRate,magnification} from './loadout.mjs'
+import {quickSlots,reloadTime,bagCap,part,mask,magazine,gunFor,gunSlots,fullRack,gunSound,sightRate,magnification} from './loadout.mjs'
 let en=localStorage.f07lang==='en',L=(cn,eng)=>en?eng:cn
 const friendHome=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&args.get('friends')==='1'
 const webPlay=document.documentElement.hasAttribute('data-foundry-web')||(!friendHome&&/^https?:$/.test(location.protocol))
@@ -29,12 +31,23 @@ const dedicated=document.documentElement.hasAttribute('data-dedicated')
 const diagnostics=dedicated?window.f07Diagnostics:null
 let linkedRoom=webPlay?linkTarget(location.href,location.origin):''
 let remoteInvite='',hostInvite='',bridgeState='',webMirror=false
-let page='home',room='',socket,token='',snapshot,me,prev,received=0,self,aim=0,yaw=0,pitch=0,kick=0,sway=0,hurt=0,hit=0,selected=-1,spread=0
+let page='home',room='',socket,token='',snapshot,me,prev,received=0,self,aim=0,yaw=0,pitch=0,sway=0,hurt=0,selected=-1
 let tap=false,keys={},mouse=false,right=false,jump=false,seq=0,pending=[],debt=0,lastPing=0,rtt=0,watch=false,spec=-1,boot=false,phase,playing=false
 const motion=new MotionBuffer(),link=new LinkMeter(),trigger=new Trigger(),bag=backpack(L,send,lock,suspend)
 const wheel=quickWheel(L,send,play)
 let lastWeapon=-1,stopReload,lastGather=0,pickHistory=[],wounded=0,bearing=0,equipAt=0
-const pickupFocus=new PickupFocus()
+const pickupFocus=new PickupFocus(),shots=new WeaponRecoil()
+let moveCone=0,drill=null,station=null
+function goRange(enter){
+ const url=new URL(location.href)
+ url.hash=''
+ if(enter){
+  saveName()
+  for(const k of ['map','target','clean'])url.searchParams.delete(k)
+  url.searchParams.set('range','1')
+ }else url.searchParams.delete('range')
+ location.assign(url.href)
+}
 let readBag=null
 let air=!school&&!train&&localStorage.f07entry==='air'
 const dresser=customize(L,()=>show('home'),()=>play('click',.28))
@@ -253,6 +266,7 @@ function show(name,force=false){
  }
  if(transition&&!matchMedia('(prefers-reduced-motion:reduce)').matches)$('menu').animate([{opacity:0,translate:'-16px 0'},{opacity:1,translate:'0 0'}],{duration:310,easing:'cubic-bezier(.16,.86,.28,1)'})
  bind('create',()=>{saveName();if(changeArena('create'))return;connect({type:'create',name:localStorage.f07name,air,look:dresser.saved})})
+ bind('enterRange',()=>goRange(true))
  bind('join',()=>{saveName();show('join');$('code').focus()})
  if($('code'))setupJoin()
  bind('copy',copyInvite);bridgeUI()
@@ -302,6 +316,10 @@ function backInGame(){
  if(bag.visible)return bag.close(true)
  if($('settings').open)return resume()
  if($('board')?.open)return $('board').close()
+ if(drill){
+  if(captured())document.exitPointerLock()
+  return
+ }
  if(playing)settings()
  else if(!room&&page!=='home')show('home')
 }
@@ -331,6 +349,7 @@ function settings(){
 bind('options',settings)
 bind('lang',()=>{saveName();en=!en;localStorage.f07lang=en?'en':'zh';show(page,true)})
 function leave(){
+ if(drill)return goRange(false)
  replay.clear();lastCombat=null;overlay.render(null,null,null,false)
  linkedRoom=''
  stopPeers();guard.release()
@@ -423,9 +442,8 @@ const who=id=>escape(snapshot?.players.find(p=>p.id===id)?.name||L('封锁区','
 function announceFor(t,d=2){announce=t;until=performance.now()+d*1000}
 function localShot(i){
  stopReload?.();stopReload=null
- let bits=mask(snapshot,i),impulse=recoil(i,bits)
- kick+=impulse*(1-aim*.31);spread=1
- pitch=clamp(pitch+impulse*.18,-maxPitch,maxPitch);yaw=wrap(yaw+(Math.random()-.5)*impulse*.36)
+ const bits=mask(snapshot,i)
+ shots.fire(i,bits,aim,pitch)
  play(gunSound(i,bits),bits&32?.46:.81,null,false,0,1,i)
  r.muzzle(i,bits)
 }
@@ -460,7 +478,7 @@ function receive(m){
   socket=null;leave();notify(L('已在另一窗口恢复对局','Session opened in another window'));break
  case 'joined':
   linkedRoom=''
-  motion.clear();otherSteps={};room=m.code;token=m.token;sessionStorage.f07=JSON.stringify({code:room,token,invite:remoteInvite||undefined});pending=[];self=null;resetInput();trigger.reset();break
+  markers.clear();shots.reset();motion.clear();otherSteps={};room=m.code;token=m.token;sessionStorage.f07=JSON.stringify({code:room,token,invite:remoteInvite||undefined});pending=[];self=null;resetInput();trigger.reset();break
  case 'state':{
   prev=snapshot;snapshot=m;received=performance.now();motion.push(m,received)
   me=m.players.find(p=>p.id===m.id)
@@ -472,7 +490,7 @@ function receive(m){
   if(replay.active&&!alreadyReplaying)overlay.render(true,m.zone?.duel,me,watch)
   if(m.zone?.duel?.pause&&!prev?.zone?.duel?.pause){bag.close();resetInput();stopReload?.();stopReload=null}
   if(m.climb)me.climb=m.climb
-  if(lastWeapon!==me.weapon){lastWeapon=me.weapon;trigger.reset();equipAt=received;stopReload?.();stopReload=null
+  if(lastWeapon!==me.weapon){lastWeapon=me.weapon;trigger.reset();equipAt=received;aim=0;stopReload?.();stopReload=null
    if(playing)play('gear',.32)}
   if(phase!==m.phase||m.round!==prev?.round){
    if(m.phase==='play'||m.phase==='lobby')feedCursor=0
@@ -480,7 +498,7 @@ function receive(m){
    bag.close();$('settings').close();$('board')?.close()
    if(playing){
     lookFilter.blocked=closeChords=0
-    yaw=wrap(me.yaw);pitch=clamp(me.pitch,-maxPitch,maxPitch);kick=aim=hurt=hit=debt=0;self=null;watch=false;spec=-1;seq=0;pending=[];killfeed=[];pickHistory=[];trigger.reset();wounded=0;pickupFocus.clear();selected=-1;otherSteps={};focusY=undefined;resetInput();until=0
+    yaw=wrap(me.yaw);pitch=clamp(me.pitch,-maxPitch,maxPitch);shots.reset(me.weapon);markers.clear();aim=hurt=debt=0;self=null;watch=false;spec=-1;seq=0;pending=[];killfeed=[];pickHistory=[];trigger.reset();wounded=0;pickupFocus.clear();selected=-1;otherSteps={};focusY=undefined;resetInput();until=0
     play('ring',.5)
    }else{stopReload?.();stopReload=null;if(document.pointerLockElement)document.exitPointerLock();resetInput()}
    if(phase==='end'){
@@ -493,6 +511,7 @@ function receive(m){
   if(playing){
    pending=pending.filter(u=>u.seq>m.seq)
    trigger.sync(m,me,pending)
+   moveCone=m.moveCone??me.speed??0
    let p=predicted({...me,vx:m.vx,vz:m.vz})
    if(m.time>0)for(let u of pending)advance(p,u,1/30)
    if(!watch&&prev?.phase==='play'&&!me.drop&&(prev.players[m.id]?.drop||prev.time<0&&m.time>=0)){
@@ -535,18 +554,24 @@ function receive(m){
   break
  case 'reload':stopReload?.();stopReload=play('load',.57,null,false,0,m.duration||reloadTime(m.i??me.weapon,me.bits),m.i??me.weapon);break
  case 'healing':play('heal',.5);break
- case 'hit':hit=1;overlay.hit(m,performance.now());$('hit').style.color=m.kill?'#ff4b26':m.head?'#ffb128':'white';confirmedHit(m);break
+ case 'hit':{
+  const now=performance.now()
+  markers.push(m,now)
+  if(!m.marks?.length)overlay.hit(m,now)
+  confirmedHit(m);break
+ }
  case 'hurt':hurt=wounded=1;if(self)bearing=Math.atan2(m.x-self.x,self.z-m.z);play('thud',.55);break
  case 'shot':{
-  replay.note(m,me?.id,performance.now())
+  if(!drill)replay.note(m,me?.id,performance.now())
   let own=m.id===me?.id,w=guns[m.i],loc=snapshot.players.find(p=>p.id===m.id)
   if(own){
-   if(trigger.accept(m.serial))localShot(m.i)
+   if(drill||trigger.accept(m.serial))localShot(m.i)
   }else if(watch&&spec===m.id){
-   r.muzzle(m.i,m.bits);kick+=recoil(m.i,m.bits)*(1-aim*.31);spread=1;play(gunSound(m.i,m.bits),m.bits&32?.41:.75,null,false,0,1,m.i)
+   r.muzzle(m.i,m.bits);shots.fire(m.i,m.bits,aim);play(gunSound(m.i,m.bits),m.bits&32?.41:.75,null,false,0,1,m.i)
   }else{
    play(gunSound(m.i,m.bits),m.bits&32?.21:.72,loc||{id:m.id,x:m.from[0],y:m.from[1]-1.57,z:m.from[2]},false,0,1,m.i)
-   if(m.victim!==(watch?spec:me?.id))nearMiss(m)
+   const viewer=watch?spec:me?.id
+   if(m.victim!==viewer&&!m.extra?.some(h=>h.victim===viewer))nearMiss(m)
   }
   if(m.normal&&m.i!==3){
    const [x,y,z]=m.to
@@ -567,7 +592,7 @@ function followNext(m){
  const live=m.players.filter(q=>q.hp)
  if(!live.length)return
  spec=live[(live.findIndex(q=>q.id===spec)+1)%live.length].id
- kick=hit=hurt=wounded=spread=0;focusY=undefined;aim=m.players[spec].ads?1:0
+ shots.reset(m.players[spec].weapon);markers.clear();hurt=wounded=0;focusY=undefined;aim=m.players[spec].ads?1:0
  if(!reduced.matches)$('spectate').animate([{opacity:.25,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:180})
 }
 const world=$('world')
@@ -584,7 +609,7 @@ function suspend(){
  if(!needsStop||!playing||watch||!me?.hp||!self||socket?.readyState!==1)return
  if(snapshot.search)send({type:'cancelSearch'})
  // Do not wait for requestAnimationFrame: a hidden tab may stop painting.
- send({type:'input',seq:++seq,x:0,z:0,yaw,pitch,fire:false,ads:false,peek:0,crouch:false,run:false,gather:false})
+ send({type:'input',seq:++seq,x:0,z:0,...shots.aim(yaw,pitch),fire:false,ads:false,peek:0,crouch:false,run:false,gather:false})
 }
 function lock(){
  unlock().catch(()=>{})
@@ -602,7 +627,7 @@ document.addEventListener('pointerlockchange',()=>{
   lookFilter.reset(performance.now());pauseOnUnlock=true;return
  }
  suspend()
- if(playing&&!bag.visible&&pauseOnUnlock&&document.hasFocus()&&!$('settings').open)settings()
+ if(!drill&&playing&&!bag.visible&&pauseOnUnlock&&document.hasFocus()&&!$('settings').open)settings()
  pauseOnUnlock=false
 })
 $('settings').addEventListener('cancel',e=>{if(playing){e.preventDefault();resume()}})
@@ -618,14 +643,14 @@ document.addEventListener('mousemove',e=>{
  const f=.00208*sensitivity*mix(1,1/Math.pow(magnification(me.weapon,me.bits),.83),aim)
  if(!lookFilter.accept(e.movementX,e.movementY,f,performance.now()))return
  if(wheel.active)return wheel.move(e.movementX,e.movementY)
- yaw=wrap(yaw+e.movementX*f);pitch=clamp(pitch-e.movementY*f,-maxPitch,maxPitch)
+ ;({yaw,pitch}=shots.look(yaw,pitch,e.movementX*f,-e.movementY*f))
 })
 document.addEventListener('mousedown',e=>{
- if(!playing||bag.visible||$('settings').open)return
+ if(!playing||bag.visible||$('settings').open||drill&&e.target.closest('#practice'))return
  if(e.button!==0&&e.button!==2){e.preventDefault();return}
  if(modified(e)&&!shortCrouch(e)){e.preventDefault();suspend();return}
  if(!captured()){lock();return}
- if(controlsPaused()||wheel.active||me?.drop||watch||!self||socket?.readyState!==1)return
+ if(controlsPaused()||wheel.active||me?.drop||watch||!self||!drill&&socket?.readyState!==1)return
  if(e.button===0)tap=mouse=true;if(e.button===2)right=true
 })
 document.addEventListener('mouseup',e=>{if(e.button===0)mouse=false;if(e.button===2)right=false})
@@ -668,14 +693,16 @@ document.addEventListener('keydown',e=>{
  if(c==='Enter'&&page==='home'&&e.target.id==='name')return $('create').click()
   if(c==='Enter'&&!e.isComposing&&page==='join'&&['name','code'].includes(e.target.id))return $('submit').click()
  if(!playing||!focused||document.hidden)return
+ if(station?.key(e,captured()))return
  if(c==='Escape'){
+  if(drill){if(captured())document.exitPointerLock();return}
   if(wheel.active)wheel.close()
   if(!captured())settings()
   return
  }
  if(!combatKeys.has(c))return
  e.preventDefault()
- if(e.repeat||controlsPaused()||!self||socket?.readyState!==1)return
+ if(e.repeat||controlsPaused()||!self||!drill&&socket?.readyState!==1)return
  if(watch){if(c==='Tab')followNext(snapshot);else if(c==='KeyM')keys.KeyM=true;return}
  if(!captured())return
  if(wheel.active){
@@ -716,6 +743,7 @@ window.addEventListener('wheel',e=>{
  if(!playing||!captured()||bag.visible||$('settings').open)return
  e.preventDefault()
  if(controlsPaused()||modified(e)&&!shortCrouch(e)||watch||!e.deltaY||!self)return
+ if(station)return station.cycle(e.deltaY)
  if(wheel.active)return wheel.scroll(e.deltaY)
  if(me?.drop)return
  let list=gunSlots.filter(i=>has(snapshot,i)),j=list.indexOf(me.weapon)
@@ -724,7 +752,7 @@ window.addEventListener('wheel',e=>{
 const time=s=>Math.floor(Math.max(0,s)/60)+':'+String(Math.floor(Math.max(0,s))%60).padStart(2,'0')
 const {radar,compass,vitals}=instruments(L)
 const reduced=matchMedia('(prefers-reduced-motion:reduce)')
-const replay=new LastMoment(),overlay=actionOverlay(L)
+const replay=new LastMoment(),overlay=actionOverlay(L),markers=hitDisplay($('hit'),$('hitNumbers'),L)
 let lastCombat=null,mapTime=0,lastMap=false
 function hud(p,alive,t){
  let {zone:z,time:elapsed,mags,ammo,med}=snapshot,w=p.weapon
@@ -786,14 +814,27 @@ function hud(p,alive,t){
   route&&z.warning!==undefined&&z.left<=22?L('撤离　','EVAC　')+target+'　'+time(z.left):''
  html('message',socket?.readyState!==1||t-received>900?L('正在恢复连接…','Restoring connection…'):bag.visible?'':!document.pointerLockElement?L('点击进入战斗　·　F1 设置','Click to capture mouse　·　F1 Settings'):elapsed<0?L('即将开始　','Deploying　')+Math.ceil(-elapsed):floorAlert?floorAlert:t<until?announce:outside?(watch?L('安全区外','Outside ring'):L('离开封锁区，进入橙圈！','Get inside the orange ring!')):'')
  html('spectate',watch?L('正在观战　','Spectating　')+'<b>'+who(p.id)+'</b>　<kbd>Tab</kbd> '+L('切换','Next'):'')
- const cross=$('cross')
- const sight=p.bits&2?'hasScope':p.bits&64?'hasPrism':''
- const hip=guns[w].pellets?'scatter':w===0||w===6?'precision':w===1?'pdw':guns[w].id
- cross.className=aim<=.6?hip:aim>.96&&sight?'aim glassAim '+sight:p.bits&67?'aim':'aim iron'
- if(sight&&aim>.96)cross.style.setProperty('--axis',((p.peek||0)*.15)+'rad')
- cross.style.setProperty('--gap',(4+spread*6+cone(w,aim,p.speed??p.pace,Math.abs(p.vy)>.25,(watch?p.heat:snapshot.heat)||0,p.bits)*innerHeight*.64*(1-.17*(p.crouch||0)))+'px')
  $('stance').textContent=(p.crouch>.25?L('蹲伏　','CROUCH  '):'')+(Math.abs(p.peek)>.3?(p.peek<0?L('◂ 左探','◂ LEAN L'):L('右探 ▸','LEAN R ▸')):'')
- $('hit').style.opacity=hit
+}
+// Keep the reticle on the same clock as the report. Only smooth the base
+// spread and shot pulse. Post-collision movement has already been filtered.
+const cross=$('cross')
+let gapBase=0,reticleGun=-1
+function reticle(p,loc,dt){
+ const w=p.weapon,sight=p.bits&2?'hasScope':p.bits&64?'hasPrism':''
+ const hip=guns[w].pellets?'scatter':w===0||w===6?'precision':w===1?'pdw':guns[w].id
+ const name=aim<=.6?hip:aim>.96&&sight?'aim glassAim '+sight:p.bits&67?'aim':'aim iron'
+ if(cross.className!==name)cross.className=name
+ if(sight&&aim>.96)cross.style.setProperty('--axis',((loc.peek||0)*.15)+'rad')
+ const air=Math.abs(loc.vy)>.25,heat=(watch?p.heat:snapshot.heat)||0
+ const speed=watch?(p.moveCone??p.speed??p.pace):moveCone
+ const unit=innerHeight*.64*(1-.17*(loc.crouch||0))
+ const rest=cone(w,aim,0,air,heat,p.bits)
+ const moving=cone(w,aim,speed,air,heat,p.bits)-rest
+ const target=4+rest*unit+6*clamp(1-shots.age*8,0,1)
+ gapBase=reticleGun===w?mix(gapBase,target,1-Math.exp(-28*dt)):target
+ reticleGun=w
+ cross.style.setProperty('--gap',(gapBase+moving*unit).toFixed(2)+'px')
 }
 let last=performance.now(),ui=0,focusY,otherSteps={}
 function frame(now){
@@ -803,7 +844,7 @@ function frame(now){
  let cut=replay.active?replay.sample(now):null
  const duel=snapshot?.zone?.duel
  if(cut?.finished){replay.active=false;cut=null}
- overlay.render(cut,duel,me,watch&&playing,!sessionReady||now-received>1900)
+ overlay.render(cut,duel,me,watch&&playing,!drill&&(!sessionReady||now-received>1900))
  if(me&&(cut||duel?.pause||phase==='end')){
   const cam=cut?.cam
   // Keep the battlefield on screen and suspend all local input during results.
@@ -813,34 +854,51 @@ function frame(now){
     id:-1,yaw:view.yaw,pitch:view.pitch,weapon:3,bits:0,players:cut?.players||snapshot.players,
     zone:snapshot.zone,layout:lootFor(snapshot.seed),items:snapshot.items,drops:snapshot.drops||[],selected:-1,hurt:0,reload:0,swap:0}
    if(cut?.impact)r.shot(cut.impact,false)
-  }else state={...lastCombat,players:lastCombat.replay?lastCombat.players:snapshot.players,showParts:false,needsGun:false,hurt:0,kick:0}
+  }else state={...lastCombat,players:lastCombat.replay?lastCombat.players:snapshot.players,showParts:false,needsGun:false,hurt:0,kick:0,impulse:null,run:false}
   state.results=true;lastCombat=state
   listen(state.loc,state.yaw,state.pitch,state.players,me.id)
  }else if(playing&&me&&self){
   let live=snapshot.players.filter(p=>p.hp>0)
   let p=(watch?snapshot.players[spec]:me)||me
+  shots.equip(p.weapon)
   // Timestamp the write. A RAF timestamp may precede it by an entire stall.
-  if(now-lastPing>1000){lastPing=performance.now();send({type:'ping',at:lastPing})}
+  if(!drill&&now-lastPing>1000){lastPing=performance.now();send({type:'ping',at:lastPing})}
   let dx=(keys.KeyD?1:0)-(keys.KeyA?1:0),dz=(keys.KeyW?1:0)-(keys.KeyS?1:0)
-  let u={x:dx*Math.cos(yaw)+dz*Math.sin(yaw),z:dx*Math.sin(yaw)-dz*Math.cos(yaw),yaw,pitch:shotPitch(pitch,kick),ads:right,...stance(keys,config,toggleRun,mouse||tap||right||me.heal||me.load),fire:mouse||tap,gather:!!keys.KeyF,rtt}
+  let u={x:dx*Math.cos(yaw)+dz*Math.sin(yaw),z:dx*Math.sin(yaw)-dz*Math.cos(yaw),yaw,pitch,ads:right,...stance(keys,config,toggleRun,mouse||tap||right||me.heal||me.load),fire:mouse||tap,gather:!!keys.KeyF,rtt}
   if(me.drop||wheel.active||self?.climb)Object.assign(u,{ads:false,peek:0,fire:false,run:false,crouch:false,gather:false})
   if(keys.KeyF&&now>lastGather)gather(true)
+  // Sample each input on its own tick. Two shots in a long frame must
+  // not reuse the direction from before the first report.
+  const targetAim=(watch?p.ads:right)&&!p.drop&&!(watch?p.climb:self.climb)&&p.weapon!==3&&!p.load&&!p.heal?1:0
+  const aimRate=sightRate(p.weapon,p.bits)*2.8
+  function advanceGun(elapsed){
+   aim=mix(aim,targetAim,1-Math.exp(-elapsed*aimRate))
+   shots.advance(elapsed)
+  }
+  let remaining=dt
   debt+=dt
   while(debt>=1/30){
    debt-=1/30
+   advanceGun(remaining-debt);remaining=debt
    if(watch||snapshot.time<0)continue
-   let cmd={...u,seq:++seq,type:'input',jump:jump&&!me.heal&&!me.load&&!u.fire&&!u.ads};jump=false;tap=false;u.fire=mouse&&!me.drop&&!wheel.active
+   let cmd={...u,...shots.aim(yaw,pitch),seq:++seq,type:'input',jump:jump&&!me.heal&&!me.load&&!u.fire&&!u.ads};jump=false;tap=false;u.fire=mouse&&!me.drop&&!wheel.active
+   if(drill){
+    if(captured()&&!$('settings').open)drill.step(cmd)
+    continue
+   }
    send(cmd)
    if(!me.drop&&!self?.climb&&socket?.readyState===1&&now-received<530&&trigger.step(cmd))localShot(me.weapon)
    if(snapshot.time>0&&socket?.readyState===1&&now-received<550){pending.push(cmd);if(pending.length>12)pending.shift();advance(self,cmd,1/30)}
   }
-  const since=clamp((now-received)*.001,0,.12)
-  const players=motion.frame(now,snapshot)
+  advanceGun(remaining)
+  const since=drill?0:clamp((now-received)*.001,0,.12)
+  const players=drill?drill.players:motion.frame(now,snapshot)
   let loc=watch?players.find(q=>q.id===p.id):predicted(self)
-  if(!watch&&snapshot.time>0&&debt>0&&socket?.readyState===1&&now-received<550)advance(loc,u,debt)
+  if(!watch&&snapshot.time>0&&debt>0&&(drill?captured():socket?.readyState===1&&now-received<550))advance(loc,u,debt)
   const pace=watch?p.pace:Math.min(1,Math.hypot(loc.vx,loc.vz)/5.07)
   const motionPlayer=players.find(q=>q.id===p.id)
-  const qYaw=watch?motionPlayer.yaw:yaw,qPitch=watch?motionPlayer.pitch:pitch
+  const {yaw:qYaw,pitch:qPitch}=watch?motionPlayer:shots.aim(yaw,pitch)
+  if(!watch)moveCone=movementSpread(p.weapon,moveCone,clamp(Math.hypot(loc.vx,loc.vz)/7.6,0,1),dt)
   listen(loc,qYaw,qPitch,players,p.id)
   for(const q of players)if(q.hp&&distance(loc,q)<31){
    const cue=footfall(otherSteps[q.id]??={},q,now)
@@ -848,19 +906,22 @@ function frame(now){
   }
   const steps=otherSteps[p.id]
   sway=((steps?.phase||0)%2+(steps?.stride||0))*Math.PI
-  aim=mix(aim,(watch?p.ads:right)&&!p.drop&&p.weapon!==3&&!p.load&&!p.heal?1:0,1-Math.exp(-dt*sightRate(p.weapon,p.bits)*2.8))
   postureSound(aim,loc.crouch,watch||!!(p.drop||p.load||p.heal||loc.climb||bag.visible))
-  kick*=Math.exp(-dt*11);wounded=Math.max(0,wounded-dt*.98);hurt*=Math.exp(-dt*3.5);hit*=Math.exp(-dt*8);spread*=Math.exp(-dt*8)
+  const impulse=shots.pose(aim,reduced.matches)
+  wounded=Math.max(0,wounded-dt*.98);hurt*=Math.exp(-dt*3.5)
   focusY=focusY===undefined||Math.abs(focusY-loc.y)>1?loc.y:mix(focusY,loc.y,1-Math.exp(-dt*21))
   let reload=p.load?clamp(1-(p.load-since)/reloadTime(p.weapon,p.bits),0,1):0
   let loading=Math.sin(Math.PI*(reload||clamp((p.heal-since)/(useDisplay(p.use)?.duration||2.4),0,1)))
-  state={play:true,reduced:reduced.matches,bob,tilt:config.tilt,spectating:watch,layout:lootFor(snapshot.seed),look:p.look,locale:L,
-   showParts:!watch&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&aim<.24&&!p.drop&&p.weapon!==3&&snapshot.bag.length<bagCap,
-   needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,ads:aim,kick,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:clamp(1-(now-equipAt)/243,0,1),run:!p.ads&&!p.load&&!p.crouch&&!p.peek&&p.speed>.82,reload,healing:p.heal>0}
+  state={play:true,reduced:reduced.matches,bob,tilt:config.tilt,spectating:watch,rounds:watch?p.rounds:snapshot.mags[p.weapon],layout:drill?loot:lootFor(snapshot.seed),look:p.look,locale:L,
+   showParts:!drill&&!watch&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&aim<.24&&!p.drop&&p.weapon!==3&&snapshot.bag.length<bagCap,
+   needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,impulse,kick:impulse.blur,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:clamp(1-(now-equipAt)/243,0,1),run:watch?(!p.ads&&!p.load&&!p.crouch&&!p.peek&&p.speed>.82):u.run&&!u.fire,reload,healing:p.heal>0}
   lastCombat=state
-  if(now-ui>45){ui=now;hud({...p,...loc,yaw:qYaw,pace},live,now)}
+  reticle(p,loc,dt)
+  if(station)station.update(captured())
+  else if(now-ui>45){ui=now;hud({...p,...loc,yaw:qYaw,pace},live,now)}
  }else listen(train?{x:0,y:2,z:12}:school?{x:0,y:4,z:-5}:{x:27,y:5,z:88},-.37,.057)
  r.draw(state,dt,now*.001)
+ markers.render(now,aim,reduced.matches,r.projectPoint)
  diagnostics?.frame(now,playing&&!cut&&!duel?.pause&&!document.hidden&&!$('settings').open&&!bag.visible,r,rtt,watch)
  if(metrics){
   const q=r.stats,kind=q.software?L('软件渲染','Software'):q.gpu?'WebGPU':'WebGL2'
@@ -874,7 +935,10 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 progress(.02)
-const r=window.r=await createRenderer(world,progress)
+// Invitations always take precedence. Practice has no room, session or peer.
+if(!school&&!train&&!linkedRoom&&args.get('range')==='1')
+ drill=(await import('./range.mjs')).createRange(receive)
+const r=window.r=await createRenderer(world,progress,drill)
  $('perf').classList.toggle('cpuPath',!!r.stats.software)
 diagnostics?.renderer(r)
 if(webPlay&&location.hash.startsWith('#join=')){
@@ -883,23 +947,44 @@ if(webPlay&&location.hash.startsWith('#join=')){
  else url.searchParams.delete('map')
  history.replaceState(null,'',url)
 }
-boot=true;show(linkedRoom?'join':'home')
-recoverArena(linkedRoom)
-// A code submitted from the opposite map needs a reload. Carry that one
-// confirmation forward, while fresh links from friends still await a click.
-if(sessionStorage.f07Switch){
- const entry=sessionStorage.f07Switch;sessionStorage.removeItem('f07Switch')
- try{
-  const {room,at}=JSON.parse(entry)
-  if(linkedRoom&&room===linkedRoom&&Date.now()-at<150000)$('submit')?.click()
- }catch{}
-}
+boot=true
 window.addEventListener('pointerdown',()=>unlock().catch(()=>{}),{once:true,passive:true})
-if(sessionStorage.f07&&!linkedRoom){
- try{
-  const {code,token,invite}=JSON.parse(sessionStorage.f07)
-  if((webPlay&&arenaName!==mapForCode(code))||!/^[A-F0-9]{6}$/.test(code)||!/^[a-f0-9]{36}$/.test(token))throw Error('Invalid session')
-  connect({type:'resume',code,token,invite})
- }catch{sessionStorage.removeItem('f07')}
+if(drill){
+ snapshot=drill;me=self=drill.player
+ me.look=dresser.saved;phase='play';playing=sessionReady=true
+ show('play')
+ function changed(reset){
+  stopReload?.();stopReload=null
+  shots.reset(me.weapon);markers.clear();r.clearShots()
+  equipAt=performance.now();aim=moveCone=0
+  // A weapon selected from the paused rack is ready on the first click.
+  // On the firing line keep held aim and fire through the normal draw delay.
+  if(!captured())me.cd=0
+  tap=false
+  if(reset){
+   yaw=pitch=debt=0;focusY=undefined;otherSteps={};resetInput()
+  }else play('gear',.32)
+ }
+ station=(await import('./range-ui.mjs')).rangeUI(drill,L,{lock,leave,settings,changed,weaponLabel})
+ shots.reset(me.weapon)
+}else{
+ show(linkedRoom?'join':'home')
+ recoverArena(linkedRoom)
+ // A code submitted from the opposite map needs a reload. Carry that one
+ // confirmation forward, while fresh links from friends still await a click.
+ if(sessionStorage.f07Switch){
+  const entry=sessionStorage.f07Switch;sessionStorage.removeItem('f07Switch')
+  try{
+   const {room,at}=JSON.parse(entry)
+   if(linkedRoom&&room===linkedRoom&&Date.now()-at<150000)$('submit')?.click()
+  }catch{}
+ }
+ if(sessionStorage.f07&&!linkedRoom){
+  try{
+   const {code,token,invite}=JSON.parse(sessionStorage.f07)
+   if((webPlay&&arenaName!==mapForCode(code))||!/^[A-F0-9]{6}$/.test(code)||!/^[a-f0-9]{36}$/.test(token))throw Error('Invalid session')
+   connect({type:'resume',code,token,invite})
+  }catch{sessionStorage.removeItem('f07')}
+ }
 }
 requestAnimationFrame(frame)

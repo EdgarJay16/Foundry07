@@ -5,7 +5,7 @@ import {gestures} from './gear.mjs'
 import {supplyIcon} from './wheel.mjs'
 import {suppliesKit} from './support.mjs'
 import {guns} from './world.mjs'
-import {atlasRow,bagCap,attachments,gunSlots,has,mask,magazine,slots,part,primaries,recoil,magnification,quickSlots} from './loadout.mjs'
+import {atlasRow,bagCap,attachments,gunSlots,has,mask,magazine,slots,part,primaries,recoilScale,magnification,quickSlots} from './loadout.mjs'
 export function backpack(L,send,lock,resetInput){
  const panel=document.createElement('dialog')
  panel.id='backpack'
@@ -68,7 +68,12 @@ export function backpack(L,send,lock,resetInput){
     action(L('丢弃','Drop'),'part',t,'discard')+'</div>'
   }).join('')
   const stat=(label,n)=>'<span>'+label+' <b>'+n+'</b></span>'
-  const spec=[stat(L('弹容量','Capacity'),magazine(i,bits)),stat(L('倍率','Zoom'),magnification(i,bits)+'×'),stat(L('后坐力','Recoil'),Math.round(recoil(i,bits)/guns[i].kick*100)+'%')].join('')
+  const {vertical,horizontal}=recoilScale(bits)
+ const spec=[
+  stat(L('弹容量','Capacity'),magazine(i,bits)),stat(L('倍率','Zoom'),magnification(i,bits)+'×'),
+  stat(L('垂直后坐','Vertical recoil'),Math.round(vertical*100)+'%'),
+  stat(L('水平后坐','Horizontal recoil'),Math.round(horizontal*100)+'%')
+ ].join('')
   const supply=(a,j)=>{
    const n=s[a.key],disabled=p[a.stat]>=a.cap||p.heal||p.load
    return '<div class="bagItem doseItem '+(n?'stock':'')+'"><span class="supplyIcon">'+supplyIcon(j)+'</span><div><b>'+L(...a.title)+'　× '+n+'</b><small>+'+a.value+'　 /　'+a.duration+' s</small></div>'+action(L('使用','Use'),'use'+a.type,0,'fit',!n||disabled)+action(L('丢弃','Drop'),a.type,0,'discard',!n)+'</div>'

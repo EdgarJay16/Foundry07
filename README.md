@@ -30,6 +30,22 @@ node server.mjs
 
 可以在设置中调整画质、视角摇晃和按键保护。按 F1 查看性能。需要单独测试 WebGL 2 时，打开 [WebGL 2 模式](http://localhost:7071/?gl=1)。
 
+## 单人靶场
+
+从大厅点「单人靶场」，或直接打开[本地靶场](http://127.0.0.1:7071/?range=1)，选枪后点击「点击试射」即可控制视角。靶场在本机运行，无需创建房间，也不会改变对局背包
+
+| 操作 | 功能 |
+| --- | --- |
+| 数字键 1–5 | V-21、AR-68、SR-7、K-39、CX-5 |
+| 数字键 6–0 | LM-42、SG-8、TW-2、BR-9、P-12 |
+| 减号键 / 滚轮 | 切换到 M-4 战术刀 / 循环选择全部武器 |
+| 左键 / 右键 / R | 射击 / 按住瞄准 / 换弹，备弹无限 |
+| Tab 或 Esc | 放开鼠标，选择枪械、配件、移动靶、靶子护甲或无限弹匣 |
+| F | 回到射击线，重置靶子、弹孔和当前武器的统计，保留配件 |
+| F1 | 调整灵敏度和其他设置 |
+
+正前方是 10 米靶，左右另有 5、15、20、40 米靶，击倒后约 1 秒复位。在右侧 10 米靶板上对比点射和连射的弹着分布，每格 10 厘米。换枪会装满弹匣并清掉旧弹孔，配件与统计按武器分开保留到退出靶场。命中率按开火次数计算，打中人形靶或靶板都算命中，同一发霰弹最多记一次
+
 ## 房间与操作
 
 1. 选择地图，输入代号，创建房间。可以直接开始，空位由电脑补齐。
@@ -69,6 +85,32 @@ HOST=0.0.0.0 node server.mjs
 | [tools](tools) | 原创资产生成脚本、离线打包和自动化测试 |
 | [cloud](cloud) | 独立部署、可选诊断、私有报表和联机测试 |
 
+### 武器手感与调参
+
+[后坐力参数](public/recoil.mjs)按武器 ID 设置，`climb` 和 `side` 用角度，`stroke` 用米，`peak`、`delay` 和 `settle` 用秒，射速、伤害、弹容量仍在 [world.mjs](public/world.mjs) 中维护
+
+| 动作基准 | 武器 | 试玩观察点 |
+| --- | --- | --- |
+| AK | V-21、AR-68、SR-7 | 对墙点射，长按观察枪托压缩和持续上跳，再压枪松手检查回正 |
+| UMP45 | K-39、CX-5 | 按住 Shift 前冲后直接腰射，观察枪口持续抬回，横移急停时准星较快收拢 |
+| M249 | LM-42 | 连射观察供弹振动，松开移动键对比微冲的收稳时间 |
+| M3 | SG-8、TW-2 | SG-8 拉泵复进时抛壳，TW-2 折开后只退出已经击发的弹壳 |
+| 独立动作 | BR-9、P-12 | 检查拉栓、套筒以及开镜后的回弹 |
+
+[射击镜头](public/shot-motion.mjs)在实际瞄准方向上叠加视觉震动，额外偏转不会写回下一发弹道。SG-8 的腰射与开镜各有三组冲击变化，保留最初 110 毫秒的冲击时长，后续动作适配 680 毫秒的射击周期。TW-2 在第二管可以击发前结束第一次镜头震动。系统启用「减少动态效果」时会关闭额外镜头震动
+
+使用机械瞄具开火时，步枪、微冲和机枪分别按各自的节奏横摆再回正。每把枪的 `ironYaw` 以度为单位，控制视场角换算前的镜头横摆幅度。反射瞄具、2 倍棱镜瞄具和 3 倍中距瞄准镜分别保留机械瞄具额外横摆的 60%、50% 和 40%。腰射或开启「减少动态效果」会关闭这段额外横摆。横摆不改变实际瞄准方向和弹道
+
+靶场配件栏和背包显示相对裸枪的垂直、水平后坐比例。战术握把减少 12% 垂直后坐，保留最高 20% 的移动散布减免。斜角握把减少 18% 水平后坐，保留 17% 的开镜提速。两款握把共用一个槽位。制退器同时减少 16% 垂直和水平后坐，与握把相乘，界面四舍五入到整数百分比
+
+[霰弹抛壳](public/shot-shell.mjs)使用红筒、黄铜底和开口的空壳。SG-8 在周期的 70% 抛出，TW-2 在折开后按剩余弹数退出一枚或两枚。可在靶场关闭「无限弹匣」，用数字键 7、8 分别检查单发、连续射击及提前换弹
+
+[移动动作](public/gun-motion.mjs)根据碰撞后的移动、转向、落地和开镜状态驱动枪身，客户端按每次输入发送包含后坐偏移的视线，服务端按该方向计算散布、弹道和实际伤害
+
+[命中标记](public/hit-marker.mjs)和[弹着效果](public/contacts.mjs)使用服务端确认结果，同一发霰弹对每个目标只结算一次，伤害数字包含实际扣除的生命与护甲，爆头、破甲和击杀分别显示
+
+在仓库根目录执行 `npm run test:weapons` 可复跑射击、跑动、伤害、粒子和持枪骨骼测试，执行 `npm run test:range` 可复跑靶场的换枪、命中、配件和移动测试，两组测试均无需打开浏览器
+
 在仓库根目录执行 `npm test` 运行游戏逻辑回归。也可单独运行以下检查。
 
 ```sh
@@ -84,6 +126,8 @@ python tools/verify_portable.py --source
 Foundry 07 is a desktop browser FPS with three arenas, bot fill, room codes, spectator mode and rematches. The renderer supports WebGPU and WebGL 2. Switch to English from the lobby.
 
 Use Node.js 22.15 or newer. Clone the repository, run `node server.mjs` in its root and open [localhost:7071](http://localhost:7071) in Chrome or Edge. No dependency installation is required to play. For LAN games, set `HOST=0.0.0.0` on a trusted network and share the server's LAN address and room code. Run `npm test` for the gameplay regression suite.
+
+Open the [solo range](http://127.0.0.1:7071/?range=1) from the lobby to practice with all ten firearms and the knife. Use number keys or the wheel to switch, Tab for attachments and targets, R to reload, and F to restart the current weapon at the firing line
 
 ## License
 

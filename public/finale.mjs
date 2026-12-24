@@ -52,7 +52,7 @@ export class LastMoment{
   while(this.history.length>21||this.history.length>2&&now-this.history[0].at>740)this.history.shift()
  }
  note(m,id,now){
-  if(m.victim===id)this.shot={at:now,event:m}
+  if(m.victim===id||m.extra?.some(h=>h.victim===id))this.shot={at:now,event:m}
  }
  sample(now){
   const elapsed=Math.max(0,now-this.started)
@@ -80,11 +80,11 @@ export class LastMoment{
 export function actionOverlay(L){
  const root=document.createElement('div')
  root.id='actionOverlay'
- root.innerHTML='<div id="lastFrame"><b></b><span></span><i></i></div><div id="duelCard"></div><div id="eliminated"></div><div id="impactStamp"></div>'
+ root.innerHTML='<div id="lastFrame"><b></b><span></span><i></i></div><div id="duelCard"></div><div id="eliminated"></div><div id="impactStamp"></div><div id="hit" aria-hidden="true"></div><div id="hitNumbers" aria-hidden="true"></div>'
  document.body.append(root)
  const find=id=>root.querySelector('#'+id)
  const clip=find('lastFrame'),ticker=find('eliminated'),card=find('duelCard'),impact=find('impactStamp')
- let current='',old='',lastTime=0,damage=0
+ let current='',old='',lastTime=0,damage=0,lastVictim=null
  const restart=(el,name)=>{el.getAnimations().forEach(a=>a.cancel());el.style.animation='none';void el.offsetWidth;el.style.animation=name}
  function render(cut,duel,me,watch,restoring=false){
   const status=cut?'replay':duel?.pause?'pause':''
@@ -110,7 +110,8 @@ export function actionOverlay(L){
   ticker.textContent=(head?L('爆头淘汰','HEADSHOT'):L('淘汰','ELIMINATED'))+'     '+name
   restart(ticker,'strikeNotice 2s both')
  },hit(m,now){
-  damage=m.amount+(now-lastTime<390?damage:0);lastTime=now
+  damage=m.amount+(m.victim!=null&&m.victim===lastVictim&&now-lastTime<390?damage:0)
+  lastTime=now;lastVictim=m.victim
   impact.textContent=(m.shield?L('破甲 ','BREAK '):m.head?L('爆头 ','HEAD '):'')+damage
   impact.className=m.kill?'fatal':m.shield?'armor':m.head?'critical':''
   restart(impact,'impactNotice .62s both')

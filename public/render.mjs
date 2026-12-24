@@ -1,7 +1,8 @@
+import {applyViewKick} from './shot-motion.mjs'
 import {train,school,campus,capacity} from './arena.mjs'
 import {trainViews} from './train.mjs'
 import {visualBudget,presentationMeter,glTiming,scheduleCascades,foundryShadows,softwareDevice,shadowCoverage} from './performance.mjs'
-import {Roll,StrideCamera,shotPitch} from './controls.mjs'
+import {Roll,StrideCamera} from './controls.mjs'
 import {turntableDeck} from './stand.mjs'
 import {pickupGuide,risers} from './insertion.mjs'
 import {lampGlare} from './optics.mjs'
@@ -47,7 +48,7 @@ function diffuseFallback(roots){
   o.material=cache.get(m)
  })
 }
-export async function createRenderer(canvas,report){
+export async function createRenderer(canvas,report,practice=null){
  let gpu=false
  if(!params.has('gl'))try{
   const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
@@ -331,7 +332,8 @@ export async function createRenderer(canvas,report){
  vaporTrails(scene,geo.smoke,vapor,clock,lite,rand)
  const center=uniform(V())
  const dust=lite||train?null:driftingDust(renderer,scene,center,clock,school?384:level*540+512)
- const debris=effects(scene,arms,textures,clock)
+ const debris=effects(scene,arms,textures)
+ const range=practice?(await import('./range-scene.mjs')).buildRange(scene,practice):null
  if(!school&&!train&&!lite)lightShafts(scene,lamps,vapor)
  let boundary=new T.Mesh(new T.CylinderGeometry(1,1,55,144,1,true),new T.MeshBasicNodeMaterial({color:0xff7038,side:T.DoubleSide,depthWrite:false,transparent:true}))
  // Keep the front readable at foot level and let the distant skyline
@@ -509,9 +511,11 @@ export async function createRenderer(canvas,report){
   if(i!==3){flash.position.set(.155,.005,-.71);flash.intensity=bits&32?.059:.53}
  }
  function shot(m,local){
+  range?.shot(m)
   debris.onShot(m)
-  opponents[m.id]?.onShot()
-  if(m.body)opponents[m.victim]?.onImpact()
+  opponents[m.id]?.onShot(m)
+  if(m.body)opponents[m.victim]?.onImpact(m)
+  for(const h of m.extra||[])if(h.body)opponents[h.victim]?.onImpact(h)
   debris.transient(m,local)
  }
  // HDR composite. Filter before ACES output and preserve centre sharpness while aiming.
@@ -601,9 +605,10 @@ export async function createRenderer(canvas,report){
    const at=eyePoint(loc,yaw)
    stride.step(id,loc,sway,pace,ads,state.reduced||state.spectating?0:state.bob,dt)
    cam.position.set(at.x,at.y+stride.lift,at.z)
-   look(cam,yaw,shotPitch(pitch,state.spectating?0:kick))
+   look(cam,yaw,pitch)
    cam.rotation.z=bank.step(id,loc.peek,state.tilt??.07,dt)+stride.roll
    cam.fov=68-ads*(68-68/magnification(weapon,state.bits))
+   applyViewKick(cam,state.impulse,ads)
   }
   cam.updateProjectionMatrix()
   const moved=play&&(Math.abs(yaw-reflectYaw)>.083||Math.abs(pitch-reflectPitch)>.074||Math.abs(cam.fov-mirror.fov)>2.5)
@@ -646,6 +651,7 @@ export async function createRenderer(canvas,report){
   ambientGain.value+=((school?1.12:1+.105*indoor+.075*underground)-ambientGain.value)*blend
   skyFill.intensity+=((school?1.62:train?1.34+.33*indoor:1.17+.18*indoor-.54*underground)-skyFill.intensity)*blend
   if(!school&&!train&&!lite)updateLampLights(at,dt,frame)
+  range?.update()
   updateItems(play,at,items,state.drops,t,state.layout)
   // Also skip IK outside the view on the shadowless path.
   if(lite&&play)playerFrustum.setFromProjectionMatrix(projView.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem)
@@ -696,11 +702,13 @@ export async function createRenderer(canvas,report){
   guide(state,cam,t)
   for(let o of playerModels)o.visible=armed&&o===hand
   let iron=weapon===2?.039:weapon===3?.16:state.bits&67?.108:.079
-  const bob=(state.reduced||state.spectating?pace*.18:stride.weight*.72)*(1-ads)
-  hand.position.set((weapon===2?.151:.182)*(1-ads)+Math.sin(sway)*bob*.012,-(weapon===2?.152:.182)*(1-ads)-iron*ads+Math.sin(sway*2)*bob*.009-.12*loading,-.419+(state.bits&67?-.008:.057)*ads+kick*(1.05-.49*ads))
-  hand.rotation.set(kick*(1.54-.92*ads)-.47*loading,(1-ads)*.098+.31*loading,-.08*(1-ads)-loading*.72+(weapon===3?-.65:0))
-  debris.draw(dt,hand,weapon,ads,state.bits||0)
+  hand.position.set((weapon===2?.151:.182)*(1-ads),-(weapon===2?.152:.182)*(1-ads)-iron*ads-.12*loading,-.419+(state.bits&67?-.008:.057)*ads)
+  hand.rotation.set(-.47*loading,(1-ads)*.098+.31*loading,-.08*(1-ads)-loading*.72+(weapon===3?-.65:0))
+  debris.swing(dt,hand,weapon)
   armsRig.update(state,dt,t,hand)
+  // Ejection and muzzle light use the final wrist pose, including sprint exit.
+  debris.draw(dt,hand,weapon,ads,state.bits||0,state.reload,state.impulse?.age,state.rounds)
+  if(flash.intensity>.001)flash.position.copy(debris.tip)
   flash.intensity*=Math.exp(-dt*68)
   if(cam.position.y<.25){reflectReady=false;reflect.value=0}
   // The planar target uses a different depth format. Warm impact
@@ -798,5 +806,9 @@ export async function createRenderer(canvas,report){
   report(.88)
   await new Promise(resolve=>requestAnimationFrame(resolve))
  }
- return {draw,shot,muzzle,footing,stats,cam,renderer,level,get auto(){return software||adapt},set auto(v){adapt=v}}
+ const projected=V()
+ const projectPoint=point=>projected.fromArray(point).project(cam)
+ return {draw,shot,muzzle,footing,stats,cam,renderer,level,projectPoint,
+  clearShots(){range?.clear();debris.clear()},
+  get auto(){return software||adapt},set auto(v){adapt=v}}
 }

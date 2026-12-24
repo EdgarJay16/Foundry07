@@ -1,5 +1,6 @@
-import {reloadTime,part,slots,magazine,has,magnification,recoil,sightRate,attachments,mountPlan,quickSlots} from './loadout.mjs'
+import {reloadTime,part,slots,magazine,has,magnification,recoilScale,sightRate,sightSway,attachments,mountPlan,quickSlots} from './loadout.mjs'
 import {guns} from './world.mjs'
+import {handling} from './recoil.mjs'
 
 export function comparison(L,weapon,bits,a,remove=false){
  const other=attachments.find(o=>o.slot===a.slot&&(bits&o.bit))
@@ -9,7 +10,9 @@ export function comparison(L,weapon,bits,a,remove=false){
  const changes=[
   [['容量','Mag'],v=>magazine(weapon,v),''],
   [['倍率','Zoom'],v=>+magnification(weapon,v).toFixed(2),'×'],
-  [['后坐力','Recoil'],v=>Math.round(recoil(weapon,v)/guns[weapon].kick*100),'%'],
+  [['垂直后坐','Vertical recoil'],v=>Math.round(recoilScale(v).vertical*100),'%'],
+  [['水平后坐','Horizontal recoil'],v=>Math.round(recoilScale(v).horizontal*100),'%'],
+  [['瞄具横摆系数','Sight sway factor'],v=>handling[weapon].ironYaw?Math.round(sightSway(v)*100):100,'%'],
   [['开镜','ADS'],v=>Math.round(1000/sightRate(weapon,v)),' ms'],
   [['换弹','Reload'],v=>+reloadTime(weapon,v).toFixed(2),' s'],
   [['瞄准散布','ADS spread'],v=>v&2?79:v&64?87:100,'%'],

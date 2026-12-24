@@ -1,3 +1,5 @@
+import {pumpRelease,twinRelease,shellBatch,launchShell,flyShell} from './shot-shell.mjs'
+import {contactEffects} from './contacts.mjs'
 import {guns} from './world.mjs'
 import {muzzleZ} from './furniture.mjs'
 import * as T from 'three/webgpu'
@@ -61,7 +63,7 @@ export function driftingDust(renderer,scene,center,clock,count){
  motes.frustumCulled=false;scene.add(motes)
  return update
 }
-export function effects(scene,arms,textures,clock){
+export function effects(scene,arms,textures){
  const vapor=textures[1],halo=textures[2],brass=new T.MeshStandardMaterial({color:0xf6bd5c,map:textures[7],roughness:.35,metalness:.7})
  // Turned case with recessed primer, extractor groove, open mouth and inner wall.
  const lathe=section=>new T.LatheGeometry(section.map(([r,h])=>new T.Vector2(.001*r,.001*h)),16)
@@ -98,31 +100,16 @@ export function effects(scene,arms,textures,clock){
  const spike=new T.SpriteMaterial({map:burn,color:0xffd890,transparent:true,depthWrite:false})
  spike.color.multiplyScalar(3.2)
  const flare=new T.Sprite(spike);arms.add(flare);flare.visible=false
- let flash=0,blade=0
+ let flash=0,blade=0,spent=0,lastReload=0
  const cases=[shell,longCase].map(shape=>{
   const batch=new T.InstancedMesh(shape,brass,10)
   batch.frustumCulled=false;arms.add(batch);batch.count=0
   return batch
  })
+ const hulls=shellBatch(arms)
+ cases.push(hulls)
  const casing=new T.Object3D(),casings=[]
- // Ballistic streaks use a shared geometry with a separate time origin at each impact.
- const streak=new T.PlaneGeometry(.004,.048)
- const fragment=vec3(hash(instanceIndex).sub(.5).mul(6),hash(instanceIndex.add(15)).mul(4.3),hash(instanceIndex.add(31)).sub(.5).mul(6))
- // A single position/time stream replaces a material and two pipeline
- // variants per hit. Only the 17 records for a new impact are rewritten.
- const count=17,slots=6
- const events=new T.InstancedBufferAttribute(new Float32Array(count*slots*4),4)
- events.setUsage(T.DynamicDrawUsage);streak.setAttribute('impactOrigin',events)
- for(let j=0;j<events.count;j++)events.setW(j,-1)
- const origin=attribute('impactOrigin','vec4'),age=clock.sub(origin.w).clamp(0,.18)
- const sparksMat=new T.MeshBasicNodeMaterial({side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
- sparksMat.forceSinglePass=true
- sparksMat.colorNode=vec3(2.7,1.05,.22)
- sparksMat.opacityNode=smoothstep(.005,.145,age).oneMinus()
- sparksMat.positionNode=origin.xyz.add(positionLocal).add(fragment.mul(age)).sub(vec3(0,age.mul(age).mul(8.9),0))
- const scatter=new T.InstancedMesh(streak,sparksMat,events.count)
- scatter.visible=false;scatter.frustumCulled=false;scene.add(scatter)
- let cursor=0,until=-1
+ const contacts=contactEffects(scene,vapor)
  let masks=new T.MeshBasicMaterial({map:textures[7],color:0x251b11,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-2})
  const dent=new T.CircleGeometry(.017,11)
  const scars=Array.from({length:45},()=>{
@@ -131,7 +118,7 @@ export function effects(scene,arms,textures,clock){
  function transient(m,local){
   if(m.i===3)return
   const a=V(...m.from),b=V(...m.to),d=a.distanceTo(b)
-  if(!m.body&&d<guns[m.i].range-.008&&d>1.6){
+  if(m.hard&&m.normal&&d<guns[m.i].range-.008&&d>1.6){
    const e=sparks[hitNext++%sparks.length]
    e.obj.position.copy(b);e.obj.scale.setScalar(.11);e.obj.visible=true;e.life=.038
   }
@@ -147,41 +134,62 @@ export function effects(scene,arms,textures,clock){
   for(const obj of [puffs[0].puff,sparks[0].obj,trails[0].obj,scars[0],flare]){
    obj.frustumCulled=!active;obj.visible=active
   }
-  scatter.visible=active
+  contacts.prime(active)
   for(const batch of cases)batch.count=active?1:0
  }
  function clear(){
   for(const e of brief){e.obj.visible=false;e.life=0}
   for(const e of puffs){e.puff.visible=false;e.life=0}
   for(const mark of scars)mark.visible=false
-  until=-1;scatter.visible=false
+  contacts.clear()
   for(const batch of cases)batch.count=0
-  casings.length=0;flash=blade=0;flare.visible=false
+  casings.length=0;flash=blade=spent=lastReload=0;flare.visible=false
+ }
+ function eject(i,delay=0,chamber=0){
+  if(casings.length>=10)casings.shift()
+  const hull=i===5||i===10
+  const v=hull?V():V(1.62+Math.random()*.82,.94+Math.random()*.49,.13+Math.random()*.17)
+  casings.push({t:-delay,i,hull,chamber,spin:hull?18+Math.random()*4:Math.random()*13+15,v})
  }
  function muzzle(i){
   if(i===3)blade=.32
   else{
    flash=.029;spike.rotation=Math.random()*6.28
-   casings.push({t:0,i,spin:Math.random()*13+15,v:V(1.62+Math.random()*.82,.94+Math.random()*.49,.13+Math.random()*.17)})
+   // The pump and manual bolt extract after the initial impulse. Both
+   // barrels of a break action retain their shells until the hinge opens.
+   if(i===10)spent=Math.min(2,spent+1)
+   else eject(i,i===5?pumpRelease:i===6?.37:0)
    const e=puffs[puffNext++%puffs.length]
-   e.puff.visible=true;e.puff.position.copy(flare.position);e.life=.57
+   e.puff.visible=true;e.life=.57
   }
  }
  function onShot(m){
-  let from=V(...m.from),to=V(...m.to),d=to.distanceTo(from)
-  if(m.i===3||m.body||d<.85||!m.normal||d>=guns[m.i].range-.02)return
-  const first=cursor++%slots*count
-  for(let j=0;j<count;j++)events.setXYZW(first+j,to.x,to.y,to.z,clock.value)
-  events.needsUpdate=true;until=clock.value+.16
-  // A small recessed mark facing the incoming shot.
-  const mark=scars[markNext++%scars.length];mark.visible=true;const n=m.normal?V(...m.normal):from.clone().sub(to).normalize();mark.position.copy(to).addScaledVector(n,.002);mark.lookAt(to.clone().add(n))
+  function impact(hit,index){
+   contacts.emit(m,hit,index)
+   if(hit.body||!hit.normal||m.i===3)return
+   const to=V(...hit.to),n=V(...hit.normal)
+   const mark=scars[markNext++%scars.length]
+   mark.visible=true;mark.scale.setScalar(guns[m.i].pellets?.62:1)
+   mark.position.copy(to).addScaledVector(n,.002)
+   mark.lookAt(to.add(n))
+  }
+  impact(m,0)
+  m.extra?.forEach((hit,i)=>impact(hit,i+1))
  }
- function draw(dt,hand,weapon,ads,bits){
+ function swing(dt,hand,weapon){
   blade=Math.max(0,blade-dt)
   if(weapon===3){
    let motion=Math.sin(blade/.32*Math.PI)
    hand.rotation.z-=motion*.98;hand.rotation.x-=motion*.78;hand.position.x-=.18*motion;hand.position.z-=motion*.27
   }
+ }
+ function draw(dt,hand,weapon,ads,bits,reload=0,age,rounds){
+  if(weapon===10&&reload>=twinRelease&&lastReload<twinRelease){
+   const shells=Number.isInteger(rounds)?Math.max(0,Math.min(2,2-rounds)):spent
+   for(let n=0;n<shells;n++)eject(weapon,dt,n)
+   spent=0
+  }
+  lastReload=weapon===10?reload:0
   flare.visible=flash>0
   flare.position.set(0,.009,muzzleZ[weapon]-(bits&32?.19:bits&4?.073:.012)).applyQuaternion(hand.quaternion).add(hand.position)
   flare.scale.setScalar([.132,.091,.062,0,.098,.165,.174,.131,.079,.145,.181][weapon]*(1-ads*.78)*(bits&32?.24:1))
@@ -189,27 +197,38 @@ export function effects(scene,arms,textures,clock){
   flash=Math.max(0,flash-dt)
   for(const e of brief)if(e.obj.visible&&(e.life-=dt)<=0)e.obj.visible=false
   for(const a of puffs)if(a.life>0){
+   if(a.life===.57)a.puff.position.copy(flare.position)
    const t=.57-(a.life-=dt)
    a.puff.scale.setScalar(.035+t*.37);a.puff.position.y+=dt*.167;a.puff.position.x+=dt*.281
    a.puff.material.opacity=.16*(1-ads*.74)*Math.max(0,a.life/.57)**2
    if(a.life<=0)a.puff.visible=false
   }
-  scatter.visible=clock.value<until
+  contacts.draw(dt)
   for(const b of cases)b.count=0
   for(let j=casings.length-1;j>=0;j--){
-   const e=casings[j],t=e.t+=dt
-   if(t>.34){casings.splice(j,1);continue}
-   const b=cases[e.i===0||e.i>=4?1:0]
-   // Once ejected, the brass no longer moves with the weapon or the ADS blend.
-   if(!e.origin)e.origin=V(.041,e.i===2?.024:.008,-.042).applyQuaternion(hand.quaternion).add(hand.position)
-   casing.position.copy(e.origin).addScaledVector(e.v,t)
-   casing.position.y-=4.905*t*t
-   casing.rotation.set(Math.PI*.5+e.spin*t,16*t,e.spin*t*.61)
+   const e=casings[j]
+   // Use the pump's shot clock up to release. A partial frame after the
+   // report must not count as a whole frame of pump travel.
+   e.t=e.i===5&&!e.origin&&Number.isFinite(age)?age-pumpRelease:e.t+dt
+   const t=e.t
+   if(t>.34||!e.origin&&weapon!==e.i){casings.splice(j,1);continue}
+   if(t<0)continue
+   const b=e.hull?hulls:cases[e.i===0||e.i>=4?1:0]
+   if(e.hull){
+    if(!e.origin)launchShell(e,hand)
+    flyShell(casing,e,t)
+   }else{
+    if(!e.origin)e.origin=V(.041,e.i===2?.024:.008,-.042).applyQuaternion(hand.quaternion).add(hand.position)
+    casing.scale.setScalar(1)
+    casing.position.copy(e.origin).addScaledVector(e.v,t)
+    casing.position.y-=4.905*t*t
+    casing.rotation.set(Math.PI*.5+e.spin*t,16*t,e.spin*t*.61)
+   }
    casing.updateMatrix();b.setMatrixAt(b.count++,casing.matrix)
   }
   for(const b of cases)if(b.count)b.instanceMatrix.needsUpdate=true
  }
- return {onShot,muzzle,draw,prime,clear,transient}
+ return {onShot,muzzle,swing,draw,prime,clear,transient,tip:flare.position}
 }
 export function lightShafts(scene,lamps,vapor){
  const mat=new T.MeshBasicNodeMaterial({color:0xffbf71,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide})

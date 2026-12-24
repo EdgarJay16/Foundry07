@@ -1,0 +1,140 @@
+// Local practice only. This module never receives a socket or a room.
+import {guns,move,clamp,eyePoint,box} from './world.mjs'
+import {freshLoadout,capacity,part,slots,reloadTime,armorCap} from './loadout.mjs'
+import {advanceHandling,applyDamage,resolveShot,cycleDelay,decayDelay} from './arsenal.mjs'
+
+export const rack=[4,9,0,1,8,7,5,10,6,2,3]
+export const hotkeys=['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus']
+export const line={x:115,y:12,z:80}
+export const paper={x:5.7,y:1.62,distance:10,size:3.2}
+const lanes=[[-3.3,5],[0,10],[-4.9,15,1.62],[4.6,20],[-4.6,40]]
+const dt=1/30
+
+// Raised above the foundry. Register the exact same boxes for walking, lean,
+// bullet intersection and rendering, once on the dedicated practice page.
+let deck
+export function installDeck(){
+ if(deck)return deck
+ deck=[]
+ function solid(x,y,z,w,h,d,material,tag){
+  deck.push(box(line.x+x,line.y+y,line.z+z,w,h,d,material,tag))
+ }
+ solid(0,-.3,-20,30,.6,56,'crete','deck')
+ for(const s of [-1,1]){
+  solid(s*14.8,2.5,-20,.4,5,56,'iron','baffle')
+  solid(0,2.5,-20+s*27.8,29.2,5,.4,'iron','baffle')
+ }
+ solid(paper.x,paper.y,-paper.distance-.11,paper.size,paper.size,.22,'iron','paper')
+ return deck
+}
+
+function origin(){
+ return {...line,vx:0,vy:0,vz:0,peek:0,crouch:0,yaw:0,pitch:0,travel:0,pace:0,speed:0,climb:null}
+}
+const emptyScore=()=>({shots:0,hits:0,heads:0,kills:0,damage:0,paper:0})
+export function createRange(emit=()=>{},random=Math.random){
+ const p={...origin(),id:0,name:'01',hp:100,armor:0,heal:0,shot:0,seq:0,...freshLoadout()}
+ p.owned.fill(true)
+ const targets=lanes.map(([offset,distance,span],n)=>({
+  ...origin(),id:n+1,name:distance+' m',weapon:3,bits:0,load:0,ads:false,
+  offset,distance,span,x:line.x+offset,z:line.z-distance,yaw:Math.PI,forward:0,lateral:0
+ }))
+ const scores=guns.map(emptyScore)
+ const state={
+  player:p,targets,scores,players:[p,...targets],id:p.id,time:1,items:'',zone:{x:0,z:0,r:0},
+  owned:p.owned,mags:p.mags,mods:p.mods,bag:p.bag,get heat(){return p.heat},
+  armored:false,moving:true,endless:false,select,mount,reset,reload,step,setOption
+ }
+ function restore(q){
+  q.hp=100;q.armor=state.armored?armorCap:0;q.respawn=0
+ }
+ function ready(){
+  p.mags[p.weapon]=capacity(p)
+  p.cd=.21;p.ads=false;p.load=p.sight=p.moveCone=p.heat=0
+  for(const target of targets)restore(target)
+ }
+ function select(i){
+  if(!rack.includes(i)||i===p.weapon)return false
+  p.weapon=i;p.bits=p.mods[i];ready()
+  return true
+ }
+ function mount(id){
+  const a=part(id)
+  if(!a?.allow.includes(p.weapon))return false
+  p.bits=p.mods[p.weapon]=(p.bits&~slots[a.slot])|(p.bits&a.bit?0:a.bit)
+  ready()
+  return true
+ }
+ function reset(){
+  Object.assign(p,origin())
+  scores[p.weapon]=emptyScore()
+  state.time=1
+  for(const q of targets){
+   q.x=line.x+q.offset
+   q.travel=q.pace=q.speed=q.sink=q.lean=q.stride=q.lateral=0
+  }
+  ready()
+ }
+ function setOption(key){
+  if(!['armored','moving','endless'].includes(key))return
+  state[key]=!state[key]
+  if(key==='endless'){p.load=0;p.mags[p.weapon]=capacity(p)}
+  else for(const q of targets)restore(q)
+ }
+ function reload(){
+  if(p.weapon===3||p.load||p.mags[p.weapon]>=capacity(p))return
+  p.load=reloadTime(p.weapon,p.bits)
+  emit({event:'reload',i:p.weapon,duration:p.load})
+ }
+ function updateTargets(){
+  for(const q of targets){
+   if(q.respawn&&state.time>=q.respawn)restore(q)
+   if(!q.span||!q.hp)continue
+   const x=state.moving?line.x+q.offset+Math.sin((state.time-1)*1.5)*q.span:q.x
+   const delta=x-q.x
+   q.x=x;q.travel+=Math.abs(delta)
+   q.speed=Math.abs(delta)/(dt*7.6);q.pace=q.speed*1.5;q.lateral=-Math.sign(delta)
+   q.sink=q.pace*(.061-.025*Math.cos(q.travel*5.12))
+   q.stride=Math.sin(q.travel*2.56)*q.pace;q.lean=.045*q.pace
+  }
+ }
+ function fire(){
+  const i=p.weapon,score=scores[i]
+  if(!state.endless&&i!==3)p.mags[i]--
+  p.cd=cycleDelay(p.cd,i);p.shot++;score.shots++
+  const {x,y,z}=eyePoint(p)
+  const poses=targets.filter(q=>q.hp>0).map(q=>[q,q])
+  const {hit,shot}=resolveShot(p,poses,[x,y,z],(q,n)=>{
+   const result=applyDamage(q,n)
+   if(result.kill){q.respawn=state.time+1.06;score.kills++}
+   return result
+  },true,random)
+  const board=shot.tag==='paper'||shot.extra?.some(h=>h.tag==='paper')
+  if(hit||board)score.hits++
+  if(board)score.paper++
+  if(hit){
+   score.damage+=hit.amount
+   if(hit.head)score.heads++
+   emit(hit)
+  }
+  emit({event:'shot',...shot})
+ }
+ function step(u){
+  state.time+=dt
+  updateTargets()
+  p.yaw=u.yaw;p.pitch=u.pitch;p.seq=u.seq
+  p.ads=!!u.ads&&!p.load
+  const x=p.x,z=p.z
+  move(p,u,dt)
+  const travel=Math.hypot(p.x-x,p.z-z)
+  p.travel+=travel;p.speed=clamp(travel/(dt*7.6),0,1);p.pace=clamp(p.speed*1.5,0,1)
+  advanceHandling(p,dt)
+  p.cd=decayDelay(p.cd,u.fire)
+  if(p.load>0&&(p.load-=dt)<=0){p.load=0;p.mags[p.weapon]=capacity(p)}
+  if(p.cd>0||p.load||p.climb)return
+  if(!p.mags[p.weapon])reload()
+  else if(u.fire)fire()
+ }
+ select(rack[0]);p.cd=0
+ return state
+}

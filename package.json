@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "start": "node launch.mjs",
-    "test": "node tools/friend-invites.mjs && node tools/controls.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/turns.mjs && node tools/pioneer.mjs && node tools/season-check.mjs && node tools/landing.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/armory-check.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/appearance.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/posture.mjs && node tools/verify-loadout.mjs && node tools/wire-check.mjs && node tools/sightlines.mjs && node tools/estuary.mjs && node tools/sound-check.mjs && node tools/combat.mjs && node tools/economy.mjs && node tools/fieldcourse.mjs && node tools/check.mjs && node tools/feed.mjs && node tools/recovery.mjs",
+    "test": "node tools/friend-invites.mjs && node tools/controls.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/weapon-feel.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/range-check.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/turns.mjs && node tools/pioneer.mjs && node tools/season-check.mjs && node tools/landing.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/armory-check.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/appearance.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/posture.mjs && node tools/verify-loadout.mjs && node tools/wire-check.mjs && node tools/sightlines.mjs && node tools/estuary.mjs && node tools/sound-check.mjs && node tools/combat.mjs && node tools/economy.mjs && node tools/fieldcourse.mjs && node tools/check.mjs && node tools/feed.mjs && node tools/recovery.mjs",
+    "test:range": "node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/range-check.mjs",
+    "test:weapons": "node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/weapon-feel.mjs",
     "serve": "node server.mjs"
   },
   "engines": {

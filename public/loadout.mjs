@@ -3,15 +3,17 @@ import {guns} from './world.mjs'
 export const reserve=[60,192,75,0,140,36,30,216,144,100,24],armorCap=75,medCap=3,bagCap=10
 export const gunSlots=guns.map((_,i)=>i),primaries=gunSlots.filter(i=>i!==2&&i!==3)
 const magazineFed=primaries.filter(i=>i!==10)
+const brakeScale=.84,foregripScale=.88,angledScale=.82
+const reduction=scale=>'−'+Math.round(100*(1-scale))+'%'
 export const attachments=[
  {id:8,bit:1,slot:0,key:'Reflex',name:['反射瞄具','Reflex sight'],hint:['1.7 倍 · 加快开镜','1.7× · faster ADS'],allow:primaries},
  {id:9,bit:2,slot:0,key:'Scope',name:['中距瞄准镜','3× optic'],hint:['3 倍 · 提升精度','3× · tighter ADS'],allow:[0,4,6,7,9]},
- {id:10,bit:4,slot:1,key:'Brake',name:['制退器','Muzzle brake'],hint:['后坐力 −24%','Recoil −24%'],allow:magazineFed},
+ {id:10,bit:4,slot:1,key:'Brake',name:['制退器','Muzzle brake'],hint:['垂直与水平后坐 '+reduction(brakeScale),'Vertical and horizontal recoil '+reduction(brakeScale)],allow:magazineFed},
  {id:11,bit:8,slot:2,key:'Extension',name:['扩容弹匣','Extended mag'],hint:['增加容量 · 需换弹','Larger capacity · reload'],allow:magazineFed.filter(i=>i!==7)},
- {id:12,bit:16,slot:3,key:'Stop',name:['战术握把','Foregrip'],hint:['移动散布 −20%','Moving spread −20%'],allow:primaries},
+ {id:12,bit:16,slot:3,key:'Stop',name:['战术握把','Foregrip'],hint:['垂直后坐 '+reduction(foregripScale)+' · 移动散布 −20%','Vertical recoil '+reduction(foregripScale)+' · moving spread −20%'],allow:primaries},
  {id:13,bit:32,slot:1,key:'Can',name:['消音器','Suppressor'],hint:['降低枪声和枪口焰','Lower report and flash'],allow:[0,1,4,6,8,9]},
  {id:21,bit:64,slot:0,key:'Prism',name:['棱镜瞄具','Prism sight'],hint:['2 倍 · 提升精度','2× · tighter ADS'],allow:primaries},
- {id:22,bit:128,slot:3,key:'Angle',name:['斜角握把','Angled grip'],hint:['开镜提速 17% · 降低后坐','17% faster ADS · less kick'],allow:primaries},
+ {id:22,bit:128,slot:3,key:'Angle',name:['斜角握把','Angled grip'],hint:['水平后坐 '+reduction(angledScale)+' · 开镜提速 17%','Horizontal recoil '+reduction(angledScale)+' · 17% faster ADS'],allow:primaries},
  {id:23,bit:256,slot:2,key:'Quick',name:['快拔弹匣','Quick mag'],hint:['换弹时间 −22%','Reload time −22%'],allow:magazineFed}
 ]
 export const slots=attachments.reduce((a,p)=>{a[p.slot]|=p.bit;return a},[0,0,0,0])
@@ -40,9 +42,17 @@ export const fullRack=p=>primaries.filter(i=>has(p,i)).length>=2
 export const mask=(p,i=p.weapon)=>p.mods?.[i]||0
 export const magazine=(i,bits=0)=>guns[i].mag+((bits&8)?[6,12,0,0,12,3,3,0,10,8,0][i]:0)
 export const magnification=(i,bits)=>bits&2?3:bits&64?2:bits&1?1.7:guns[i].zoom
+// Fraction of the iron-sight swing retained by each optic, before FOV scaling.
+export const sightSway=bits=>bits&2?.40:bits&64?.50:bits&1?.60:1
 export const sightRate=(i,bits)=>[5.3,7.6,8.9,9,6.2,5.6,4.15,4.62,8.35,5.52,6.74][i]*(bits&1?1.22:bits&2?.87:1)*(bits&128?1.17:1)
 export const reloadTime=(i,bits)=>guns[i].load*(bits&256?.78:1)
-export const recoil=(i,bits)=>guns[i].kick*(bits&4?.76:1)*(bits&16?.94:bits&128?.9:1)
+// Apply the muzzle device to both axes. Grips share one slot and affect
+// only their own axis. The loadout preview uses the same multipliers.
+export function recoilScale(bits=0){
+ const brake=bits&4?brakeScale:1
+ return {vertical:brake*(bits&16?foregripScale:1),horizontal:brake*(bits&128?angledScale:1)}
+}
+export const recoil=(i,bits)=>guns[i].kick*recoilScale(bits).vertical
 export const gunSound=(i,bits)=>bits&32?'quiet':guns[i].id
 export const capacity=(p,i=p.weapon)=>magazine(i,mask(p,i))
 export function freshLoadout(){

@@ -5,7 +5,7 @@ import {encodeSnapshot,wireVersion} from './public/wire.mjs'
 import {normalizeLook} from './public/outfit.mjs'
 import {flightPlan,advance} from './public/deploy.mjs'
 import {groundPlate,interrupt,beginUse,advanceUse,itemAction,suppliesKit} from './public/support.mjs'
-import {reloadTime,part,mask,capacity,fit,mountPlan,discard,sightRate,freshLoadout,armorCap,attachments,gunFor,primaries,slots} from './public/loadout.mjs'
+import {reloadTime,part,mask,capacity,fit,mountPlan,discard,freshLoadout,armorCap,attachments,gunFor,primaries,slots} from './public/loadout.mjs'
 import http from 'node:http'
 import {createReadStream,statSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
@@ -14,7 +14,7 @@ import {randomBytes} from 'node:crypto'
 import {networkInterfaces} from 'node:os'
 import {WebSocketServer} from './ws/wrapper.mjs'
 import {halfWidth,halfDepth,initialRadius,spawns,guns,loot,move,trace,floor,eyeHeight,distance,visible,mix,clamp,blocked,roadY,eyePoint} from './public/world.mjs'
-import {has,options,inReach,supplies,transfer,fallen,searchTime,ballisticRay,characterHit,decayDelay,cycleDelay} from './public/arsenal.mjs'
+import {has,options,inReach,supplies,transfer,fallen,searchTime,resolveShot,applyDamage,advanceHandling,decayDelay,cycleDelay} from './public/arsenal.mjs'
 import {path} from './navigation.mjs'
 const privateHost=process.env.F07_PRIVATE_HOST==='1'
 const cloud=process.env.F07_ORIGIN?(await import('./cloud/service.mjs')).createCloud():null
@@ -57,7 +57,7 @@ const empty=()=>({x:0,z:0,yaw:0,pitch:0})
 const botNames=['ARGON','VESPER','CINDER','LARCH','QUARTZ','KITE','FALCON']
 const rnum=(a,b)=>a+Math.random()*(b-a)
 function reset(p){
- Object.assign(p,spawns[p.id],{hp:100,armor:0,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,plating:false,plateSite:null,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})
+ Object.assign(p,spawns[p.id],{hp:100,armor:0,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,plating:false,plateSite:null,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,moveCone:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})
  delete p.climb;p.patrol=null;p.memory=null;p.lastHeard=-99;p.lostAt=-99;p.lastReport=-99;p.noise=null;p.underFire=-99;p.evade=0;p.stuckTime=0;p.switchAfter=0
  p.lateral=0;p.forward=1
  if(p.bot){p.route=[];p.targetError=[0,0];p.lootNext=0;p.side=p.id%2?1:-1}
@@ -293,10 +293,11 @@ function flushFeed(r,p,live=0){
 }
 function damage(r,p,amt,k=null,head=false){
  if(p.hp<=0)return
- const prior=p.hp
- let absorb=k?Math.min(p.armor,Math.ceil(amt*.7)):0
- p.armor-=absorb;p.hp=Math.max(0,p.hp-amt+absorb)
- if(k){p.underFire=r.time;interrupt(p);p.search=null;k.damage+=prior-p.hp+absorb;k.hits++;send(k.ws,{event:'hit',head,kill:p.hp<=0,shield:absorb>0&&!p.armor,amount:prior-p.hp+absorb});send(p.ws,{event:'hurt',x:k.x,z:k.z})}
+ const result=applyDamage(p,amt,!!k)
+ if(k){
+  p.underFire=r.time;interrupt(p);p.search=null;k.damage+=result.amount
+  send(p.ws,{event:'hurt',x:k.x,z:k.z})
+ }
  if(p.hp<=0){
   interrupt(p);p.search=null;p.load=0;p.drop=null
   if(k)k.kills++
@@ -307,9 +308,10 @@ function damage(r,p,amt,k=null,head=false){
   r.feed.push({event:'kill',n,at:r.time,round:r.round,source:k?.id,target:p.id,weapon:k?.weapon,head})
   for(const player of r.players)flushFeed(r,player,n)
  }
+ return result
 }
 function fire(r,p){
- let i=p.weapon,g=guns[i]
+ const i=p.weapon
  if(p.cd>0||p.load>0||p.heal>0)return
  if(!p.mags[i])return reload(p)
  if(i!==3)p.mags[i]--
@@ -320,27 +322,9 @@ function fire(r,p){
  p.noise={x:p.x,y:p.y,z:p.z,at:r.time,reach:i===3?5:bits&32?19:i===2?34:i===6?63:48}
  const rewind=Math.round(clamp(p.bot?0:(p.rtt||0)/2000+.053,0,.2)*30)
  const targets=r.players.filter(q=>q!==p&&q.hp>0&&q.drop?.stage!==1).map(q=>[q,q.history.at(-1-rewind)||q])
- const hits=new Map()
- let main=null
- for(let n=0;n<(g.pellets||1);n++){
-  const ray=ballisticRay(p),[dx,dy,dz]=ray,surface={}
-  let d=trace(x,y,z,dx,dy,dz,g.range,surface),target,head=false
-  for(let [q,pos] of targets){
-   const h=characterHit(from,ray,pos,d,i===3)
-   if(h){d=h.d;target=q;head=h.head}
-  }
-  if(target){
-   const falloff=g.falloff*clamp((d-g.range*(g.pellets?.2:.42))/(g.range*(g.pellets?.8:.58)),0,1)
-   const h=hits.get(target)||{damage:0,head:false}
-   h.head||=head;h.damage+=g.damage*(head?g.head:1)*(1-falloff)
-   hits.set(target,h)
-  }
-  if(!main||target&&!main.body)main={to:[x+d*dx,y+d*dy,z+d*dz],body:!!target,victim:target?.id,...(target?{}:surface)}
- }
- p.heat=clamp(p.heat+g.heat,0,1)
- for(const [target,h] of hits)damage(r,target,Math.round(h.damage),p,h.head)
- if(hits.size>1)p.hits-=hits.size-1
- action(r,'shot',{id:p.id,i,seq:p.seq,serial:p.shot,from,bits,...main})
+ const {hit,shot}=resolveShot(p,targets,from,(target,n,head)=>damage(r,target,n,p,head),!!p.ws)
+ if(hit){p.hits++;send(p.ws,hit)}
+ action(r,'shot',shot)
 }
 const angleGap=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b))
 function sense(r,p,q){
@@ -656,8 +640,7 @@ function tick(r){
    }
   }
   p.speed=clamp(travel/(dt*7.6),0,1);p.travel+=travel;p.pace=clamp(p.speed*1.5,0,1)
-  p.sight=clamp(p.sight+(p.ads?1:-1)*dt*(p.ads?sightRate(p.weapon,mask(p)):9),0,1)
-  p.heat=Math.max(0,p.heat-dt*1.49)
+  advanceHandling(p,dt)
   if(p.search)search(r,p,u)
   p.history.push({x:p.x,y:p.y,z:p.z,pitch:p.pitch,pace:p.pace,yaw:p.yaw,peek:p.peek,crouch:p.crouch,sink:p.pace*(.061-.025*Math.cos(p.travel*5.12)),stride:Math.sin(p.travel*2.56)*p.pace,forward:p.forward,lateral:p.lateral,lean:.045*p.pace});if(p.history.length>10)p.history.shift()
   p.cd=decayDelay(p.cd,u.fire)
@@ -713,12 +696,12 @@ function snapshot(r){
   base.players=players.map(q=>({...q,kills:r.totals[q.id]?.kills||0}))
  }
  if(r.phase==='end')base.standings=r.players.map(({id,place,damage,kills,survival})=>({id,place,damage,kills,survival,...(train?r.totals[id]:{})})).sort((a,b)=>a.place-b.place)
- const watching=r.players.some(p=>p.ws&&!p.hp)&&r.phase==='play'?players.map((v,i)=>({...v,rounds:r.players[i].mags[v.weapon],heat:r.players[i].heat})):null
+ const watching=r.players.some(p=>p.ws&&!p.hp)&&r.phase==='play'?players.map((v,i)=>({...v,rounds:r.players[i].mags[v.weapon],heat:r.players[i].heat,moveCone:quant(r.players[i].moveCone)})):null
  // Encode common world data once. Under backpressure skip replaceable snapshots,
  // preserving space on the ordered channel for reliable actions and identity messages.
  let common,observer,aliveFrame,watchFrame
  for(let p of r.players)if(p.ws?.readyState===1&&p.ws.bufferedAmount<49152){
-  const kit={id:p.id,climb:p.climb,mags:p.mags,ammo:p.ammo,bag:p.bag,plates:p.plates,wraps:p.wraps,repairs:p.repairs,mods:p.mods,med:p.med,armor:p.armor,owned:p.owned,rack:p.rack,search:p.search,cd:p.cd,heat:p.heat,report:{items:p.nGrab,shots:p.shot,hits:p.hits,damage:p.damage},seq:p.seq,vx:quant(p.vx),vz:quant(p.vz),vy:p.vy}
+  const kit={id:p.id,climb:p.climb,mags:p.mags,ammo:p.ammo,bag:p.bag,plates:p.plates,wraps:p.wraps,repairs:p.repairs,mods:p.mods,med:p.med,armor:p.armor,owned:p.owned,rack:p.rack,search:p.search,cd:p.cd,heat:p.heat,moveCone:quant(p.moveCone),report:{items:p.nGrab,shots:p.shot,hits:p.hits,damage:p.damage},seq:p.seq,vx:quant(p.vx),vz:quant(p.vz),vy:p.vy}
   if(train&&r.phase==='end'){
    const a=r.totals[p.id]
    kit.report={items:a.nGrab||0,shots:a.shot||0,hits:a.hits||0,damage:a.damage||0}

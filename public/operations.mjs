@@ -98,7 +98,7 @@ export function lobbyHome(L,chooseMap,friend,nickname,action){
  return '<div class="operationHome"><div class="lineTitle">'+L('选择战区','SELECT ARENA')+(chooseMap?'<button type="button" class="readBrief"><span class="advice">'+L(...advice[selected])+'</span><b>'+L("查看简报","View intel")+' ↗</b></button>':'')+'</div>'+
  '<h1>'+L('熔铸','FOUNDRY')+' <b>07</b></h1>'+
  (chooseMap?mapSelector(L):'')+nickname()+
- '<div class="order">'+action('create',friend?L('创建好友房间','Host friends'):L('创建房间','Create room'),true,'→')+(friend?'':action('join',L('加入房间','Join room'),false,'↗'))+'</div>'+
+ '<div class="order">'+action('create',friend?L('创建好友房间','Host friends'):L('创建房间','Create room'),true,'→')+(friend?'':action('join',L('加入房间','Join room'),false,'↗'))+action('enterRange',L('单人靶场','Range'),false,'◎')+'</div>'+
  '<p class="disclaimer">'+(friend?L('创建后点击房间码复制邀请链接，保持主机窗口运行。','Copy the room code to invite friends. Keep your host running.'):L('创建房间后，点击房间码即可邀请好友。','Create a room and click its code to invite friends.'))+'</p></div>'
 }
 export function victory(L){

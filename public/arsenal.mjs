@@ -1,8 +1,9 @@
-// Shared pickup and ballistics rules. All state changes run on the room server.
+// Shared pickup and ballistics rules. Network matches are authoritative on the room server.
+import {movementSpread} from './recoil.mjs'
 import {lootFor} from './distribution.mjs'
 import {suppliesKit,itemLabel} from './support.mjs'
 import {guns,loot,dir,clamp,trace,eyeHeight,eyePoint} from './world.mjs'
-import {slots,magazine,reserve,armorCap,medCap,bagCap,has,fullRack,gunFor,part,attachments,mask,newPack,primaries,quickSlots} from './loadout.mjs'
+import {sightRate,slots,magazine,reserve,armorCap,medCap,bagCap,has,fullRack,gunFor,part,attachments,mask,newPack,primaries,quickSlots} from './loadout.mjs'
 export {reserve,armorCap,medCap,has}
 export const searchTime=.72
 // Selection keys are generated from live contents on both sides. A key never
@@ -165,7 +166,7 @@ export function cone(i,sight,speed,air,heat,bits=0){
  return (g.spread+(g.ads-g.spread)*sight*sight)*(1-(bits&2?.21*sight:bits&64?.13*sight:0))*(bits&16?1-.2*clamp(speed*2.3,0,1):1)*(1+speed*(.39+.42*sight)+(air?1.74:0)+heat*.62)
 }
 export function ballisticRay(p,random=Math.random){
- const r=Math.sqrt(random())*(1-.17*(p.crouch||0))*cone(p.weapon,p.sight,p.speed,Math.abs(p.vy)>.25,p.heat,mask(p))
+ const r=Math.sqrt(random())*(1-.17*(p.crouch||0))*cone(p.weapon,p.sight,p.moveCone??p.speed,Math.abs(p.vy)>.25,p.heat,mask(p))
  const th=random()*Math.PI*2
  return dir(p.yaw+Math.cos(th)*r,p.pitch+Math.sin(th)*r)
 }
@@ -206,6 +207,61 @@ export function characterHit(from,ray,target,limit,blade=false){
   test(false,.078,s*.274+.18*side,1.1-sink-drop,-.13-lean,s*.112+.239*side,1.286-sink-drop,(s>0?-.32:-.52)-lean)
  }
  return found?{d:limit,head}:null
+}
+
+export function advanceHandling(p,dt){
+ p.moveCone=movementSpread(p.weapon,p.moveCone,p.speed,dt)
+ p.sight=clamp(p.sight+(p.ads?1:-1)*dt*(p.ads?sightRate(p.weapon,mask(p)):9),0,1)
+ p.heat=Math.max(0,p.heat-dt*1.49)
+}
+
+export function applyDamage(p,amt,armored=true){
+ const prior=p.hp
+ const absorb=armored?Math.min(p.armor,Math.ceil(amt*.7)):0
+ p.armor-=absorb;p.hp=Math.max(0,p.hp-amt+absorb)
+ return {amount:prior-p.hp+absorb,kill:p.hp<=0,shield:absorb>0&&!p.armor}
+}
+
+// A target is paired with its pose at shot time. Rooms rewind this pose to
+// compensate for latency, while an offline drill uses the current pose.
+export function resolveShot(p,targets,from,damage,report=true,random=Math.random){
+ const i=p.weapon,g=guns[i],[x,y,z]=from
+ const hits=new Map(),solids=[]
+ let miss
+ for(let n=0;n<(g.pellets||1);n++){
+  const ray=ballisticRay(p,random),[dx,dy,dz]=ray,surface={}
+  let d=trace(x,y,z,dx,dy,dz,g.range,surface),target,head=false
+  for(let [q,pos] of targets){
+   const h=characterHit(from,ray,pos,d,i===3)
+   if(h){d=h.d;target=q;head=h.head}
+  }
+  const to=[x+d*dx,y+d*dy,z+d*dz]
+  if(target){
+   const falloff=g.falloff*clamp((d-g.range*(g.pellets?.2:.42))/(g.range*(g.pellets?.8:.58)),0,1)
+   const h=hits.get(target)||{damage:0,head:false,to,count:0}
+   // Place a critical spray at the actual head pellet, not the first graze.
+   if(head&&!h.head)h.to=to
+   h.head||=head;h.count++;h.damage+=g.damage*(head?g.head:1)*(1-falloff)
+   hits.set(target,h)
+  }else if(surface.normal)solids.push({to,body:false,...surface})
+  else miss??={to,body:false}
+ }
+ p.heat=clamp(p.heat+g.heat,0,1)
+ // One damage application per victim and one HUD/audio confirmation per
+ // trigger. Share contact geometry, keep damage totals private to the shooter.
+ const contacts=[],marks=[]
+ let amount=0,head=false,kill=false,shield=false
+ for(const [target,h] of hits){
+  const result=damage(target,Math.round(h.damage),h.head)
+  amount+=result.amount;head||=h.head;kill||=result.kill;shield||=result.shield
+  if(report)marks.push({victim:target.id,to:h.to,head:h.head,...result})
+  contacts.push({body:true,victim:target.id,to:h.to,head:h.head,kill:result.kill,shield:result.shield,count:h.count})
+ }
+ const hit=amount?{event:'hit',head,kill,shield,amount,marks,victim:hits.size===1?contacts[0].victim:null}:null
+ contacts.push(...solids)
+ const main=contacts.shift()||miss
+ const shot={id:p.id,i,seq:p.seq,serial:p.shot,from,bits:mask(p),...main,extra:contacts.length?contacts:undefined}
+ return {hit,shot}
 }
 
 // The local view rig and authoritative room consume the same 30 Hz trigger.
