@@ -1,0 +1,33 @@
+[Unit]
+Description=Foundry 07 multiplayer
+After=network.target
+
+[Service]
+Type=simple
+User=foundry07
+Group=foundry07
+WorkingDirectory=/opt/foundry07/live
+EnvironmentFile=/etc/foundry07/server.env
+Environment=NODE_ENV=production
+ExecStart=/opt/foundry07/node/bin/node --max-old-space-size=512 server.mjs
+Restart=on-failure
+RestartSec=3
+StateDirectory=foundry07
+StateDirectoryMode=0700
+UMask=0077
+MemoryMax=900M
+LimitNOFILE=4096
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

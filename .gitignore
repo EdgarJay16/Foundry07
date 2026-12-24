@@ -1,0 +1,36 @@
+# Local builds, test captures and caches
+/.cache/
+/.site/
+/review/
+/node_modules/
+/tools/web-files.json
+__pycache__/
+*.pyc
+*.blend1
+*.zip
+*.tar
+*.tar.gz
+*.building
+*.tmp
+*.log
+*.sha256
+# Never commit runtime data or deployment secrets
+.env
+.env.*
+*.env
+!tools/cache.env
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite*
+*.db*
+*.local.*
+*.har
+*.trace
+*.log.*
+/data/
+/cloud/remote.ps1
+/ops/
+.DS_Store
+Thumbs.db

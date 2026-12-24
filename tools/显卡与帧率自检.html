@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>熔铸 07 · 显卡与帧率自检</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e161d;color:#eaf0f3;font:16px/1.55 "Microsoft YaHei UI",sans-serif}
+main{width:min(94%,820px);margin:6vh auto 2rem}header,footer,section,.line{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+header{letter-spacing:.13em;font-weight:800}i{color:#ffb351;font-style:normal}
+small,p,dt{color:#aec0cc}h1{font-size:clamp(24px,4vw,38px);margin:1.4rem 0 .4rem}
+p{margin:.5rem 0 1.1rem}article{border:1px solid #354859;background:#17232d;padding:clamp(1rem,3vw,2rem);margin:1rem 0}
+section{align-items:baseline}#rate{font:700 3.5rem Consolas,monospace;color:#ffc06a}
+progress{display:block;accent-color:#ffb351;width:100%;height:6px;margin:.7rem 0 1.4rem}
+dl{margin:0}dl>div{display:grid;grid-template-columns:7.2rem auto;gap:1rem;border-top:1px solid #314351;padding:.9rem 0}dd{margin:0;overflow-wrap:anywhere}
+#result{border-left:3px solid #ffad44;padding:.7rem 1rem;background:#202e38;line-height:1.75}
+button{background:#ffb351;color:#111c26;border:none;padding:.7rem 1.2rem;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}#again{background:#324554;color:white}footer{justify-content:flex-start}#summary{color:white;background:#0e161d;width:100%;margin-top:1rem;height:8rem;border:1px solid #435866}
+@media(max-width:480px){dl>div{grid-template-columns:1fr;gap:.15rem}}
+</style></head>
+<body><main>
+<header><span>FOUNDRY <i>07</i></span><small>本地检测 · 全程离线</small></header>
+<h1>显卡与帧率自检</h1>
+<p>请在玩游戏的浏览器中打开，保持窗口在前台 5 秒。可分别用 Edge 和 Chrome 测一次。</p>
+<article>
+<section><b>空白场景刷新率</b><span><strong id="rate">—</strong> FPS</span></section>
+<progress id="progress" max="5" value="0"></progress>
+<dl>
+<div><dt>当前浏览器</dt><dd id="browser"></dd></div>
+<div><dt>WebGL 2</dt><dd id="gl">检测中</dd></div>
+<div><dt>WebGPU</dt><dd id="gpu">检测中</dd></div>
+<div><dt>帧间隔 P95</dt><dd id="tail">—</dd></div>
+</dl>
+<div id="result" role="status">正在检测浏览器空载时的绘制节奏。</div>
+</article>
+<footer><button id="copy" disabled>复制检测结果</button><button id="again" disabled>重新检测</button><small id="note"></small></footer>
+<textarea hidden id="summary" readonly aria-label="检测结果"></textarea>
+<p>结果仅反映此页面的图形接口和空载帧率。实战帧率和延迟请在游戏内按 F1 查看。页面不会上传信息，复制前可以先查看上方的内容。</p>
+</main>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const edge=/Edg\//.test(navigator.userAgent)
+el('browser').textContent=edge?'Microsoft Edge':/Chrome\//.test(navigator.userAgent)?'Chrome / Chromium':'其他浏览器'
+const soft=name=>/swiftshader|llvmpipe|lavapipe|software (?:adapter|renderer)|microsoft basic render|\bwarp\b/i.test(name)
+const canvas=document.createElement('canvas')
+canvas.width=canvas.height=8
+const gl=canvas.getContext('webgl2',{powerPreference:'high-performance'})
+let label='',fallback=false,hardwareHint=false
+if(gl){
+ const ext=gl.getExtension('WEBGL_debug_renderer_info')
+ label=gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||''
+ el('gl').textContent=(soft(label)?'软件渲染 · ':'')+(label||'可用，设备名称未公开')
+}else el('gl').textContent='不可用'
+async function checkGPU(){
+ try{
+  const a=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
+  if(!a)throw Error()
+  const i=a.info||{},name=[i.vendor,i.architecture,i.description].filter(Boolean).join(' · ')
+  fallback=!!(i.isFallbackAdapter||a.isFallbackAdapter||soft(name))
+  hardwareHint=!fallback&&!!name
+  el('gpu').textContent=(fallback?'软件回退 · ':'')+(name||'可用，设备名称未公开')
+ }catch{el('gpu').textContent='此页面未获得适配器'}
+}
+function sample(){
+ let first,last,values=[]
+ el('summary').hidden=true
+ el('note').textContent=''
+ el('copy').disabled=el('again').disabled=true
+ el('rate').textContent=el('tail').textContent='—'
+ el('result').textContent='正在检测，请保持页面可见。'
+ const reset=()=>{values=[];first=last=undefined;el('progress').value=0}
+ document.addEventListener('visibilitychange',reset)
+ function frame(t){
+  if(document.hidden){reset();return requestAnimationFrame(frame)}
+  if(last!==undefined&&t>last)values.push(t-last)
+  if(first===undefined)first=t
+  last=t
+  el('progress').value=(t-first)/1000
+  if(t-first<5000||values.length<2)return requestAnimationFrame(frame)
+  document.removeEventListener('visibilitychange',reset)
+  const fps=values.length*1000/(t-first)
+  el('rate').textContent=fps.toFixed(1)
+  values.sort((a,b)=>a-b)
+  el('tail').textContent=values[Math.ceil(.95*values.length)-1].toFixed(1)+' ms'
+  const advice=[]
+  if(soft(label)||fallback)advice.push('检测到软件渲染路径。请在 '+(edge?'edge://settings/system':'浏览器设置 → 系统')+' 开启图形加速并重启浏览器，在 '+(edge?'edge://gpu':'chrome://gpu')+' 查看实际硬件加速状态。')
+  if(fps>=28&&fps<=32)advice.push('空载也在 30 帧附近。请对比显示器刷新率、浏览器节能和驱动限帧设置。')
+  else if(fps<45)advice.push('空载刷新率偏低。关闭其他高负载任务后再测一次。')
+  if(!gl&&!hardwareHint)advice.push('没有确认可用的硬件图形接口，请检查显卡驱动和浏览器设置。')
+  if(!advice.length)advice.push('这里未复现空载 30 帧。请在实际对局中打开 F1 → 画面 → 显示性能，对比图形接口、帧率与网络延迟。')
+  el('result').textContent=advice.join(' ')
+  el('copy').disabled=el('again').disabled=false
+ }
+ requestAnimationFrame(frame)
+}
+el('again').onclick=sample
+el('copy').onclick=async()=>{
+ const text=['熔铸 07 · '+el('browser').textContent,'WebGL 2 · '+el('gl').textContent,'WebGPU · '+el('gpu').textContent,'空载 '+el('rate').textContent+' FPS · P95 '+el('tail').textContent].join('\n')
+ try{await navigator.clipboard.writeText(text);el('note').textContent='已复制'}
+ catch{const box=el('summary');box.value=text;box.hidden=false;box.select();el('note').textContent='请按 Ctrl + C 复制'}
+}
+checkGPU().then(sample)
+</script></body></html>

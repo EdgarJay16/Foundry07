@@ -1,0 +1,20 @@
+{
+  "name": "foundry-07",
+  "version": "0.7.0-yanfa.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node launch.mjs",
+    "test": "node tools/friend-invites.mjs && node tools/controls.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/turns.mjs && node tools/pioneer.mjs && node tools/season-check.mjs && node tools/landing.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/armory-check.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/appearance.mjs && node --no-warnings --experimental-loader ./tools/three-alias.mjs tools/posture.mjs && node tools/verify-loadout.mjs && node tools/wire-check.mjs && node tools/sightlines.mjs && node tools/estuary.mjs && node tools/sound-check.mjs && node tools/combat.mjs && node tools/economy.mjs && node tools/fieldcourse.mjs && node tools/check.mjs && node tools/feed.mjs && node tools/recovery.mjs",
+    "serve": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "license": "MIT",
+  "description": "Room-based browser FPS with a Node.js game server, WebGPU and WebGL 2.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EdgarJay16/Foundry07.git"
+  }
+}

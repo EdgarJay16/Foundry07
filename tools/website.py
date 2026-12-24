@@ -1,0 +1,105 @@
+"""Build the browser-only edition from the same client and room referee as the HTML."""
+from pathlib import Path
+import gzip, json, shutil
+
+def publish(root,modules,html):
+    target=root/'.site'
+    public=root/'public'
+    dist=target/'dist'
+    assets=dist/'assets'
+    assets.mkdir(parents=True,exist_ok=True)
+    files={}
+    def save(name,text):
+        path=dist/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(text,encoding='utf-8',newline='\n')
+        files[name]=path.stat().st_size
+    def read(p):return p.read_text(encoding='utf-8-sig')
+    def substitute(source,old,new):
+        if source.count(old)!=1:raise ValueError('Drift: '+old)
+        return source.replace(old,new)
+    # Expose only browser modules and game media. No launcher, SSH, logs or server files.
+    modules['sound.mjs']=read(public/'sound.mjs')
+    render=read(public/'render.mjs')
+    start=render.index(' let done=0\n async function asset(')
+    end=render.index(' let [sky,vapor,halo,yard]',start)
+    render=render[:start]+"""
+ const tasks=[...names,...rigs.map(key=>key+'.glb')]
+ const results=[]
+ let next=0,done=0
+ async function asset(file,retry){
+  const extra=retry?'?retry='+retry:''
+  if(!file.endsWith('.glb'))return loadTexture.loadAsync('assets/'+file+extra)
+  const response=await fetch('assets/'+file+'.bin'+extra)
+  if(!response.ok)throw Error('Model '+file+' '+response.status)
+  const raw=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  return loadMesh.parseAsync(raw,'')
+ }
+ async function worker(){
+  while(next<tasks.length){
+   const i=next++
+   for(let retry=0;;retry++){
+    try{results[i]=await asset(tasks[i],retry);break}
+    catch(e){if(retry>=2)throw e;await new Promise(resolve=>setTimeout(resolve,500*(1+retry)))}
+   }
+   report(.12+.285*(++done/tasks.length))
+  }
+ }
+ await Promise.all(Array.from({length:6},worker))
+ const textures=results.slice(0,names.length),models=results.slice(names.length)
+"""+render[end:]
+    modules['render.mjs']=render
+    game=modules['game.mjs']
+    game=substitute(game,"icon='→'","icon=''").replace("true,'→'","true").replace("false,'↗'","false").replace("true,'▷'","true")
+    game=substitute(game,"function progress(n){","""function progress(n){
+ const stage=n
+ n=n<=.12?n*.65:n<=.41?.078+.728*(n-.12)/.29:.806+.194*(n-.41)/.59""")
+    game=game.replace("textContent=n<.12?", "textContent=stage<.12?").replace(":n<.41?L(",":stage<.41?L(").replace(":n<.7?L(",":stage<.7?L(")
+    home=modules['operations.mjs'].replace('创建或加入即通过公共信令建立直连，对方可能看到你的网络地址。','开房后点击房间码分享链接。直连时对方可能看到你的网络地址。')
+    modules['operations.mjs']=home.replace('Rooms use public signaling. Peers may see your IP address.','Click the room code to share a link. Peers may see your IP address.')
+    modules['game.mjs']=game
+    for name,code in modules.items():
+        save(name.replace('.mjs','.js'),code.replace(".mjs'",".js'").replace('.mjs"','.js"'))
+    for name in ('design.css','customize.css'):
+        save(name,read(public/name))
+    save('web.css',read(root/'tools'/'web.css'))
+    save('LICENSE.txt',read(root/'LICENSE'))
+    for p in (public/'vendor').glob('LICENSE-*'):
+        save('vendor/'+p.name+'.txt',read(p))
+    save('vendor/peerjs.min.js',read(public/'vendor'/'peerjs.min.js').split('//# sourceMappingURL')[0])
+    count=0
+    for path in sorted((public/'assets').rglob('*')):
+        if path.suffix not in ('.png','.jpg','.wav','.glb'):continue
+        out=assets/path.relative_to(public/'assets')
+        out.parent.mkdir(parents=True,exist_ok=True)
+        if path.suffix=='.glb':
+            with path.open('rb') as raw,open(str(out)+'.bin','wb') as packed:
+                with gzip.GzipFile(mode='wb',fileobj=packed,compresslevel=6,mtime=0) as stream:
+                    shutil.copyfileobj(raw,stream)
+        else:shutil.copyfile(path,out)
+        media=Path(str(out)+'.bin') if path.suffix=='.glb' else out
+        files[media.relative_to(dist).as_posix()]=media.stat().st_size
+        count+=1
+    html=html.replace('<html lang=', '<html data-foundry-web lang=')
+    html=html.replace('熔铸 07 · YANFA','熔铸 07 · Foundry 07 | 多人在线射击')
+    html=html.replace('</head>','''<meta name="referrer" content="no-referrer">
+<meta name="description" content="七人铸造厂、四人教学楼与跨海列车双人对决。支持桌面浏览器键鼠操作与链接邀请。">
+<link rel="stylesheet" href="web.css"><script defer src="vendor/peerjs.min.js"></script></head>''')
+    html=html.replace('<div id="loading"><div>', '''<div id="loading"><div id="progressBox">
+<div class="eyebrow" id="mission">熔铸 07　 /　 线上对战</div>''')
+    html=html.replace('<span id="loadStep"></span>', '''<span id="loadStep" aria-live="polite">正在连接…</span>
+<p id="loadNote">首次进入需要载入场景和装备，建议使用桌面浏览器和键鼠。</p>''')
+    html=html.replace("const gl=url.searchParams.has('gl')","""const gl=url.searchParams.has('gl')
+ if(en){
+  q('#mission').textContent='FOUNDRY 07   /   ONLINE'
+  q('#loadStep').textContent='Connecting…'
+  q('#loadNote').textContent='Loading the map and equipment. Use a desktop browser with a keyboard and mouse.'
+ }""")
+    html=html.replace('},24000)','},90000)').replace("await import('/game.mjs')","""if(matchMedia('(pointer:coarse) and (hover:none)').matches){
+   q('#loadStep').textContent=en?'Keyboard and mouse required':'需要键盘和鼠标'
+   q('#loadNote').textContent=en?'Open this link in Chrome or Edge on your computer.':'请在电脑上使用 Chrome 或 Edge 打开此链接。'
+   clearTimeout(check)
+  }else await import('/game.js')""")
+    save('index.html',html)
+    (root/'tools'/'web-files.json').write_text(json.dumps(files,sort_keys=True,indent=2)+'\n',encoding='utf8')
+    print('Web client',count,'assets',len(modules),'modules',sum(p.stat().st_size for p in dist.rglob('*') if p.is_file()),'bytes')

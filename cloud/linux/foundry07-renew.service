@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Foundry 07 TLS certificate
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/foundry07/live/linux/renew.sh

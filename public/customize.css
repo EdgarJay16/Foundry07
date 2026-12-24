@@ -1,0 +1,128 @@
+body[data-page=customize] #shade{
+ background:linear-gradient(90deg,#060d15fa,#09131de8 26%,#0b151d50 58%,#10182125 78%,#08131d81),linear-gradient(#07111bb0,transparent 35% 68%,#050d17e0)
+}
+body[data-page=customize] #menu{
+ left:6.7vw;top:51%;width:min(31.6rem,42vw);max-height:76vh;z-index:2;
+ padding:.3rem .66rem .3rem .2rem;scrollbar-color:#acbbc668 transparent
+}
+body[data-page=customize] #foot .sector{display:none}
+#fitPanel{--line:#cee4f334;--fit:#ffbf62;--pane:#14212edd;color:#f3f6f8}
+#fitPanel button,#fitStage button{transition:color .14s,background-color .14s,border-color .14s,box-shadow .14s}
+#fitPanel button:enabled:hover,#fitStage button:enabled:hover{border-color:#f4bb6b;color:#ffc977}
+#fitPanel button:active,#fitStage button:active{transform:translateY(1px)}
+#fitPanel button:focus-visible,#fitStage button:focus-visible,#fitOrbit:focus-visible{outline:2px solid var(--fit,#ffbf62);outline-offset:1px}
+.fitTop,.fitActions,.fitDye>div,.fitSlider,.fitView{display:flex;align-items:center;justify-content:space-between}
+.fitTop{margin:.35rem 0 .86rem;min-height:3.65rem;align-items:baseline}
+#menu #fitName{font:800 3rem/1.2 Arial,"Microsoft YaHei",sans-serif;letter-spacing:-.025em;margin:0}
+#fitStatus{color:#dfe8ec;font-size:.9rem;letter-spacing:.07em}
+#fitStatus:before{content:"";display:inline-block;width:.42em;height:.42em;background:var(--fit);margin:0 .7em .13em 0}
+.fitKits,.fitTabs,.fitHardware>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.44rem}
+.fitKits{grid-template-columns:repeat(6,minmax(0,1fr));gap:.27rem}
+.fitKits button,.fitHardware button,.fitActions button{
+ color:#c5d2de;font-weight:620;padding:.59rem 0;border:1px solid var(--line);background:var(--pane)
+}
+.fitKits button{font-size:.78rem;padding:.42rem .21rem .46rem}
+.fitKits i{display:flex;gap:1px;height:1.1rem;margin:0 .17rem .43em;overflow:hidden}
+.fitKits em{width:42%;transform:skewX(-17deg);flex:none}
+.fitKits em:first-child{margin-left:-11%}
+.fitKits em,.fitSamples button:before{
+ background:repeating-linear-gradient(127deg,#fff1 0 1px,transparent 1px 4px),linear-gradient(115deg,#fff2,#0001),var(--chip)
+}
+.fitKits button[aria-pressed=true],.fitHardware button[aria-pressed=true]{
+ color:var(--fit);border-color:#f3b558;background:linear-gradient(135deg,#66482040,#694e3070),#18232d
+}
+.fitTabs{border-bottom:1px solid var(--line);margin:.86rem 0 0;gap:.3rem}
+.fitTabs button{color:#bbc7d1;letter-spacing:.075em;font-weight:650;font-size:1rem;padding:.87rem 0;position:relative}
+.fitTabs button:after{content:"";position:absolute;left:0;right:0;bottom:-1px;background:var(--fit);height:2px;transition:transform .18s;transform:scaleX(0)}
+.fitTabs button[aria-pressed=true]{color:white;background:linear-gradient(transparent,#cd924213)}
+.fitTabs button[aria-pressed=true]:after{transform:none}
+.fitContent{padding:1rem 0 .2rem;min-height:21.5rem}
+.fitContent b{font-weight:620;font-size:.95rem;letter-spacing:.05em}
+.fitDye{margin:0 0 .86rem}
+.fitDye>div:first-child,.fitHardware>b{margin-bottom:.48rem;display:flex}
+.fitDye span,.fitSlider output{color:#becfdb;font-size:.87rem;letter-spacing:.06em}
+.fitSamples{gap:.47rem}
+.fitSamples button{flex:1;position:relative;height:2.42rem;background:#0a131ccc;border:1px solid #c3dae540;padding:0}
+.fitSamples button:before{content:"";position:absolute;inset:3px}
+.fitSamples button[aria-pressed=true]{border-color:var(--fit);box-shadow:inset 0 0 0 1px var(--fit)}
+.fitSamples button[aria-pressed=true]:after{
+ content:"";position:absolute;top:43%;left:50%;width:.72rem;height:.32rem;
+ border-left:.15rem solid white;border-bottom:.15rem solid white;
+ transform:translate(-50%,-50%) rotate(-45deg);filter:drop-shadow(0 1px 2px #111)
+}
+.fitHardware{margin-bottom:1rem}
+.fitHardware button{font-size:.88rem;padding:.58rem 0}
+.fitHardware svg,.fitView svg{display:block;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.fitHardware svg{width:2.9rem;height:1.84rem;margin:0 auto .34rem}
+.fitSlider{flex-wrap:wrap;gap:.35rem 0;margin-bottom:1rem;padding-top:.4rem}
+.fitSlider output{font:600 1.07rem Consolas,monospace;color:var(--fit)}
+.fitSlider input{appearance:none;width:100%;margin:.17rem 0 0;padding:0;height:1.95rem;cursor:ew-resize;accent-color:var(--fit);
+ background:linear-gradient(#daebf752,#daebf752) center / 100% 2px no-repeat,
+ repeating-linear-gradient(90deg,#cfe0ea75 0 1px,transparent 1px 12.5%) center calc(50% + .15rem) / calc(100% - .92rem) .7rem no-repeat}
+.fitSlider input::-webkit-slider-thumb{appearance:none;width:.92rem;height:1.45rem;background:var(--fit);box-shadow:0 1px 7px #060d16}
+.fitSlider input::-moz-range-thumb{border:none;border-radius:0;width:.92rem;height:1.45rem;background:var(--fit)}
+#menu .fitNote{color:#b0c1d0;font-size:.88rem;line-height:1.58;margin:1.55rem 0 0}
+.fitActions{gap:.76rem;min-height:3.45rem}
+.fitActions button{height:3.45rem;font-size:1rem;letter-spacing:.075em;font-weight:700;flex:1}
+#fitPanel #fitSave{background:linear-gradient(110deg,#ffcd7a,#eea341);color:#182029;flex:1.8;border-color:#ffcd7a;
+ clip-path:polygon(0 0,100% 0,100% calc(100% - .7rem),calc(100% - .7rem) 100%,0 100%)}
+#fitSave:hover{filter:brightness(1.08)}
+#fitStage{position:absolute;inset:13% 5% 6.5% 47%;z-index:1;touch-action:none;display:flex;align-items:center;justify-content:flex-end;flex-direction:column}
+#fitOrbit{position:absolute;inset:0 0 4.7rem;cursor:grab;outline:0}
+#fitOrbit:active{cursor:grabbing}
+.fitView{position:relative;background:#08131ee6;border:1px solid #ccdeef45;box-shadow:0 .4rem 1.5rem #06132259}
+.fitView button{height:2.6rem;min-width:4.7rem;padding:0 .85rem;color:#d6e2ec;font-size:.94rem;font-weight:620;border-bottom:2px solid transparent}
+.fitView button[aria-pressed=true]{background:#fbb24924;color:#ffc778;border-color:#ffc170}
+.fitView button[data-spin]{min-width:0;padding:0 .86rem}
+.fitView svg{width:1.26rem;height:1.26rem}
+.fitHelp{font-size:.81rem;letter-spacing:.08em;color:#d7e1eb;margin-top:.6rem;text-shadow:0 .09em .25em #06111a}
+@media(max-height:820px){
+ body[data-page=customize] #menu{font-size:.91rem}
+ .fitTop{margin:.1rem 0 .47rem;min-height:2rem}
+ #menu #fitName{font-size:2.46rem}
+ .fitKits button{padding:.29rem .14rem .34rem}
+ .fitKits i{height:.8rem}
+ .fitTabs{margin-top:.5rem}
+ .fitTabs button{padding:.66rem 0}
+ .fitContent{min-height:17rem;padding:.73rem 0 .13rem}
+ .fitHardware,.fitDye{margin-bottom:.67rem}
+ .fitSlider{margin-bottom:.4rem}
+ .fitSamples button{height:2.05rem}
+ .fitActions button{height:3rem}
+}
+@media(max-width:980px){
+ body[data-page=customize] #menu{left:4vw;width:46vw}
+ .fitKits button{font-size:.7rem}
+ .fitSamples{gap:.28rem}
+ .fitView button{min-width:3.7rem}
+}
+@media(max-width:695px){
+ body[data-page=customize] #menu{left:3vw;width:49vw}
+ .fitKits{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .fitKits i{height:.52rem}
+ .fitSamples button{height:1.82rem}
+ .fitView button{padding:0 .43rem;min-width:3rem}
+ .fitHelp{letter-spacing:0}
+}
+/* Each atlas row contains one rendered weapon or part. */
+#backpack .preview{background-position:center calc(var(--row)*100%/(var(--kit-rows) - 1));background-size:300% calc(100%*var(--kit-rows))}
+#backpack .bagRack .preview,#backpack .weapon .lootArt .preview{background-size:100% calc(100%*var(--kit-rows))}
+#backpack .mounts .fixedFit{opacity:.58;border-style:dashed}
+
+/* Eleven weapons and a return control fill the four rows together. */
+body[data-page=arsenal] #menu{width:min(29.5rem,36vw)}
+.armStats{gap:.82rem;margin:1.12rem 0 1rem;padding:.93rem .1rem}
+.armList button{padding:.64rem .72rem}
+.armList .returnHome{display:flex;justify-content:center;margin:0;font-size:.86rem;letter-spacing:0;background:#0c1a2580}
+#menu .armList+.disclaimer{margin-top:.72rem;line-height:1.44}
+@media(min-aspect-ratio:19/10),(max-height:690px){
+ #menu .gunTitle{font-size:3.1rem;margin:.45rem 0 .22rem}
+ .armStats{grid-template-columns:repeat(4,1fr);gap:.36rem;margin:.65rem 0;padding:.6rem .1rem}
+ .armStats strong{font-size:1.12rem}
+ .armStats small{letter-spacing:0}
+ .armList button{padding:.42rem .66rem}
+}
+@media(max-width:980px){
+ .armList button{padding-inline:.38rem}
+ .armList small{font-size:.74rem}
+}

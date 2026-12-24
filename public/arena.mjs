@@ -1,0 +1,59 @@
+// A reserved first hex digit routes six-character invitations before assets load.
+export const isSchoolCode=code=>/^A[0-9A-F]{5}$/i.test(code||'')
+const here=typeof location!=='undefined'?new URL(location.href):null
+const join=here?.hash.match(/^#join=([a-f0-9]{6})$/i)
+export const isTrainCode=code=>/^B[0-9A-F]{5}$/i.test(code||'')
+export const mapForCode=code=>isSchoolCode(code)?'school':isTrainCode(code)?'train':'foundry'
+const requested=here?join?mapForCode(join[1]):here.searchParams.get('map'):globalThis.process?.env?.F07_MAP
+export const arenaName=['school','train'].includes(requested)?requested:'foundry'
+export const school=arenaName==='school',train=arenaName==='train'
+export const campus=school?await import('./campus.mjs'):null
+export const capacity=train?2:school?4:7
+export const arenaPath=arenaName==='foundry'?'/':'/'+arenaName
+export const stageSeconds=school?80:140
+export const matchSeconds=stageSeconds*3
+export const levelOf=y=>Math.min(3,Math.max(0,Math.floor((y+.6)/4)))
+export const outsideZone=(p,z)=>z.sealed!==undefined?!!(z.sealed&(1<<levelOf(p.y))):z.duel?false:Math.hypot(p.x-z.x,p.z-z.z)>z.r||z.height!==undefined&&Math.abs(p.y-z.y)>z.height
+
+// The final floor is announced a stage before the vertical boundary moves.
+// A horizontal circle alone can look safe even while another floor is sealed.
+export function floorGuide(p,z){
+ if(z.sealed!==undefined){
+  const here=levelOf(p.y),blocked=outsideZone(p,z)
+  if(!blocked&&z.warning!==here)return null
+  const safe=[0,1,2,3].filter(f=>!(z.sealed&(1<<f))&&f!==z.warning)
+  const goal=safe.sort((a,b)=>Math.abs(a-here)-Math.abs(b-here))[0]
+  if(goal===undefined||goal===here)return null
+  const dir=Math.sign(goal-here)
+  return {goal:goal+1,dir,blocked,entry:(dir>0?20.07:23.93)*(p.x<0?-1:1),z:-3.35,onStairs:Math.abs(p.x)>18&&p.z< -3.35}
+ }
+ if(z.next?.y===undefined)return null
+ const goal=levelOf(z.next.y),level=levelOf(p.y)
+ const blocked=z.height!==undefined&&Math.abs(p.y-z.y)>z.height
+ const dir=blocked?Math.sign(z.y-p.y):Math.sign(goal-level)
+ if(!dir)return null
+ const entry=(dir>0?20.07:23.93)*(p.x<0?-1:1)
+ const onStairs=Math.abs(p.x)>18&&p.z< -3.35
+ return {goal:goal+1,dir,blocked,entry,z:-3.35,onStairs}
+}
+
+export function floorOrder(random=Math.random){
+ // Close one of the two outermost remaining floors. This still permits
+ // all four finals and never splits the survivors across a lethal middle.
+ const order=[]
+ let lo=0,hi=3
+ const final=Math.floor(random()*4)
+ while(lo<hi)order.push(lo===final||hi!==final&&random()<.5?hi--:lo++)
+ return [...order,final]
+}
+export function evacuation(order,time){
+ const t=Math.max(0,time),i=Math.min(2,Math.floor(t/stageSeconds)),u=t-stageSeconds*i
+ const closing=u>=36
+ const closed=order.slice(0,i+Number(closing))
+ const sealed=closed.reduce((b,f)=>b|(1<<f),0)
+ const rest=order.slice(i+1)
+ const next={x:0,z:-1.5,y:order[3]*4,r:30}
+ const final=rest.length===1?rest[0]:undefined
+ return {x:0,z:-1.5,r:50,stage:i+1,closing,left:Math.ceil(Math.max(0,(closing?stageSeconds:36)-u)),
+  sealed,warning:closing?-1:order[i],last:order[i],final,next:final===undefined?{x:0,z:-1.5,r:30}:next,y:order[3]*4}
+}

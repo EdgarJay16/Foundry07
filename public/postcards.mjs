@@ -1,0 +1,7 @@
+// The atlas is built by tools/sector-atlas.mjs. All cards share a single
+// image request. A room never preloads a different arena's 3D assets.
+export function landmark(id){
+ const position={foundry:0,school:50,train:100}[id]
+ const sheet=window.f07Asset?.('sectors.jpg')||'assets/sectors.jpg'
+ return '<i aria-hidden="true" style="background-image:url('+sheet+');background-position:'+position+'% center"></i>'
+}
