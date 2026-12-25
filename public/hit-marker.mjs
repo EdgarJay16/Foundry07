@@ -4,6 +4,14 @@ import {spring} from './gun-motion.mjs'
 
 // The four arms share momentum. A fatal hit gets its own expanding layer,
 // so the next target can register without cancelling the elimination.
+export function strikeDelayMs(event,serial,contact,now,practice=false){
+ // A practice hit arrives synchronously before its local swing begins.
+ // On a slow link the hand will already be through contact by the reply.
+ if(!Number.isInteger(event.swing))return 0
+ if(practice)return 100
+ return event.swing===serial?clamp(contact-now,0,100):0
+}
+
 export class HitMarker {
  constructor(){this.clear()}
  clear(){

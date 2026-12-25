@@ -10,7 +10,7 @@ import {tmpdir} from 'node:os'
 import {WebSocket} from '../ws/wrapper.mjs'
 import assert from 'node:assert/strict'
 if(process.argv.includes('--school'))process.env.F07_MAP='school'
-const {school,capacity,arenaPath,matchSeconds}=await import('../public/arena.mjs')
+const {school,capacity,arenaPath,matchSeconds,floorGuide,levelOf}=await import('../public/arena.mjs')
 const {lootFor}=await import('../public/distribution.mjs')
 const {clamp,visible,distance,eyeHeight,rng,guns}=await import('../public/world.mjs')
 const {has,options,supplies}=await import('../public/arsenal.mjs')
@@ -21,7 +21,8 @@ const wide=process.argv.includes('--wide')
 const churn=process.argv.includes('--churn')
 const cloud=process.argv.includes('--dedicated')
 assert(!cloud||!packed&&!process.argv.includes('--plain'))
-const latency=school?[0,90,306,482]:[0,40,80,120,180,306,482]
+const latency=school?[0,90,306,482]:[0,40,80,120,180,240,306,482]
+assert.equal(latency.length,capacity)
 // Independent ordered delivery queues. Model an occasional head-of-line stall
 // in one direction without advancing the server or making clients run faster.
 function queue(i,up){
@@ -87,7 +88,7 @@ async function connect(index,resume=false){
     check(m.players.length===capacity&&!m.players.some(p=>p.bot),'bot or missing seat')
     check(m.ammo.every(v=>Number.isInteger(v)&&v>=0)&&m.mags.every((v,i)=>v>=0&&v<=magazine(i,mask(m,i))),'invalid ammo')
     if(c.self){
-     check(c.self.hp>=0&&c.self.hp<=100&&c.self.armor<=75,'health bounds')
+     check(c.self.hp>=0&&c.self.hp<=100&&c.self.armor<=100,'health bounds')
      check(!c.dead||!c.self.hp,'respawn')
      c.dead=!c.self.hp
     }
@@ -136,7 +137,7 @@ function control(c){
   send(c,{type:'input',x:0,z:0,jump,yaw:p.yaw,pitch:-.4,seq:++c.seq});return
  }
  if(!c.landed){
-  check(p.weapon===3&&m.ammo.every(n=>n===0)&&!m.plates&&!m.med,'ground loadout')
+  check(p.weapon===3&&m.ammo.every(n=>n===0)&&p.armor===50&&!m.med,'ground loadout')
   c.landed=t;c.yaw=p.yaw;record.landings.push([c.index,Math.round(t),Math.round(p.x),Math.round(p.z)])
  }
  if(t>=c.decision){
@@ -156,11 +157,10 @@ function control(c){
    const a=attachments.find(a=>m.bag.includes(a.id)&&a.allow.includes(p.weapon)&&!(mask(m,p.weapon)&slots[a.slot]))
    if(a){send(c,{type:'fit',i:p.weapon,t:a.id});c.fitAt=t+.9}
   }
-  if(!target&&p.armor<41&&(m.plates||m.repairs)&&!p.load&&!p.heal)send(c,{type:m.plates?'plate':'repair'})
   if(!target&&p.hp<71&&(m.med||m.wraps)&&!p.heal)send(c,{type:m.med?'heal':'wrap'})
   if(!target&&m.mags[p.weapon]<guns[p.weapon].mag*.36&&m.ammo[p.weapon]&&!p.load)send(c,{type:'reload'})
   if(!m.mags[p.weapon]&&!m.ammo[p.weapon]){
-   let i=[4,9,7,8,1,0,6,5,10,2,3].find(j=>has(m,j)&&(m.mags[j]||m.ammo[j]))
+   let i=[4,9,7,8,1,0,6,5,10,11,2,3].find(j=>has(m,j)&&(m.mags[j]||m.ammo[j]))
    send(c,{type:'weapon',i})
   }
   if(t>c.next||!c.route.length&&t>c.next-1.6){
@@ -179,7 +179,18 @@ function control(c){
    }
    else if(!school&&t<158&&seat===round%capacity)goal=round%2?{x:-22,y:12,z:-20}:{x:39,y:-4,z:1}
    else if(!school&&t<158&&seat===(round+1)%capacity)goal={x:seat%2?51:-48,y:6,z:-54}
-   if(Math.hypot(p.x-z.x,p.z-z.z)>z.r-5)goal={...z.next,y:school?z.next.y??p.y:0}
+   if(school){
+    // Respond to the same floor warnings as the HUD. Waiting in a sealed
+    // classroom exercises poison ticks but never tests inter-floor fights.
+    const route=floorGuide(p,z)
+    if(route)goal={x:Math.sign(route.entry)*11,y:(route.goal-1)*4,z:-1.5}
+    else if(t>32&&p.weapon!==3&&z.final===undefined){
+     const level=levelOf(p.y)
+     const floors=[0,1,2,3].filter(f=>!(z.sealed&(1<<f))&&f!==z.warning)
+     const rally=floors[Math.floor((floors.length-1)/2)]
+     if(rally!==undefined)goal={x:(seat%2?1:-1)*(level===rally?5:11),y:rally*4,z:-1.5}
+    }
+   }else if(Math.hypot(p.x-z.x,p.z-z.z)>z.r-5)goal={...z.next,y:0}
    c.route=path(p,goal);c.next=t+(t<20?2.95:5+rand()*4)
   }
   c.error=(rand()-.5)*.126;c.vertical=(rand()-.5)*.099

@@ -1,5 +1,6 @@
 // Side-on Blender renders of the actual weapon meshes and mounted parts.
 // A single texture, no extra graphics context or per-frame work in the match.
+import {meleeSkins,meleeTitle} from './career-catalog.mjs'
 import {projection} from './fitting-sheet.mjs'
 import {attachments,slots} from './loadout.mjs'
 import {guns} from './world.mjs'
@@ -10,7 +11,17 @@ function layer(frame,key){
  return '<i data-piece="'+key+'" style="left:'+x*100/480+'%;top:'+y*100/160+'%;width:'+w*100/480+'%;height:'+h*100/160+
   '%;background-position:'+sx*100/(projection.width-w)+'% '+sy*100/(projection.height-h)+'%;background-size:'+projection.width*100/w+'% '+projection.height*100/h+'%"></i>'
 }
-export function weaponView(L,id,bits,part,remove=false){
+export function meleeIcon(skin){
+ const url=globalThis.f07Asset?.('melee.png')||'assets/melee.png'
+ const row=Number.isInteger(skin)&&meleeSkins[skin]?skin-1:0
+ return '<i class="preview skinArt" aria-hidden="true" style="background:url(&quot;'+url+'&quot;) center '+(row*50)+'% / 100% 300% no-repeat"></i>'
+}
+export function weaponView(L,id,bits,part,remove=false,skin=0){
+ if(id===3&&skin){
+  const name=meleeTitle(L,skin)
+  return '<div class="assembly" data-kit="0"><strong>'+name+'</strong><small>'+L('近战外观','Melee skin')+'</small>'+
+   '<div class="weaponView" role="img" aria-label="'+name+'">'+meleeIcon(skin)+'</div></div>'
+ }
  const row=projection.frames[id]
  if(!row)return ''
  const active=part?.allow.includes(id)

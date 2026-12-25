@@ -1,10 +1,14 @@
 import {guns} from './world.mjs'
 import {capacity,attachments,reloadTime,armorCap,recoilScale,sightSway} from './loadout.mjs'
 import {handling} from './recoil.mjs'
+import {meleeIcon} from './fittings.mjs'
+import {meleeTitle} from './career-catalog.mjs'
 import {hotkeys,rack} from './range.mjs'
 
 export function rangeUI(range,L,{lock,leave,settings,changed,weaponLabel}){
  const root=document.createElement('div'),p=range.player
+ const title=i=>i===3&&p.melee?meleeTitle(L,p.melee):guns[i].name
+ const label=i=>i===3&&p.melee?L('近战','Melee'):weaponLabel(i)
  root.id='practice'
  document.body.dataset.range='1'
  const art=window.f07Asset?.('rack.png')||'assets/rack.png'
@@ -25,7 +29,7 @@ export function rangeUI(range,L,{lock,leave,settings,changed,weaponLabel}){
   '<div class="rangeHint">'+L('滚轮 / 数字键 换枪　　R 换弹　　F 重置　　Tab 选枪与配件','Wheel / digits Switch　 R Reload　 F Reset　 Tab Loadout')+'</div>'+
   '<div class="rangeAmmo"><span></span><b></b><small></small></div>'+
   '<div class="rangeRack" role="group" aria-label="'+L('选择武器','Choose weapon')+'">'+
-  rack.map((i,n)=>'<button data-gun="'+i+'" title="'+weaponLabel(i)+'"><kbd>'+('1234567890-='[n])+'</kbd><i style="--row:'+i+'"></i><b>'+guns[i].name+'</b></button>').join('')+'</div>'
+  rack.map((i,n)=>'<button data-gun="'+i+'" title="'+label(i)+'"><kbd>'+('1234567890-='[n])+'</kbd>'+(i===3&&p.melee?meleeIcon(p.melee):'<i style="--row:'+i+'"></i>')+'<b>'+title(i)+'</b></button>').join('')+'</div>'
  document.body.append(root)
  const get=q=>root.querySelector(q)
  const gunName=get('.rangeReport b'),values=root.querySelectorAll('dd'),mods=get('.rangeMods')
@@ -36,10 +40,10 @@ export function rangeUI(range,L,{lock,leave,settings,changed,weaponLabel}){
   const i=p.weapon,s=range.scores[i],bits=p.bits
   const key=[i,bits,range.endless,range.moving,range.armored].join('/')
   if(active!==key){
-   active=key;gunName.textContent=guns[i].name
+   active=key;gunName.textContent=title(i)
    for(const el of root.querySelectorAll('[data-gun]'))el.setAttribute('aria-pressed',+el.dataset.gun===i)
    for(const name of Object.keys(options))get('[data-cmd="'+name+'"]').setAttribute('aria-pressed',range[name])
-   get('.rangeType').textContent=guns[i].name+'  /  '+weaponLabel(i)
+   get('.rangeType').textContent=title(i)+'  /  '+label(i)
    const {vertical,horizontal}=recoilScale(bits)
    get('.rangeRecoil').textContent=i===3?'':L('垂直后坐 ','Vertical recoil ')+Math.round(vertical*100)+'% · '+L('水平后坐 ','Horizontal recoil ')+Math.round(horizontal*100)+'%'
    const compatible=attachments.filter(a=>a.allow.includes(i)).sort((a,b)=>a.slot-b.slot)
@@ -54,7 +58,7 @@ export function rangeUI(range,L,{lock,leave,settings,changed,weaponLabel}){
   if(count.textContent!==remaining)count.textContent=remaining
   const info=i===3?'':'/ '+capacity(p)+(range.endless?'':'  ·  ∞')
   if(reserve.textContent!==info)reserve.textContent=info
-  const caption=p.load?L('换弹中 ','Reload ')+p.load.toFixed(1)+' s':guns[i].name
+  const caption=p.load?L('换弹中 ','Reload ')+p.load.toFixed(1)+' s':title(i)
   if(status.textContent!==caption)status.textContent=caption
   ammo.classList.toggle('isLoading',!!p.load)
   if(p.load)ammo.style.setProperty('--progress',100*(1-p.load/reloadTime(i,bits))+'%')

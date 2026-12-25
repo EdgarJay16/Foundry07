@@ -3,13 +3,17 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from '../public/vendor/GLTFLoader.js'
 import {install,mounts,accessory,muzzleZ,walnut} from '../public/furniture.mjs'
 import {actor,firstPerson} from '../public/rig.mjs'
+import {levelWeapon} from '../public/weapon-actions.mjs'
+import {sightHeight,opticFit,eyeRelief} from '../public/sight-fit.mjs'
+import {selectMelee} from '../public/melee.mjs'
 import {attachments,primaries,firearms} from '../public/loadout.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
 const loader=new GLTFLoader()
+const staged=new Set(process.env.F07_REVIEW_ASSETS?.split(','))
 async function model(key){
- const bytes=await readFile('public/assets/'+key+'.glb')
+ const bytes=await readFile((staged.has(String(key).replace('-far',''))?'review/armory/':'public/assets/')+key+'.glb')
  return (await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'')).scene
 }
 const extent=o=>new T.Box3().setFromObject(o,true)
@@ -74,7 +78,7 @@ async function inspectReload(weapons){
  let maxTravel=0,lastPalm
  for(let j=0;j<=204;j++){
   state.reload=j/204;state.loading=Math.sin(Math.PI*state.reload)
-  gun.position.set(.182,-.182,-.419);gun.rotation.set(0,.098,-.08)
+  levelWeapon(gun,10,state.bits,state.ads)
   fp.update(state,.01,j*.01,gun)
   const palm=arm.getWorldPosition(new T.Vector3())
   if(lastPalm)maxTravel=Math.max(maxTravel,palm.distanceTo(lastPalm))
@@ -93,8 +97,7 @@ async function inspectReload(weapons){
  scene.add(wheel)
  state.weapon=11;state.bits=0;state.loading=state.reload=0
  function sample(){
-  wheel.position.set(.151,-.152-.12*state.loading,-.419)
-  wheel.rotation.set(-.47*state.loading,.098+.31*state.loading,-.08-state.loading*.72)
+  levelWeapon(wheel,11,state.bits,state.ads)
   fp.update(state,.01,0,wheel)
   const palm=arm.getWorldPosition(new T.Vector3())
   if(lastPalm)maxTravel=Math.max(maxTravel,palm.distanceTo(lastPalm))
@@ -144,6 +147,31 @@ async function inspectCulling(weapons){
  avatar.update(s,.02,4.58)
  assert(avatar.root.visible,'next round visibility')
 }
+// Project the physical ocular rim, including folding barrel / lid parents.
+// Tight bounds catch a scaled-down view through a scaled-down attachment.
+function checkEye(weapon,id,bit){
+ const fit=opticFit(id,bit)
+ const glass=accessory(weapon,attachments.find(a=>a.bit===bit))
+ const cam=new T.PerspectiveCamera(57,16/9,.015,4)
+ const saved=weapon.position.clone(),rotation=weapon.quaternion.clone()
+ let last=1
+ for(let i=0;i<=60;i++){
+  const ads=i/60,open=eyeRelief(cam,id,bit,ads)
+  assert(open>=0&&open<=1&&cam.zoom>=last&&cam.zoom<3.5)
+  last=cam.zoom
+ }
+ levelWeapon(weapon,id,bit,1)
+ cam.updateMatrixWorld()
+ weapon.updateMatrixWorld(true)
+ const project=y=>glass.localToWorld(new T.Vector3(0,.108+y,fit.ocular)).project(cam)
+ const center=project(0),diameter=project(fit.radius).y
+ assert(Math.hypot(center.x,center.y)<.0001,'off-axis '+id+' '+bit)
+ assert(Math.abs(diameter-fit.diameter)<.001,'aperture '+id+' '+bit+' '+diameter)
+ assert.equal(eyeRelief(cam,id,bit,0),0)
+ assert(cam.zoom===1&&cam.position.z===0)
+ weapon.position.copy(saved);weapon.quaternion.copy(rotation)
+ weapon.updateMatrixWorld(true)
+}
 const counts={}
 let rays=0,mountCount=0
 const maps=walnut()
@@ -155,8 +183,15 @@ for(const suffix of ['','-far']){
  const weapons=[]
  for(let i=0;i<muzzleZ.length;i++){
   if(!firearms.includes(i)){
-   if(!suffix)checkGaps(await model(i),i)
-   weapons.push(new T.Group());continue
+   const prop=await model(i)
+   for(let skin=0;skin<4;skin++){
+    const chosen=selectMelee(prop,skin,!!suffix)
+    assert.notEqual(chosen,prop)
+    assert.equal(prop.children.filter(o=>o.visible).length,1)
+    if(!suffix)checkGaps(chosen,chosen.name)
+   }
+   selectMelee(prop,0,!!suffix)
+   weapons.push(prop);continue
   }
   const key=(i<6?'':'w')+i+suffix,g=await model(key)
   if(!suffix)checkGaps(g,key)
@@ -197,13 +232,14 @@ for(const suffix of ['','-far']){
   if(suffix)continue
   for(const bit of [0,...attachments.filter(a=>a.slot===0&&a.allow.includes(i)).map(a=>a.bit)]){
    mount(bit)
+   if(bit)checkEye(weapon,i,bit)
    weapon.updateMatrixWorld(true)
    const parts=[]
    weapon.traverseVisible(o=>{if(o.isMesh)parts.push(o)})
-   const radius=bit?(i===2?.0105:.022):.001
+   const radius=bit?opticFit(i,bit).scale*.031:.001
    for(let k=-1;k<12;k++){
     const x=k<0?0:radius*Math.sin(Math.PI*k/6)
-    const y=(i===2||i===11?(bit?.05584:.039):(bit?.108:.079))+(k<0?0:radius*Math.cos(Math.PI*k/6))
+    const y=sightHeight(i,bit)+(k<0?0:radius*Math.cos(Math.PI*k/6))
     const ray=new T.Raycaster(new T.Vector3(x,y,.362),new T.Vector3(0,0,-1))
     assert.equal(ray.intersectObjects(parts,false).length,0,'ADS obstruction '+i+' '+bit+' '+k)
     rays++

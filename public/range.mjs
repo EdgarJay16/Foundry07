@@ -1,11 +1,14 @@
 // Local practice only. This module never receives a socket or a room.
 import {guns,move,clamp,eyePoint,box,blocks} from './world.mjs'
+import {spawnArmor} from './support.mjs'
 import {freshLoadout,capacity,part,slots,reloadTime,armorCap} from './loadout.mjs'
 import {advanceHandling,applyDamage,resolveShot,cycleDelay,decayDelay} from './arsenal.mjs'
 
 export const rack=[4,9,0,1,8,7,5,10,6,2,3,11]
 export const hotkeys=['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal']
 export const line={x:115,y:12,z:80}
+export const sideWall=14.6,endWall=27.6
+const wallHeight=5
 export const paper={x:5.7,y:1.62,distance:10,size:3.2}
 const lanes=[[-3.3,5],[0,10],[-4.9,15,1.62],[4.6,20],[-4.6,40]]
 const dt=1/30
@@ -22,8 +25,8 @@ export function installDeck(){
  }
  solid(0,-.3,-20,30,.6,56,'crete','deck')
  for(const s of [-1,1]){
-  solid(s*14.8,2.5,-20,.4,5,56,'iron','baffle')
-  solid(0,2.5,-20+s*27.8,29.2,5,.4,'iron','baffle')
+  solid(s*(sideWall+.2),wallHeight/2,-20,.4,wallHeight,56,'iron','baffle')
+  solid(0,wallHeight/2,-20+s*(endWall+.2),sideWall*2,wallHeight,.4,'iron','baffle')
  }
  solid(paper.x,paper.y,-paper.distance-.11,paper.size,paper.size,.22,'iron','paper')
  return deck
@@ -34,7 +37,7 @@ function origin(){
 }
 const emptyScore=()=>({shots:0,hits:0,heads:0,kills:0,damage:0,paper:0})
 export function createRange(emit=()=>{},random=Math.random){
- const p={...origin(),id:0,name:'01',hp:100,armor:0,heal:0,shot:0,seq:0,...freshLoadout()}
+ const p={...origin(),id:0,name:'01',hp:100,armor:spawnArmor,heal:0,shot:0,seq:0,...freshLoadout()}
  p.owned.fill(true)
  const targets=lanes.map(([offset,distance,span],n)=>({
   ...origin(),id:n+1,name:distance+' m',weapon:3,bits:0,load:0,ads:false,
@@ -44,6 +47,9 @@ export function createRange(emit=()=>{},random=Math.random){
  const state={
   player:p,targets,scores,players:[p,...targets],id:p.id,time:1,items:'',zone:{x:0,z:0,r:0},
   owned:p.owned,mags:p.mags,mods:p.mods,bag:p.bag,get heat(){return p.heat},
+  // Even a jump at a corner stays below all four opaque baffles.
+  // Leave 25 cm of overlap to keep the skyline conservative.
+  horizon:line.y+wallHeight-.25,near:.046,
   armored:false,moving:true,endless:false,select,mount,reset,reload,step,setOption
  }
  function restore(q){

@@ -9,8 +9,8 @@ import {lobbyHome} from '../public/operations.mjs'
 
 assert.deepEqual([...rack].sort((a,b)=>a-b),guns.map((_,i)=>i))
 assert.equal(new Set(hotkeys).size,guns.length)
-const lobby=lobbyHome(a=>a,false,false,()=>'',id=>'['+id+']')
-for(const id of ['create','join','enterRange'])assert(lobby.includes('['+id+']'))
+const lobby=lobbyHome(a=>a,false,false,()=>'')
+for(const id of ['create','join','enterRange'])assert(lobby.includes('id="'+id+'"'))
 const before=blocks.length,events=[]
 let stage
 const range=createRange(e=>{events.push(e);if(e.event==='shot')stage.shot(e)},()=>0)
@@ -61,7 +61,7 @@ assert(last('hit').head&&centre.armor<armorCap&&centre.hp>80)
 for(let n=0;n<4;n++){ticks(10);shotAt(centre,1.61)}
 assert(last('hit').kill)
 assert.equal(centre.hp,0)
-assert.equal(range.scores[4].damage,175)
+assert.equal(range.scores[4].damage,100+armorCap)
 assert.equal(range.scores[4].heads,5)
 ticks(34)
 assert.equal(centre.hp,100);assert.equal(centre.armor,armorCap)

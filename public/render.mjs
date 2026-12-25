@@ -8,6 +8,9 @@ import {lampGlare} from './optics.mjs'
 import {magnification,gunFor,attachments,part} from './loadout.mjs'
 import {install,accessory,mounts} from './furniture.mjs'
 import {actor,firstPerson,prepareMaterials} from './rig.mjs'
+import {selectMelee,meleeId} from './melee.mjs'
+import {levelWeapon} from './weapon-actions.mjs'
+import {eyeRelief} from './sight-fit.mjs'
 import {driftingDust,lightShafts,effects,vaporTrails} from './effects.mjs'
 import {perspectiveDepthToViewZ,normalWorldGeometry,toneMapping,workingToColorSpace,colorSpaceToWorking} from 'three/tsl'
 import {fxaa} from './vendor/FXAANode.js'
@@ -18,6 +21,7 @@ import {clone as cloneRig} from './vendor/SkeletonUtils.js'
 import {CSMShadowNode} from './vendor/CSMShadowNode.js'
 import {bloom} from './vendor/BloomNode.js'
 import {build} from './foundry.mjs'
+import {StaticMaps,mapBindings,outdoorProbe} from './map-bindings.mjs'
 import {guns,loot,lamps,clamp,dir,distance,rng,eyeHeight,eyePoint,leanLimit} from './world.mjs'
 const V=(...a)=>new T.Vector3(...a),params=new URLSearchParams(location.search)
 export let views
@@ -26,7 +30,7 @@ const foundryViews=[
  [113,2.1,22,.7854,.156],[-111,2.1,7,-1.077,.197],[-114,2,-28,-1.001,.264],[-81,1.81,6.7,-2.57,.107],
  [44.8,1.57,.25,4.0841,-.195]]
 window.setView=v=>params.set('view',v)
-const loadTexture=new T.TextureLoader(),loadMesh=new GLTFLoader()
+const loadTexture=new StaticMaps(),loadMesh=new GLTFLoader()
 const qualities=[[.68,768,1,0],[.84,1024,1,1],[1,1536,2,2],[1,2048,3,3]]
 // On a CPU rasterizer keep albedo, vertex dyes, the baked AO and real
 // light directions. Eliminate the metallic BRDF and normal-map samplers
@@ -72,10 +76,56 @@ async function openDevice(canvas){
  addEventListener('resize',()=>pool.current?.resize())
  return pool
 }
+export async function sharedDevice(canvas){
+ if(!sessions.has(canvas)){
+  const ready=openDevice(canvas).catch(error=>{sessions.delete(canvas);throw error})
+  sessions.set(canvas,ready)
+ }
+ return sessions.get(canvas)
+}
+// Sky and shadow passes are not children of the scene. Their materials
+// retain geometry through dispose listeners until the pass is retired.
+// Keep the bookkeeping per scene so evicting one map cannot evict its peers.
+export function trackSceneDraws(renderer,scene){
+ const resources=new Set(),views=new Set()
+ const previous=scene.onBeforeRender
+ scene.onBeforeRender=function(device,root,camera,target){
+  views.add(camera)
+  if(this.overrideMaterial?.isShadowPassMaterial){
+   resources.add(this.overrideMaterial)
+   resources.add(device.getRenderTarget())
+  }
+  previous.call(this,device,root,camera,target)
+ }
+ return ()=>{
+  scene.onBeforeRender=previous
+  // Bundled Three keeps a render list per scene/camera pair. Finishing
+  // an empty list drops the last view's references to old vertex arrays.
+  for(const camera of views){
+   const list=renderer._renderLists?.get?.(scene,camera)
+   const sky=list?.opaque?.find(item=>item.material?.name==='Background.material')
+   if(sky)resources.add(sky.material)
+   if(list?.begin&&list.finish){list.begin();list.finish()}
+  }
+  for(const item of resources)item?.dispose()
+  resources.clear();views.clear()
+ }
+}
+// A range has private targets and a simulation tied to one session. Retire
+// it before another map starts or the base reactivates. Never overwrite a
+// live range with the same key: its targets and GPU buffers are not reusable.
+export function retireRange(pool){
+ for(const [key,stage] of pool.stages){
+  if(!key.startsWith('range:'))continue
+  pool.stages.delete(key)
+  if(pool.current===stage)pool.current=null
+  stage.dispose()
+ }
+}
 export async function createRenderer(canvas,report,practice=null){
- let pool=sessions.get(canvas)
- if(!pool){pool=await openDevice(canvas);sessions.set(canvas,pool)}
+ const pool=await sharedDevice(canvas)
  const {renderer,gpu,software,stages}=pool
+ retireRange(pool)
  const level=software?0:clamp(Math.round(+(localStorage.f07level??(gpu?2:0)))||0,0,3)
  const key=(practice?'range':arenaName)+':'+level
  views=train?trainViews:school?campus.campusViews:foundryViews
@@ -88,13 +138,16 @@ export async function createRenderer(canvas,report,practice=null){
   stage.resize()
   stage.clearShots()
   report(.94)
- }else stage=await buildStage(pool,level,report,practice)
+ }else{
+  stage=await buildStage(pool,level,report,practice)
+  // Building yields to asset decoding and shader compilation. Close an older
+  // range if a second request completed while this one was being prepared.
+  retireRange(pool)
+ }
  stages.set(key,stage)
  pool.current=stage
- // The range simulation owns private moving targets and never returns to
- // the resident pool after leaving it. Retire old render targets first.
  for(const [k,old] of stages){
-  if(old!==stage&&(stages.size>limit||k.startsWith('range:'))){
+  if(old!==stage&&stages.size>limit){
    stages.delete(k)
    old.dispose()
   }
@@ -108,6 +161,9 @@ async function buildStage(pool,level,report,practice){
  const rand=rng(749)
  let adapt=localStorage.f07auto!=='0'
  const quality=qualities[level],budget=visualBudget(quality[0],software)
+ // The range has a solid deck and tall baffles. The ground texture,
+ // reflection camera and lamp pool below it cannot be seen from the deck.
+ const yardVisible=!school&&!train&&practice?.horizon==null
  const lite=level===0||(!gpu&&level===1&&adapt)||budget.rescue
  renderer.shadowMap.enabled=!lite
  renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -115,15 +171,18 @@ async function buildStage(pool,level,report,practice){
  renderer.toneMappingExposure=1.07
  // Three tracks the sky sphere by scene. Reuse an emptied scene when an
  // old stage leaves the cache so those internal buffers stay bounded too.
- const scene=pool.spareScene||new T.Scene(),cam=new T.PerspectiveCamera(68,1,.105,440),mirror=cam.clone(),arms=new T.Scene(),eye=new T.PerspectiveCamera(57,1,.015,4)
+ // A very wide near plane beside the deck wall can clip through its
+ // inside face while leaning. Keep its corners within the head capsule.
+ const scene=pool.spareScene||new T.Scene(),cam=new T.PerspectiveCamera(68,1,practice?.near??.105,440),mirror=cam.clone(),arms=new T.Scene(),eye=new T.PerspectiveCamera(57,1,.015,4)
  pool.spareScene=null
+ const releaseScene=trackSceneDraws(renderer,scene),releaseArms=trackSceneDraws(renderer,arms)
  const graded=new T.RenderTarget(1,1,{depthBuffer:false})
  const weaponRT=new T.RenderTarget(1,1,{type:T.HalfFloatType})
  const rt=new T.RenderTarget(1,1,{type:T.HalfFloatType,depthTexture:!lite&&level>=2?new T.DepthTexture(1,1):null}),wetRT=new T.RenderTarget(1,1,{type:T.HalfFloatType})
  const step=uniform(vec2(.001,.001)),clock=uniform(0),blur=uniform(0),edge=uniform(0),reflect=uniform(0)
  const velocity=uniform(new T.Vector2()),shaftUV=uniform(new T.Vector2()),skyMask=uniform(0),hasGun=uniform(0)
  const mirrorVP=uniform(new T.Matrix4()),ambientGain=uniform(1)
- let targetsDirty=true
+ let targetsDirty=true,disposed=false
  let previousView,oldA=0,oldB=0,shadowFov=0,shadowAspect=0,reflectReady=false,reflectYaw=0,reflectPitch=0
  let scale=budget.ratio(innerWidth,innerHeight)
  function size(){
@@ -132,7 +191,7 @@ async function buildStage(pool,level,report,practice){
   const output=budget.rescue?Math.min(1,scale*1.4):1
   renderer.setSize(Math.max(1,Math.round(w*output)),Math.max(1,Math.round(h*output)),false)
   rt.setSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)))
-  if(!school&&!train&&!lite)wetRT.setSize(Math.max(1,Math.round(w*.38)),Math.max(1,Math.round(h*.38)))
+  if(yardVisible&&!lite)wetRT.setSize(Math.max(1,Math.round(w*.38)),Math.max(1,Math.round(h*.38)))
   reflectReady=false;reflect.value=0
   graded.setSize(rt.width,rt.height);weaponRT.setSize(rt.width,rt.height);targetsDirty=true
   step.value.set(1/rt.width,1/rt.height)
@@ -141,7 +200,7 @@ async function buildStage(pool,level,report,practice){
  let pendingSize=false
  size()
  report(.12)
- let names=[school?'campus-day.jpg':'sky.jpg','vapor.png','halo.png',school||train?'halo.png':'yard.png',...[0,1,2,4,5,6].map(i=>['c'+i+'.png','n'+i+'.png','m'+i+'.png']).flat(),'pane.png','front.png']
+ let names=[school?'campus-day.jpg':'sky.jpg','vapor.png','halo.png',yardVisible?'yard.png':'halo.png',...[0,1,2,4,5,6].map(i=>['c'+i+'.png','n'+i+'.png','m'+i+'.png']).flat(),'pane.png','front.png']
  if(lite&&document.documentElement.hasAttribute('data-compact-textures'))
   names=names.map(x=>/^(?:yard|pane|[cnm][012456])\.png$/.test(x)?'compact/'+x:x)
  else if(location.protocol!=='file:'&&typeof f07Asset==='undefined')
@@ -160,8 +219,10 @@ async function buildStage(pool,level,report,practice){
    if(file.startsWith('stream/')||file.startsWith('compact/'))file=file.split('/')[1].replace('.jpg','.png')
    value=await loader.loadAsync('assets/'+file+'?retry')
   }
-  if(loader===loadTexture)pool.shared.add(value)
-  return value
+  if(loader===loadTexture){pool.shared.add(value);return value}
+  // The parser pins the binary glTF container as well as the decoded
+  // attributes. Only the scene and animation clips are used after import.
+  return {scene:value.scene,animations:value.animations}
  }
  async function asset(loader,file){
   if(!pool.assets.has(file)){
@@ -196,24 +257,36 @@ async function buildStage(pool,level,report,practice){
   if(software)diffuseFallback(templatesGLB.map(model=>model.scene))
   for(const model of templatesGLB)model.scene.traverse(o=>{
    if(o.geometry)pool.shared.add(o.geometry)
-   if(o.material)pool.shared.add(o.material)
+   if(o.material){
+    pool.shared.add(o.material)
+    for(const t of Object.values(o.material))if(t?.isTexture)pool.shared.add(t)
+   }
   })
   pool.prepared=true
  }
- // Mounts, bolt transforms and skinning state are mutable. Keep decoded
- // buffer geometry and PBR materials shared, clone only the live graph.
+ // A material retains all of its live draws, including the scene's lights.
+ // Keep the decoded geometry and maps shared, but scope the draws to a
+ // stage. Instances of the same gun still share one set of PBR materials.
+ const wardrobe=new Map()
+ function material(m){
+  if(!wardrobe.has(m))wardrobe.set(m,m.clone())
+  return wardrobe.get(m)
+ }
  const models=templatesGLB.map(asset=>{
   const scene=cloneRig(asset.scene)
   // Tailored operators borrow skin attributes from their rest mesh. Three
   // frees these attributes on geometry disposal, so scope that one copy to
   // the stage instead of invalidating operators in a still-resident scene.
-  scene.traverse(o=>{if(o.isSkinnedMesh)o.geometry=o.geometry.clone()})
+  scene.traverse(o=>{
+   if(o.isSkinnedMesh)o.geometry=o.geometry.clone()
+   if(o.material)o.material=Array.isArray(o.material)?o.material.map(material):material(o.material)
+  })
   return {scene,animations:asset.animations}
  })
  let [sky,vapor,halo,yard]=textures
  // Reuse the same wetness field as the ground pass for the footstep mixer.
  let wet
- if(!school&&!train){
+ if(yardVisible){
  const sample=document.createElement('canvas')
  sample.width=1200;sample.height=800
  const ctx=sample.getContext('2d')
@@ -221,7 +294,7 @@ async function buildStage(pool,level,report,practice){
  wet=ctx.getImageData(0,0,1200,800).data
  }
  function footing(p){
-  if(train)return 'metal'
+  if(train||practice)return 'metal'
   if(school)return 'tile'
   if(p.y>.17||p.y<-.28)return 'metal'
   return wet[4*(Math.floor(4*(p.x+150))+1200*Math.floor(4*(p.z+100)))+3]>135?'splash':'stone'
@@ -232,8 +305,9 @@ async function buildStage(pool,level,report,practice){
   if(i!==22&&(i-4)%3===0)a.colorSpace=T.SRGBColorSpace
  }
  sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace
- scene.background=sky;scene.environment=arms.environment=sky;scene.environmentIntensity=school?.74:train?.8:.66;arms.environmentIntensity=.97
- if(software)scene.environment=arms.environment=null
+ scene.background=sky
+ scene.environment=arms.environment=software?null:school?sky:outdoorProbe(renderer,sky)
+ scene.environmentIntensity=school?.74:train?.8:.66;arms.environmentIntensity=.97
  scene.backgroundIntensity=1.03;scene.fog=new T.FogExp2(school?0xc7dfea:0xbec5c5,school?.004:train?.0057:.0061)
  let sun=new T.DirectionalLight(school?0xfff4de:0xffdbac,school?2.62:3.22)
  const sunDirection=(school?V(-.42,.53,1):train?V(-123,68,-88):V(-65,36,-143)).normalize()
@@ -246,7 +320,7 @@ async function buildStage(pool,level,report,practice){
  const key=new T.DirectionalLight(0xffe0b0,2.85);key.position.set(-2,3,-4)
  const rim=new T.DirectionalLight(0xc0dcff,1.42);rim.position.set(3,1,1)
  arms.add(key,rim,new T.HemisphereLight(0xddeeff,0x998876,software?2.61:1.22))
- const lampPool=Array.from({length:school||train||lite?0:quality[3]+1},(_,i)=>{
+ const lampPool=Array.from({length:!yardVisible||lite?0:quality[3]+1},(_,i)=>{
   const l=new T.PointLight(0xff9c40,72,13,2);scene.add(l);return l
  })
  // A fixture retains its light until a challenger is meaningfully closer.
@@ -287,7 +361,7 @@ async function buildStage(pool,level,report,practice){
   }
  }
  let poolLight
- if(!school&&!train&&!lite&&level>=2){
+ if(yardVisible&&!lite&&level>=2){
   poolLight=new T.SpotLight(0xffb15b,90,16,.88,.74,2)
   poolLight.castShadow=true;poolLight.shadow.mapSize.setScalar(level===3?768:384)
   poolLight.shadow.camera.near=.12;poolLight.shadow.camera.far=16;poolLight.shadow.normalBias=.028
@@ -397,7 +471,7 @@ async function buildStage(pool,level,report,practice){
  report(.41);await new Promise(r=>requestAnimationFrame(r))
  const updateCampus=school?(await import('./campus-render.mjs')).buildCampus(scene,{level:lite?0:level,cam}):null
  const updateTrain=train?(await import('./train-render.mjs')).buildTrain(scene,{level:lite?0:level,textures}):null
- const geo=school||train?{smoke:[],surfaces:[]}:build(scene,foundryMaterials(),lite,quality[1])
+ const geo=school||train?{smoke:[],surfaces:[]}:build(scene,foundryMaterials(),lite,quality[1],practice?.horizon)
  if(!school&&!train)scene.add(lampGlare(geo.glows,halo))
  const sunGlow=new T.Sprite(new T.SpriteMaterial({map:halo,color:school?0xfff5d4:0xffd598,blending:T.AdditiveBlending,depthWrite:false,fog:false}))
  sunGlow.material.color.multiplyScalar(school?1.92:2.7);sunGlow.scale.set(145,145,1);scene.add(sunGlow)
@@ -407,8 +481,8 @@ async function buildStage(pool,level,report,practice){
  const center=uniform(V())
  const dust=lite||train?null:driftingDust(renderer,scene,center,clock,school?384:level*540+512)
  const debris=effects(scene,arms,textures)
- const range=practice?(await import('./range-scene.mjs')).buildRange(scene,practice):null
- if(!school&&!train&&!lite)lightShafts(scene,lamps,vapor)
+ const range=practice?(await import('./range-scene.mjs')).buildRange(scene,practice,{textures,lite}):null
+ if(yardVisible&&!lite)lightShafts(scene,lamps,vapor)
  let boundary=new T.Mesh(new T.CylinderGeometry(1,1,55,144,1,true),new T.MeshBasicNodeMaterial({color:0xff7038,side:T.DoubleSide,depthWrite:false,transparent:true}))
  // Keep the front readable at foot level and let the distant skyline
  // show through. Project the advected plumes on two oblique world axes
@@ -429,30 +503,40 @@ async function buildStage(pool,level,report,practice){
  if(software)diffuseFallback([scene])
  for(let o of playerModels)arms.add(o)
  const remoteGuns=[7,8,9,3,12,13,20,21,22,25,26,28].map(i=>models[i].scene)
- const cargo=k=>models[6].scene.getObjectByName(k)
- const templates=[null,null,cargo('Ammo'),cargo('Plate'),cargo('Aid'),cargo('Ruck')]
- templates[14]=cargo('Plate')
- for(let [i,k] of ['F07_Wrap','F07_Repair'].entries())templates[16+i]=models[16].scene.getObjectByName(k)
- for(const a of attachments)templates[a.id]=accessory(models[15].scene,a)
- templates.length=27
- for(let t=0;t<templates.length;t++)if(gunFor(t)>=0){
-  // Train templates receive the same mounts as the opponent models below.
-  const source=remoteGuns[gunFor(t)]
-  templates[t]=train?source:source.clone()
+ // The deck hands out weapons from its rack. No ground pickups, dropped
+ // bags or attachment prompts can appear there.
+ const templates=[]
+ if(!practice){
+  const cargo=k=>models[6].scene.getObjectByName(k)
+  templates.push(null,null,cargo('Ammo'),cargo('Plate'),cargo('Aid'),cargo('Ruck'))
+  templates[14]=cargo('Plate')
+  for(let [i,k] of ['F07_Wrap','F07_Repair'].entries())templates[16+i]=models[16].scene.getObjectByName(k)
+  for(const a of attachments)templates[a.id]=accessory(models[15].scene,a)
+  templates.length=27
+  for(let t=0;t<templates.length;t++)if(gunFor(t)>=0){
+   // Train templates receive the same mounts as the opponent models below.
+   const source=remoteGuns[gunFor(t)]
+   templates[t]=train?source:source.clone()
+  }
  }
  // Independent inspection meshes share buffers and never change the live gun.
- const specimens=playerModels.map((model,id)=>{
-  const mesh=model.clone(),frame=new T.Group()
+ function specimen(model,id,skin=0){
+  const obj=model.clone(),frame=new T.Group()
+  const mesh=id===3?selectMelee(obj,skin):obj
+  mesh.removeFromParent()
+  if(id===3){mesh.position.set(0,0,0);mesh.quaternion.identity()}
   const box=new T.Box3().setFromObject(mesh),center=box.getCenter(V())
   mesh.position.sub(center)
   const scale=(id===3?.97:1.14)/box.getSize(V()).length()
   frame.scale.setScalar(scale);frame.add(mesh);return frame
- })
+ }
+ const specimens=playerModels.map((model,id)=>specimen(model,id))
+ const blades=[specimens[3]]
  const turntable=new T.Group();arms.add(turntable)
- install(playerModels,models[14].scene,textures)
+ const transmission=install(playerModels,models[14].scene,textures)
  install(remoteGuns,models[15].scene)
  const actorHull=new T.Sphere(V(),2.4),playerFrustum=new T.Frustum(),projView=new T.Matrix4()
- const opponents=Array.from({length:capacity},(_,i)=>actor(scene,models[4],remoteGuns,i,textures[13],!train&&!school))
+ const opponents=Array.from({length:practice?.players?.length??capacity},(_,i)=>actor(scene,models[4],remoteGuns,i,textures[13],!train&&!school))
  const guide=pickupGuide(),chute=risers(arms,textures)
  const armsRig=firstPerson(arms,models[5],playerModels)
  const deck=turntableDeck(arms,textures)
@@ -599,7 +683,7 @@ async function buildStage(pool,level,report,practice){
  rgb=mix(rgb,lo.rgb.add(hi.rgb).mul(.5),blur.mul(smoothstep(.19,.56,dist)).mul(.8))
  if(!lite&&level>=2){
   const depth=texture(rt.depthTexture),rayDepth=depth.sample(xy).r
-  const viewDistance=d=>perspectiveDepthToViewZ(d,float(.105),float(440)).negate()
+  const viewDistance=d=>perspectiveDepthToViewZ(d,float(cam.near),float(cam.far)).negate()
   let z=viewDistance(rayDepth),occ=float(0)
   // Reject depth discontinuities so silhouettes do not get a black border.
   const taps=level===3?10:8,shafts=level===3?16:12
@@ -681,7 +765,15 @@ async function buildStage(pool,level,report,practice){
  let initialized=false
  const bank=new Roll(),stride=new StrideCamera()
  let stampPending=false,mirrorTime=-1,busy=false
+ // Every arena can be evicted, even on the high-memory path when a
+ // practice session displaces a cached map. Retire only its own listeners.
+ const scope=software?null:mapBindings(renderer,textures,scene.environment)
  function draw(state,dt,t){
+  if(disposed)return
+  if(scope)return scope.draw(drawFrame,state,dt,t)
+  return drawFrame(state,dt,t)
+ }
+ function drawFrame(state,dt,t){
   // Resizing the drawing buffer clears the current presentation. Coalesce
   // resize events and quality changes before drawing, never after the blit.
   const measuring=state.play&&!state.results&&!state.replay
@@ -696,7 +788,7 @@ async function buildStage(pool,level,report,practice){
    size();pendingSize=false;stats.rescue=budget.rescue;stats.scale=scale
   }
   clock.value=t;frame++
-  let {loc,yaw,pitch,ads,weapon,kick,sway,pace,play,players,id,items,zone,hurt,loading}=state
+  let {loc,yaw,pitch,ads,weapon,kick,sway,pace,play,players,id,items,zone,hurt}=state
   if(!play){
    let [x,y,z,a,b]=views[Number(params.get('view')||0)]||views[0]
    bank.clear();stride.clear();yaw=a;pitch=b
@@ -716,7 +808,7 @@ async function buildStage(pool,level,report,practice){
   cam.updateProjectionMatrix()
   const moved=play&&(Math.abs(yaw-reflectYaw)>.083||Math.abs(pitch-reflectPitch)>.074||Math.abs(cam.fov-mirror.fov)>2.5)
   const cadence=play?(moved?[1,.074,.049,.032][level]:[1,.19,.12,.071][level])*(busy?1.22:1):.8
-  const updateMirror=!school&&!train&&!lite&&!budget.rescue&&(initialized||state.prime)&&cam.position.y>.3&&(!reflectReady||play&&previousView!==id||t-mirrorTime>=cadence)
+  const updateMirror=yardVisible&&!lite&&!budget.rescue&&(initialized||state.prime)&&cam.position.y>.3&&(!reflectReady||play&&previousView!==id||t-mirrorTime>=cadence)
   if(csm?.camera){
    // During pre-warm the reflection camera can initialize the CSM node
    // first. Keep cascade bounds attached to the actual player's frustum.
@@ -735,6 +827,7 @@ async function buildStage(pool,level,report,practice){
   }
   sunGlow.position.copy(cam.position).addScaledVector(sunDirection,330);disc.position.copy(sunGlow.position)
   cam.updateMatrixWorld()
+  transmission.value=eyeRelief(eye,weapon,state.bits,play&&!loc.drop&&!state.replay?ads:0)
   centerSight(play&&!state.replay?state.bore:null,ads)
   updateCampus?.(cam)
   updateTrain?.(cam,t,budget.rescue,play)
@@ -759,9 +852,9 @@ async function buildStage(pool,level,report,practice){
   const indoor=train?clamp((3.35-at.y)*1.5,0,1):Math.min(clamp((62-Math.abs(at.x))/6,0,1),clamp((27-Math.abs(at.z))/6,0,1),clamp((17-at.y)/3,0,1))
   ambientGain.value+=((school?1.12:1+.105*indoor+.075*underground)-ambientGain.value)*blend
   skyFill.intensity+=((school?1.62:train?1.34+.33*indoor:1.17+.18*indoor-.54*underground)-skyFill.intensity)*blend
-  if(!school&&!train&&!lite)updateLampLights(at,dt,frame)
+  if(yardVisible&&!lite)updateLampLights(at,dt,frame)
   range?.update()
-  updateItems(play,at,items,state.drops,t,state.layout)
+  if(!practice)updateItems(play,at,items,state.drops,t,state.layout)
   // Also skip IK outside the view on the shadowless path.
   const trimActors=play&&(lite||busy||budget.rescue)
   if(trimActors)playerFrustum.setFromProjectionMatrix(projView.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem)
@@ -778,7 +871,8 @@ async function buildStage(pool,level,report,practice){
   const inspect=state.inspect
   turntable.visible=!!inspect
   if(inspect){
-   const current=specimens[inspect.id],reset=turntable.children[0]!==current
+   const skin=meleeId(state.previewMelee??state.melee)
+   const current=inspect.id===3?(blades[skin]??=specimen(playerModels[3],3,skin)):specimens[inspect.id],reset=turntable.children[0]!==current
    if(reset){turntable.clear();turntable.add(current)}
    const yaw=-1.24+inspect.az+(state.reduced||inspect.drag?0:.052*Math.sin(t*.76))
    const target=new T.Quaternion().setFromEuler(new T.Euler(inspect.elev+.095,yaw,inspect.id===3?-.93:.092,'ZXY'))
@@ -790,6 +884,7 @@ async function buildStage(pool,level,report,practice){
   const drift=state.reduced?0:Math.sin(t*.208)*.058
   const presenter={look:state.look,x:cam.aspect*.226,y:-1.434,z:-1.159,hp:1,id:1,pitch:-.091+drift*.71,yaw:-2.136+drift,ads:false,weapon:0,bits:2,load:0,pace:0,travel:0,vy:0}
   if(state.fitting)Object.assign(presenter,state.fitting(cam.aspect))
+  if(Number.isInteger(state.previewMelee))Object.assign(presenter,{weapon:3,melee:meleeId(state.previewMelee),bits:0,fitting:false})
   deck(state.fitting,presenter)
   portrait.update({players:[presenter],play:showroom,id:0,loc:{x:0,y:0,z:0},portrait:true},dt,t)
   studio.intensity=inspect?5.6:state.fitting?2.4:showroom?1.1:0
@@ -811,11 +906,7 @@ async function buildStage(pool,level,report,practice){
   const armed=play&&!loc.drop&&!state.replay,canopy=chute(state,eye,t)
   guide(state,cam,t)
   for(let o of playerModels)o.visible=armed&&o===hand
-  const handgun=weapon===2||weapon===11
-  const iron=handgun?(state.bits&1?.05584:.039):weapon===3?.16:state.bits&67?.108:.079
-  hand.position.set((handgun?.151:.182)*(1-ads),-(handgun?.152:.182)*(1-ads)-iron*ads-.12*loading,-.419+(state.bits&67?-.008:.057)*ads)
-  hand.rotation.set(-.47*loading,(1-ads)*.098+.31*loading,-.08*(1-ads)-loading*.72+(weapon===3?-.65:0))
-  debris.swing(dt,hand,weapon)
+  levelWeapon(hand,weapon,state.bits,ads)
   armsRig.update(state,dt,t,hand)
   // Ejection and muzzle light use the final wrist pose, including sprint exit.
   debris.draw(dt,hand,weapon,ads,state.bits||0,state.reload,state.impulse?.age,state.rounds)
@@ -829,7 +920,7 @@ async function buildStage(pool,level,report,practice){
   // WebGPU frees backing textures on resize. Both composites still bind
   // the hands sampler at zero opacity, including the third person replay.
   // Initialise skipped passes before sampling on the first frame at each size.
-  if(targetsDirty&&!school&&!train&&!lite){
+  if(targetsDirty&&yardVisible&&!lite){
    renderer.setRenderTarget(wetRT);renderer.clear()
   }
   if(updateMirror){
@@ -873,54 +964,75 @@ async function buildStage(pool,level,report,practice){
    }
   }
  }
- report(.72)
- if(gpu||(!school&&!train&&!software)){
-  // Prime the two HDR passes before accepting input. The menu's normal frame
-  // does not include skinned actors in sunlight, sleeves, gear or firing FX.
-  await new Promise(resolve=>requestAnimationFrame(resolve))
-  const loc={id:0,x:0,y:0,z:school?0:train?40:82,hp:100,yaw:0,pitch:0,pace:0,travel:0,crouch:0,vy:0,weapon:1,load:0,bits:0}
-  const players=[loc,{...loc,id:1,z:school?-5:train?34:77,yaw:2.3,weapon:4}]
-  draw({prime:true,play:true,loc,id:0,players,items:'1'.repeat(loot.length),drops:[],
-   yaw:0,pitch:0,ads:0,weapon:1,bits:0,loading:0,pace:0,kick:0,sway:0,zone:{x:0,z:0,r:185}},1/60,0)
-  if(!school&&!train){
-   // Prime the opposite side of the hall and each pickup material while the
-   // loader is up. Reuse the actual pool rather than temporary preview meshes.
-   report(.82)
+ try{
+  report(.72)
+  if(gpu||(!school&&!train&&!software)){
+   // Prime the two HDR passes before accepting input. The menu's normal frame
+   // does not include skinned actors in sunlight, sleeves, gear or firing FX.
    await new Promise(resolve=>requestAnimationFrame(resolve))
-   const here={...loc,x:-32.91,z:23.39}
-   const layout=loot.slice()
-   let n=0
-   library.forEach((item,t)=>{
-    layout[n]={x:here.x+(n%6-2.5)*.81,y:0,z:here.z-5-Math.floor(n/6)*1.2,t}
-    n++
-   })
-   // WebGL compiles on first use. Upload each operator's own colour/index
-   // buffers here as well, before any of them can appear around a corner.
-   const nearby=[here]
-   for(let id=1;id<capacity;id++)nearby.push({...here,id,x:here.x+id-3,z:15,weapon:id%2,yaw:2.3})
-   // Warming sunlight alone misses the local shadow pipeline used when a
-   // player runs under a lamp. Keep the live fixture selector untouched.
-   const source=poolLight?.position.clone(),target=poolLight?.target.position.clone()
-   if(poolLight){
-    poolLight.position.set(here.x,8,15)
-    poolLight.target.position.set(here.x,0,15)
-    poolLight.shadow.needsUpdate=true
+   const loc=practice?.player??{id:0,x:0,y:0,z:school?0:train?40:82,hp:100,yaw:0,pitch:0,pace:0,travel:0,crouch:0,vy:0,weapon:1,load:0,bits:0}
+   const players=practice?.players??[loc,{...loc,id:1,z:school?-5:train?34:77,yaw:2.3,weapon:4}]
+   draw({prime:true,play:true,loc,id:0,players,items:practice?.items??'1'.repeat(loot.length),drops:[],
+    yaw:0,pitch:0,ads:0,weapon:loc.weapon,bits:0,loading:0,pace:0,kick:0,sway:0,zone:practice?.zone??{x:0,z:0,r:185}},1/60,0)
+   if(yardVisible){
+    // Prime the opposite side of the hall and each pickup material while the
+    // loader is up. Reuse the actual pool rather than temporary preview meshes.
+    report(.82)
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+    const here={...loc,x:-32.91,z:23.39}
+    const layout=loot.slice()
+    let n=0
+    library.forEach((item,t)=>{
+     layout[n]={x:here.x+(n%6-2.5)*.81,y:0,z:here.z-5-Math.floor(n/6)*1.2,t}
+     n++
+    })
+    // WebGL compiles on first use. Upload each operator's own colour/index
+    // buffers here as well, before any of them can appear around a corner.
+    const nearby=[here]
+    for(let id=1;id<capacity;id++)nearby.push({...here,id,x:here.x+id-3,z:15,weapon:id%2,yaw:2.3})
+    // Warming sunlight alone misses the local shadow pipeline used when a
+    // player runs under a lamp. Keep the live fixture selector untouched.
+    const source=poolLight?.position.clone(),target=poolLight?.target.position.clone()
+    if(poolLight){
+     poolLight.position.set(here.x,8,15)
+     poolLight.target.position.set(here.x,0,15)
+     poolLight.shadow.needsUpdate=true
+    }
+    reflectReady=false
+    draw({prime:true,play:true,loc:here,id:0,players:nearby,layout,items:'1'.repeat(n).padEnd(loot.length,'0'),drops:[],
+     yaw:.19,pitch:-.09,ads:0,weapon:3,bits:0,loading:0,pace:0,kick:0,sway:0,zone:{x:0,z:0,r:185}},1/60,.02)
+    if(poolLight){
+     poolLight.position.copy(source);poolLight.target.position.copy(target)
+     poolLight.shadow.needsUpdate=true
+    }
    }
-   reflectReady=false
-   draw({prime:true,play:true,loc:here,id:0,players:nearby,layout,items:'1'.repeat(n).padEnd(loot.length,'0'),drops:[],
-    yaw:.19,pitch:-.09,ads:0,weapon:3,bits:0,loading:0,pace:0,kick:0,sway:0,zone:{x:0,z:0,r:185}},1/60,.02)
-   if(poolLight){
-    poolLight.position.copy(source);poolLight.target.position.copy(target)
-    poolLight.shadow.needsUpdate=true
-   }
+   report(.88)
+   await new Promise(resolve=>requestAnimationFrame(resolve))
   }
-  report(.88)
-  await new Promise(resolve=>requestAnimationFrame(resolve))
+ }catch(error){
+  // A failed first submission never reaches stages.set(). Release its
+  // draws here, including any temporary atlas bindings already installed.
+  try{renderer.setRenderTarget(null)}finally{dispose()}
+  throw error
  }
  const projected=V()
  const projectPoint=point=>projected.fromArray(point).project(cam)
  function dispose(){
-  const owned=new Set()
+  if(disposed)return
+  disposed=true
+  scope?.dispose()
+  releaseScene();releaseArms()
+  const owned=new Set(wardrobe.values())
+  wardrobe.clear()
+  // BloomNode in the bundled version releases its mip targets but leaves
+  // the high-pass, composite and five separable shaders attached.
+  if(glare){
+   glare._highPassFilterMaterial?.dispose()
+   glare._compositeMaterial?.dispose()
+   for(const m of glare._separableBlurMaterials||[])m.dispose()
+  }
+  dust?.dispose?.()
+
   const take=o=>{if(o?.dispose&&!pool.shared.has(o))owned.add(o)}
   for(const root of [scene,arms,...library,...free.flat()])root?.traverse(o=>{
    if(!o.isSprite)take(o.geometry)
@@ -935,6 +1047,7 @@ async function buildStage(pool,level,report,practice){
   if(csm?.lights.every(l=>l.parent))csm.dispose()
   for(const item of [rt,wetRT,graded,weaponRT,post,aaMat,fastMat,glare,...owned])item?.dispose()
   scene.clear();arms.clear()
+  scene.background=scene.environment=scene.fog=arms.environment=null
   pool.spareScene=scene
  }
  return {draw,shot,muzzle,footing,stats,cam,renderer,level,projectPoint,

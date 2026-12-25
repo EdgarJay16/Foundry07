@@ -24,7 +24,7 @@ export function settingsView(d,L,action,{playing,room,r,metrics,diagnostics,sens
   ['WASD','移动','Move'],['Space','跳跃 / 攀爬 / 开伞','Jump / mantle / deploy'],[L('左键　右键','LMB　RMB'),'射击 / 瞄准','Fire / aim'],
   ['R','装填','Reload'],['1 – 4','切换武器','Weapon slots'],['F','拾取 / 长按搜集','Loot / hold to collect'],
   ['G','切换附近物资','Cycle items'],['B　Tab','背包 · 拖出丢枪','Pack · drag out to drop'],['V','按住打开补给轮盘','Hold for supplies'],
-  ['H　J','治疗 / 护甲 · 再按取消','Heal / plate · repeat to cancel'],['M','展开地图','Map'],['Tab','切换观战','Cycle spectator']
+  ['H　J','医疗包 / 绷带 · 再按取消','Med kit / bandage · repeat to cancel'],['M','展开地图','Map'],['Tab','切换观战','Cycle spectator'],['X / I','备用瞄准 / 检视（可改键）','Alternate aim / inspect (defaults)']
  ]
  const first=groups.some(([id])=>id===tab)?tab:'display'
  d.setAttribute('aria-labelledby','settingsTitle')
@@ -45,6 +45,7 @@ export function settingsView(d,L,action,{playing,room,r,metrics,diagnostics,sens
  '<div class="renderPath">'+L('帧耗时 P95 / P99','Frame P95 / P99')+'<b id="liveFrame">—</b></div>'+
  '<div class="renderPath">'+L('服务器模拟 P95','Simulation P95')+'<b id="liveSim">—</b></div>':''))+
  head('sound',row(range('volume',localStorage.f07vol??.65),'主音量','Master volume')+
+ row(range('scoreVolume',localStorage.f07score??.42),'基地音乐','Base music',L('进入战区时淡出','Fades out on deployment'))+
  row(range('bed',localStorage.f07amb??.87),'环境音量','Ambience',L('风声与场景环境音','Wind and environmental beds'))+
  row(range('effects',localStorage.f07fx??.85),'动作与战斗','Effects',L('脚步、枪声和装备操作','Footsteps, gunfire and equipment'))) +
  head('controls',row(range('sens',sensitivity,.01,3,.01),'鼠标灵敏度','Sensitivity')+'<div id="controls"></div>')+

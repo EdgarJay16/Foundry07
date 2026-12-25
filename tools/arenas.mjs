@@ -4,15 +4,19 @@ import {once} from 'node:events'
 import {WebSocket} from '../ws/wrapper.mjs'
 import {wireVersion,decoder} from '../public/wire.mjs'
 import {isSchoolCode} from '../public/arena.mjs'
-import {suppliesKit,beginUse,advanceUse,interrupt} from '../public/support.mjs'
+import {spawnArmor,armorCap,armorUnit,suppliesKit,itemAction} from '../public/support.mjs'
 import assert from 'node:assert/strict'
 import {setTimeout as delay} from 'node:timers/promises'
 import {mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {guard} from './round-guard.mjs'
 
 const port=31000+Math.floor(Math.random()*1100)
 const origin='http://127.0.0.1:'+port
+const capacityTest=process.argv.includes('--capacity')
+const soakTest=process.argv.includes('--soak')
+const release=capacityTest||soakTest?await guard(()=>proc?.kill()):()=>{}
 const proc=spawn(process.execPath,['server.mjs'],{windowsHide:true,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),F07_MAP:'foundry',F07_ORIGIN:origin,F07_ROOMS:'3',F07_QA:'1',F07_REGION:'TEST',F07_DATA:mkdtempSync(join(tmpdir(),'f07-rooms-'))},stdio:['ignore','pipe','inherit']})
 const clients=[]
 async function until(ok,name){
@@ -53,10 +57,19 @@ async function open(school,message,reason){
 // Real time. A local owner and guest per map play alongside authority bots.
 // Artificially delay one peer's app ACK, force a reconnect during the round,
 // and verify the final scoreboard for players who were spectating as well.
-async function soak(school){
- const host=await open(school,{type:'create',air:!school})
+async function soak(school,full=false){
+ const net=full?{deltas:1}:{}
+ const host=await open(school,{type:'create',air:!school,...net})
  const code=host.joined.code
- let other=await open(school,{type:'join',code,air:false})
+ let other=await open(school,{type:'join',code,air:false,...net})
+ const extra=[]
+ if(full){
+  for(let i=2;i<(school?4:8);i++){
+   const c=await open(school,{type:'join',code,air:false,...net})
+   c.delay=(i-2)*48
+   extra.push(c)
+  }
+ }
  host.gaps=[];host.loops=[];other.delay=306
  host.send({type:'start'})
  await until(()=>host.frames>20&&other.frames>20,'both watching')
@@ -69,13 +82,13 @@ async function soak(school){
   if(t>8&&!resumed){
    const token=other.joined.token
    other.ws.terminate();await delay(900)
-   other=await open(school,{type:'resume',code,token})
+   other=await open(school,{type:'resume',code,token,...net})
    other.delay=482
    await until(()=>other.frames>1,'midgame reconnect')
    resumed=true
   }
   if(t>=0){
-   for(const c of [host,other]){
+   for(const c of [host,other,...extra]){
     const p=c.state.players[c.joined.id]
     if(!p?.hp)continue
     const yaw=p.yaw+.021
@@ -85,18 +98,22 @@ async function soak(school){
   if(t>=next){console.log('LIVE',school?'School':'Foundry',Math.floor(t),'seconds',host.frames,'frames');next+=60}
   await delay(35)
  }
- await until(()=>other.state.phase==='end','both ended')
+ await until(()=>[other,...extra].every(c=>c.state.phase==='end'),'all ended')
+ if(full){
+  assert(host.state.players.every(p=>!p.bot))
+  assert(extra.every(c=>c.frames>20&&c.state.winner===host.state.winner))
+ }
  assert(resumed)
  assert.equal(host.state.winner,other.state.winner)
  assert.equal(host.state.standings.length,school?4:8)
  assert.equal(host.state.players.filter(p=>p.hp>0).length,1)
  const pct=(lst,n)=>Math.round(lst.sort((a,b)=>a-b)[Math.floor(lst.length*n)])
- console.log('PASS 1x',school?'School':'Foundry',{seconds:Math.round(host.state.time),frames:host.frames,
+ console.log('PASS 1x',school?'School':'Foundry',{seats:2+extra.length,seconds:Math.round(host.state.time),frames:host.frames,
   snapshotsPerSecond:+(host.frames/((performance.now()-start)/1000+1)).toFixed(1),
   packetGapP95:pct(host.gaps,.95),packetGapP99:pct(host.gaps,.99),loopMax:Math.max(...host.loops)})
  host.send({type:'again'})
- await until(()=>other.state.phase==='lobby','normal rematch')
- for(const c of [host,other])c.send({type:'leave'})
+ await until(()=>[other,...extra].every(c=>c.state.phase==='lobby'),'normal rematch')
+ for(const c of [host,other,...extra])c.send({type:'leave'})
 }
 async function trainMatch(){
  const host=await open('train',{type:'create',target:30})
@@ -208,20 +225,18 @@ async function match(school){
  }
 }
 try{
- for(const a of suppliesKit.filter(a=>a.stat==='armor')){
-  const p={hp:100,armor:0,[a.key]:1}
-  assert.equal(a.duration,2)
-  assert.equal(beginUse(p,a),'ok')
-  advanceUse(p,.8);interrupt(p);assert.equal(p[a.key],1)
-  beginUse(p,a)
-  for(let i=0;i<59;i++)advanceUse(p,1/30)
-  assert.equal(p.armor,0);advanceUse(p,1/30)
-  assert.equal(p.armor,a.value);assert.equal(p[a.key],0)
- }
- console.log('PASS armor timing 60 ticks, interrupt and consume')
+ assert.equal(spawnArmor,2*armorUnit)
+ assert.equal(armorCap,4*armorUnit)
+ assert.deepEqual(suppliesKit.map(q=>q.type),['heal','wrap'])
+ for(const key of ['plate','fieldPlate','repair'])assert.equal(itemAction(key),undefined)
+ console.log('PASS 2/4 initial armor, healing only for timed actions')
  await Promise.race([once(proc.stdout,'data'),once(proc,'exit').then(()=>{throw Error('startup')})])
  await open(false,{type:'create',wire:wireVersion-1},'version')
- if(process.argv.includes('--soak')){
+ if(capacityTest){
+  const mixed=process.argv.includes('--mixed')
+  await Promise.all([soak(false,true),soak(false,true),soak(mixed,true)])
+  console.log('PASS concurrent rooms at 1x clock',mixed?20:24,'seats')
+ }else if(soakTest){
   await Promise.all([soak(true),soak(false)])
  }else{
  const matches=await Promise.all([match(false),match(true),trainMatch()])
@@ -236,5 +251,5 @@ try{
  }
 }finally{
  for(const c of clients)c.ws.terminate()
- proc.kill()
+ proc.kill();release()
 }

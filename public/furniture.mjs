@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
-import {texture,uv,length,smoothstep} from 'three/tsl'
+import {texture,uv,length,smoothstep,uniform} from 'three/tsl'
 import {attachments} from './loadout.mjs'
+import {opticFit,railDepth,railHeight} from './sight-fit.mjs'
 export const muzzleZ=[-.71,-.49,-.21,0,-.588,-.75,-.864,-.718,-.482,-.654,-.593,-.281]
 export const accessory=(group,a)=>group.getObjectByName('F07_'+a.key)
 // One shared, periodic walnut board for the fore-end and stock. Tangential
@@ -41,6 +42,19 @@ export function walnut(){
  })
  return stockMaps
 }
+// An objective seen through a real optic does not occlude half the exit
+// pupil. Fade only the foreground render target inside the physical rim.
+// The clear aperture follows recoil and the gun, without another world pass.
+function pupil(bit,transmission){
+ const fit=opticFit(0,bit)
+ const radius=length(uv().sub(.5))
+ const m=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.OneMinusSrcAlphaFactor})
+ m.opacityNode=smoothstep(.36,.505,radius).mul(.47).oneMinus().mul(transmission)
+ const disc=new T.Mesh(new T.CircleGeometry(fit.radius,72),m)
+ disc.position.set(0,.108,fit.ocular)
+ disc.renderOrder=8
+ return disc
+}
 function lens(bit,textures){
  const scope=bit===2
  const mat=new T.MeshPhysicalNodeMaterial({color:0x4c7281,metalness:.19,roughness:.074,transparent:true,depthWrite:false,envMapIntensity:2.35})
@@ -54,9 +68,11 @@ function lens(bit,textures){
  return glass
 }
 export function install(guns,library,textures){
- const glass=new Map()
+ const glass=new Map(),pupils=new Map(),power=textures?uniform(0):null
  for(let [i,gun] of guns.entries()){
   const hinge=gun.getObjectByName('F07_Barrels')
+  const tray=gun.getObjectByName('F07_Lid')
+  const saddle=i===5?gun.getObjectByName('F07_Bolt'):null
   function foreEnd(o){
    if(!hinge)return gun.add(o)
    o.position.sub(hinge.position)
@@ -69,15 +85,16 @@ export function install(guns,library,textures){
    if(a.slot===0&&textures){
     if(!glass.has(a.bit))glass.set(a.bit,lens(a.bit,textures))
     o.add(glass.get(a.bit).clone())
+    if(!pupils.has(a.bit))pupils.set(a.bit,pupil(a.bit,power))
+    o.add(pupils.get(a.bit).clone())
    }
-   // The P-12 carries a low-profile slide-mounted reflex. Match the
-   // downsized muzzle collar to the bore rather than scaling about y=0.
-   if(i===2&&a.slot===0){
-    o.scale.setScalar(.48);o.position.set(0,.004,.017)
+   if(a.slot===0){
+    const scale=opticFit(i,a.bit).scale
+    o.scale.setScalar(scale)
+    o.position.set(0,railHeight(i)-.046*scale,railDepth(i))
    }else if(i===2&&a.slot===1){
     o.scale.setScalar(.73);o.position.y=.008*(1-.73)
    }
-   if(hinge&&a.slot===0)o.position.z=-.244
    if(a.slot===1)o.position.z=muzzleZ[i]
    if(a.slot===2){
     if(i===7){o.scale.set(1.98,1,1.28);o.position.z=.03}
@@ -85,10 +102,13 @@ export function install(guns,library,textures){
    }
    o.visible=false
    if(i===2&&a.slot===0)gun.getObjectByName('F07_Bolt').add(o)
+   else if(tray&&a.slot===0){o.position.sub(tray.position);tray.add(o)}
+   else if(saddle&&a.slot===3){o.position.sub(saddle.position);saddle.add(o)}
    else if(a.slot===2)gun.getObjectByName('F07_Magazine').add(o)
    else foreEnd(o)
   }
  }
+ return power
 }
 export function mounts(gun){
  const irons=gun.getObjectByName('F07_Sights')

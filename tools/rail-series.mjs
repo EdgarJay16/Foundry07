@@ -74,7 +74,7 @@ try{
   round++;seq=0
   assert.deepEqual(s.zone.duel.score,prev)
   assert.equal(s.drops.length,0);assert(!layout.has(s.seed));layout.add(s.seed)
-  assert(s.players.every(p=>p.hp===100&&p.weapon===3&&p.armor===0))
+  assert(s.players.every(p=>p.hp===100&&p.weapon===3&&p.armor===50))
   const q=s.players[0],g=s.players[1]
   assert(q.z*g.z<0);variants.add([q.x,q.y,q.z].join(','))
   const choice=lootFor(s.seed).map((l,i)=>({...l,i})).filter(l=>!l.inactive&&gunFor(l.t)>=0&&l.y===q.y&&distance(q,l)<2.65)

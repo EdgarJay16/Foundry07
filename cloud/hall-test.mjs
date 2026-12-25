@@ -1,4 +1,4 @@
-// A private room with six scripted clients. Only replace render inputs, never
+// An eight-seat room with seven scripted guests. Only replace render inputs, never
 // local prediction, network commands, game state, or the server's tick clock.
 import assert from 'node:assert/strict'
 export async function hallTest(p,breakdown,shot){
@@ -7,7 +7,7 @@ export async function hallTest(p,breakdown,shot){
   const next=()=>new Promise(requestAnimationFrame)
   const {lootFor}=await import('/distribution.mjs')
   const layout=lootFor(741),items=layout.map(x=>x.inactive?'0':'1').join('')
-  const spawn=[[-22,12],[-8,-5],[39,3],[46,10],[-45,24],[-90,64]]
+  const spawn=[[-22,12],[-8,-5],[39,3],[46,10],[-45,24],[-90,64],[-30,15]]
   const rows=[],pass={},backend=renderer.backend,draw=backend.draw
   let start,prev,row,forced
   const allocations={},restore=[]
@@ -42,7 +42,7 @@ export async function hallTest(p,breakdown,shot){
    row={idx,elapsed};prev=now
    const players=s.players.map((p,i)=>{
     if(!i)return p
-    const [x,z]=spawn[i-1]
+    const [x,z]=spawn[(i-1)%spawn.length]
     return {...p,x,z,y:0,yaw:i*1.1,weapon:1,bits:0}
    })
    original({...s,loc,players,layout,items,yaw:a+phase,pitch,weapon:1,bits:0,ads:Math.max(0,Math.sin(phase*2))**4},dt,t)

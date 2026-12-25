@@ -78,11 +78,11 @@ if(train){
   const seeds=new Set()
   for(let n=1;n<=target;n++){
    assert.equal(r.duelRound,n);assert(!seeds.has(r.seed));seeds.add(r.seed)
-   assert(r.players.every(q=>q.hp===100&&q.weapon===3&&!q.armor&&!q.bag.length))
+   assert(r.players.every(q=>q.hp===100&&q.weapon===3&&q.armor===50&&!q.bag.length))
    assert.equal(r.drops.length,0)
    r.time=.5
    if(n===1)r.players[1].x=3.44
-   else damage(r,r.players[1],120,r.players[0],true)
+   else damage(r,r.players[1],150,r.players[0],true)
    tick(r);assert.deepEqual(r.scores,[n,0])
    if(n===target)break
    assert.equal(r.zone.duel.pause,5)

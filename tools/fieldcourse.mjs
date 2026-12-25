@@ -15,9 +15,9 @@ for(let [i,v] of loot.entries()){
 }
 const {armor,...backpack}=p
 const onPlate={x:loot[2].x,y:0,z:loot[2].z,yaw:0,pitch:0,armor:0}
-assert.equal(options(onPlate,backpack,all).find(v=>v.i===2).add.armor,50)
-assert.equal(options({...onPlate,armor:72},backpack,all).find(v=>v.i===2).add.armor,3)
-assert.equal(options({...onPlate,armor:75},backpack,all).find(v=>v.i===2).add,null)
+assert.equal(options(onPlate,backpack,all).find(v=>v.i===2).add.armor,25)
+assert.equal(options({...onPlate,armor:97},backpack,all).find(v=>v.i===2).add.armor,3)
+assert.equal(options({...onPlate,armor:100},backpack,all).find(v=>v.i===2).add,null)
 p.x=(loot[0].x+loot[1].x)/2;p.z=89.6;p.yaw=1.31
 assert.equal(options(p,p,all)[0].i,1)
 p.yaw=-1.31;assert.equal(options(p,p,all)[0].i,0)
@@ -26,7 +26,7 @@ give(p,loot[0])
 assert.equal(p.mags[1],0);assert.equal(p.ammo[1],96)
 p.ammo[1]=0;assert(has(p,1));give(p,{t:2})
 assert.equal(p.ammo[1],32)
-p.armor=75;p.med=3
+p.armor=100;p.med=3
 assert.equal(supplies(p,{t:4}),null);assert.equal(supplies(p,{t:3}),null)
 p.ammo=reserve.slice()
 assert(!supplies(p,loot[0]));assert.equal(options(p,p,all)[0].i,1)

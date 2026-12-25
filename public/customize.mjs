@@ -59,7 +59,7 @@ export function customize(L,go,click=()=>{}){
   return '<div class="fitContent">'+(tab===0?dye(0)+dye(1)+dye(2)+dye(4):tab===1?gear(0)+gear(1)+dye(3):sliders())+'</div>'
  }
  function panel(){
-  return '<section id="fitPanel"><div class="lineTitle">'+L('干员定制','Operator')+'</div>'+
+  return '<section id="fitPanel"><div class="lineTitle">'+L('干员定制','Operator')+'<button type="button" id="meleeOpen" hidden>'+L('近战收藏','Melee collection')+'</button></div>'+
    '<div class="fitTop"><h2 id="fitName">'+title()+'</h2><span id="fitStatus" role="status">'+status()+'</span></div>'+
    '<div class="fitKits" role="group" aria-label="'+L('套装预设','Presets')+'">'+kits.map((label,i)=>
     '<button data-kit="'+i+'" aria-pressed="'+(looks[i]===draft)+'"><i>'+[0,1,2].map(j=>'<em style="--chip:'+dyes[looks[i][j]]+'"></em>').join('')+'</i>'+L(...label)+'</button>').join('')+'</div>'+

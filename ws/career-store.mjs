@@ -5,7 +5,8 @@ import {join,sep} from 'node:path'
 import * as sqlite from 'node:sqlite'
 import {parentPort,workerData} from 'node:worker_threads'
 import {normalizeLook} from '../public/outfit.mjs'
-import {badges,goods,levelAt,estimateReward} from '../public/career-catalog.mjs'
+import {badges,goods,meleeSkins,levelAt,estimateReward} from '../public/career-catalog.mjs'
+import {contacts,socialStore} from './career-social-store.mjs'
 
 const day=86400000
 const hashCode=value=>crypto.createHash('sha256').update(value).digest('hex')
@@ -25,7 +26,7 @@ const okPass=value=>typeof value==='string'&&value.length>=10&&value.length<=128
 const username=value=>typeof value==='string'&&/^[a-zA-Z\d_\u4e00-\u9fff]{3,18}$/.test(value)?value.toLowerCase():''
 const recovery=()=>crypto.randomBytes(18).toString('base64url')
 const fail=error=>({error})
-const ids=new Set(goods.map(x=>x[0]))
+const catalog=new Map([...goods,...meleeSkins].map(x=>[x[0],x]))
 export function openStore(directory){
  mkdirSync(directory,{recursive:true,mode:0o700})
  directory=realpathSync(directory)
@@ -58,8 +59,10 @@ export function openStore(directory){
   db.exec('BEGIN IMMEDIATE')
   try{const value=callback();db.exec('COMMIT');return value}catch(error){db.exec('ROLLBACK');throw error}
  }
+ const social=socialStore(db,{one,all,run,tx})
  function profile(id){
-  const p=one('SELECT username,look,badge,frame,xp,coins FROM operators WHERE id=?',id)
+  const p=one(`SELECT username,look,badge,frame,xp,coins,tag,nickname,revision,melee
+   FROM operators JOIN identity ON who=id WHERE id=?`,id)
   if(!p)return fail('expired')
   p.owned=all('SELECT item FROM collection WHERE who=? ORDER BY at DESC',id).map(q=>q.item)
   p.stats=all(`SELECT arena,count(*) games,sum(kills) kills,sum(deaths) deaths,sum(pvpKills) pvpKills,
@@ -67,7 +70,8 @@ export function openStore(directory){
   p.history=all(`SELECT * FROM (
    SELECT arena label,at,xp,coins,win,humans FROM record WHERE who=?
    UNION ALL SELECT item,at,0,-price,0,0 FROM collection WHERE who=?
-  ) ORDER BY at DESC LIMIT 8`,id,id)
+   UNION ALL SELECT 'rename',at,0,-price,0,0 FROM renames WHERE who=?
+  ) ORDER BY at DESC LIMIT 8`,id,id,id)
   return {profile:p}
  }
  function api({op,id,input}){
@@ -79,8 +83,12 @@ export function openStore(directory){
    if(op==='register'){
     if(p)return fail('taken')
     const code=recovery()
-    const uid=run('INSERT INTO operators(username,algorithm,salt,digest,recovery,look) VALUES(?,?,?,?,?,?)',
-     name,...credential(input.pass),hashCode(code),normalizeLook(input.look)).lastInsertRowid
+    const values=[name,...credential(input.pass),hashCode(code),normalizeLook(input.look)]
+    const uid=tx(()=>{
+     const key=run('INSERT INTO operators(username,algorithm,salt,digest,recovery,look) VALUES(?,?,?,?,?,?)',...values).lastInsertRowid
+     social.seed(key)
+     return key
+    })
     return {...profile(uid),uid,code}
    }
    if(op==='recover'){
@@ -97,10 +105,15 @@ export function openStore(directory){
    return {...profile(p.id),uid:p.id,revoke:true,code}
   }
   if(op==='profile')return profile(id)
+  if(op==='directory')return social.directory(id)
+  if(contacts.has(op))return tx(()=>social.contact(op,id,input))
   return tx(()=>{
-   const who=one('SELECT * FROM operators WHERE id=?',id)
+   const who=one('SELECT look,xp,coins FROM operators WHERE id=?',id)
    if(!who)return fail('expired')
-   if(op==='look'){
+   if(op==='rename'){
+    const error=social.rename(id,input)
+    if(error)return error
+   }else if(op==='look'){
     if(typeof input.look!=='string'||normalizeLook(input.look)!==input.look)return fail('invalid')
     if(who.look!==input.before&&who.look!==input.look)return fail('stale')
     run('UPDATE operators SET look=? WHERE id=?',input.look,id)
@@ -109,16 +122,17 @@ export function openStore(directory){
     run('UPDATE operators SET badge=? WHERE id=?',input.index,id)
    }else if(op==='clearFrame'){
     run("UPDATE operators SET frame='' WHERE id=?",id)
-   }else if(['buy','equip'].includes(op)&&ids.has(input.item)){
-    const item=goods.find(x=>x[0]===input.item)
+   }else if(['buy','equip'].includes(op)&&catalog.has(input.item)){
+    const item=catalog.get(input.item),skin=meleeSkins.indexOf(item)
     const owned=one('SELECT 1 FROM collection WHERE who=? AND item=?',id,input.item)
-    if(op==='buy'&&!owned){
+    if(op==='buy'&&!owned&&skin!==0){
      if(who.coins<item[3])return fail('balance')
      run('UPDATE operators SET coins=coins-? WHERE id=?',item[3],id)
      run('INSERT INTO collection VALUES(?,?,?,?)',id,input.item,Date.now(),item[3])
     }else if(op==='equip'){
-     if(!owned)return fail('locked')
-     if(item[4])run('UPDATE operators SET look=? WHERE id=?',item[4]+who.look.slice(5),id)
+     if(!owned&&skin!==0)return fail('locked')
+     if(skin>=0)run('UPDATE identity SET melee=? WHERE who=?',skin,id)
+     else if(item[4])run('UPDATE operators SET look=? WHERE id=?',item[4]+who.look.slice(5),id)
      else run('UPDATE operators SET frame=? WHERE id=?',input.item,id)
     }
    }else return fail('invalid')
@@ -167,7 +181,9 @@ if(workerData?.role==='career'){
   try{
    const result=m.match?store.settle(m.match):store.api(m.request)
    parentPort.postMessage({key:m.key,result})
-   if(m.match||m.request.op==='register')store.checkpoint().catch(()=>console.warn('Career backup unavailable'))
+   if(!result?.error&&(m.match||!['profile','directory','login'].includes(m.request.op))){
+    store.checkpoint().catch(()=>console.warn('Career backup unavailable'))
+   }
   }catch{parentPort.postMessage({key:m.key,error:true})}
  })
 }

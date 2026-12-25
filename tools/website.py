@@ -23,7 +23,7 @@ def publish(root,modules,html):
     render=read(public/'render.mjs')
     # Retain the shared renderer cache, per-map omissions and resource ownership.
     # Only the transport of compressed GLBs differs in the static edition.
-    render=substitute(render," async function fetchAsset(loader,file){",""" async function loadHosted(loader,file,retry=false){
+    hosted=""" async function loadHosted(loader,file,retry=false){
   const suffix=retry?'?retry':''
   if(!file.endsWith('.glb'))return loader.loadAsync('assets/'+file+suffix)
   const response=await fetch('assets/'+file+'.bin'+suffix)
@@ -31,10 +31,13 @@ def publish(root,modules,html):
   const source=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   return loader.parseAsync(source,'')
  }
- async function fetchAsset(loader,file){""")
+"""
+    render=substitute(render," async function fetchAsset(loader,file){",hosted+" async function fetchAsset(loader,file){")
     render=substitute(render,"loader.loadAsync('assets/'+file)","loadHosted(loader,file)")
     render=substitute(render,"loader.loadAsync('assets/'+file+'?retry')","loadHosted(loader,file,true)")
     modules['render.mjs']=render
+    bay=substitute(modules['base-stage.mjs'],' async function load(file){',hosted+' async function load(file){')
+    modules['base-stage.mjs']=substitute(bay,'loader.loadAsync(fromAsset(file))','loadHosted(loader,file)')
     game=modules['game.mjs']
     game=substitute(game,"icon='→'","icon=''").replace("true,'→'","true").replace("false,'↗'","false").replace("true,'▷'","true")
     game=substitute(game,"function progress(n){","""function progress(n){
@@ -55,7 +58,7 @@ def publish(root,modules,html):
     save('vendor/peerjs.min.js',read(public/'vendor'/'peerjs.min.js').split('//# sourceMappingURL')[0])
     count=0
     for path in sorted((public/'assets').rglob('*')):
-        if path.suffix not in ('.png','.jpg','.wav','.glb'):continue
+        if path.suffix not in ('.png','.jpg','.wav','.mp3','.glb'):continue
         out=assets/path.relative_to(public/'assets')
         out.parent.mkdir(parents=True,exist_ok=True)
         if path.suffix=='.glb':
@@ -71,15 +74,12 @@ def publish(root,modules,html):
     html=html.replace('</head>','''<meta name="referrer" content="no-referrer">
 <meta name="description" content="八人铸造厂、四人教学楼与跨海列车双人对决。支持桌面浏览器键鼠操作与链接邀请。">
 <link rel="stylesheet" href="web.css"><script defer src="vendor/peerjs.min.js"></script></head>''')
-    html=html.replace('<div id="loading"><div class="loadPanel">', '''<div id="loading"><div id="progressBox" class="loadPanel">
-<div class="eyebrow" id="mission">熔铸 07　 /　 线上对战</div>''')
     html=html.replace('<span id="loadStep" role="status">准备客户端</span>', '''<span id="loadStep" aria-live="polite">正在连接…</span>
-<p id="loadNote">首次进入需要载入场景和装备，建议使用桌面浏览器和键鼠。</p>''')
+<p id="loadNote">建议使用电脑浏览器和键鼠。</p>''')
     html=html.replace("const gl=url.searchParams.has('gl')","""const gl=url.searchParams.has('gl')
  if(en){
-  q('#mission').textContent='FOUNDRY 07   /   ONLINE'
   q('#loadStep').textContent='Connecting…'
-  q('#loadNote').textContent='Loading the map and equipment. Use a desktop browser with a keyboard and mouse.'
+  q('#loadNote').textContent='Use a desktop browser with a keyboard and mouse.'
  }""")
     html=html.replace('},24000)','},90000)').replace("await import('/game.mjs')","""if(matchMedia('(pointer:coarse) and (hover:none)').matches){
    q('#loadStep').textContent=en?'Keyboard and mouse required':'需要键盘和鼠标'

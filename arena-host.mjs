@@ -51,7 +51,8 @@ function sendToArena(ws,role,settle){
   if(bytes!==queued){queued=bytes;tx({queued})}
  }
  clients.add(ws)
- simulation.postMessage({port:port2,account:ws.account},[port2])
+ simulation.postMessage({port:port2,account:ws.account,nickname:ws.nickname,melee:ws.melee,party:ws.party},[port2])
+ if(ws.account)ws.updateParty=party=>tx({party})
  ws.on('error',()=>ws.terminate())
  ws.on('close',()=>{clients.delete(ws);port.close()})
  ws.on('message',bytes=>{
@@ -62,6 +63,7 @@ function sendToArena(ws,role,settle){
  port.on('message',m=>{
   if(ws.readyState!==1)return
   if(m.ack){flight--;return}
+  if(m.roomPresence)return ws.roomPresence?.(m.roomPresence)
   if(m.close)return ws.close(m.close)
   if(m.ping)return ws.ping()
   if(ws.bufferedAmount>524288)return ws.close(1013)
@@ -71,9 +73,10 @@ function sendToArena(ws,role,settle){
 }
 export function route(io,cloud,privateHost,settle){
  if(child){
-  parentPort.on('message',({port,account})=>{
+  parentPort.on('message',({port,account,nickname,melee,party})=>{
    const ws=Object.assign(new EventEmitter(),{
-    readyState:1,bufferedAmount:0,roomLimit:workerData.limit,account,
+    readyState:1,bufferedAmount:0,roomLimit:workerData.limit,account,nickname,melee,party,
+    roomPresence:account?info=>port.postMessage({roomPresence:info}):null,
     send(data){if(this.readyState===1)port.postMessage({data})},
     ping(){port.postMessage({ping:true})},
     close(close=1000){if(this.readyState===1){this.readyState=2;port.postMessage({close})}},
@@ -82,7 +85,8 @@ export function route(io,cloud,privateHost,settle){
    port.on('close',()=>{ws.readyState=3;ws.emit('close')})
    port.on('message',m=>{
     if(ws.readyState!==1)return
-    if(m.data!==undefined){port.postMessage({ack:true});ws.emit('message',m.data)}
+    if(m.party!==undefined)ws.party=m.party
+    else if(m.data!==undefined){port.postMessage({ack:true});ws.emit('message',m.data)}
     else if(m.pong)ws.emit('pong')
     else ws.bufferedAmount=m.queued
    })

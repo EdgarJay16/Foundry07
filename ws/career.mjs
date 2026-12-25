@@ -2,15 +2,17 @@ import {randomBytes} from 'node:crypto'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {Worker,parentPort} from 'node:worker_threads'
+import {createSocial,socialOps,publicCard} from './career-social.mjs'
 
 const week=7*86400000
 const random=()=>randomBytes(24).toString('base64url')
-const profileOps=new Set(['profile','register','login','logout','recover','password','look','equip','buy','badge','clearFrame','revoke'])
+const profileOps=new Set(['profile','register','login','logout','recover','password','look','equip','buy','badge','clearFrame','revoke','rename',...socialOps])
 const publicOps=new Set(['register','login','recover'])
 const accountOps=new Set([...publicOps,'password'])
 export function createCareer({child,cloud,privateHost}){
  if(child)return {settle:match=>parentPort.postMessage({match})}
  const sessions=new Map(),sockets=new Map(),rates=new Map(),jobs=new Map()
+ const social=createSocial(run)
  const directory=resolve(process.env.F07_DATA||(cloud?'/var/lib/foundry07':fileURLToPath(new URL('../../LocalSaves/Foundry07',import.meta.url))),'accounts')
  let next=0,worker,global=0,minute=0
  // Sessions expire on restart. Only the in-memory session identifier traverses the HTTP boundary.
@@ -25,19 +27,30 @@ export function createCareer({child,cloud,privateHost}){
  const token=req=>req.headers.cookie?.split(';').map(s=>s.trim()).find(s=>s.startsWith(cookie(req)+'='))?.split('=')[1]
  function identity(req){
   const key=token(req),session=sessions.get(key)
-  if(!session||session.expiry<=Date.now()){sessions.delete(key);return}
+  if(!session)return
+  if(session.expiry<=Date.now()){revoke(key);return}
   return session.id
  }
  function revoke(key){
+  const session=sessions.get(key)
+  if(!session)return
   sessions.delete(key)
   for(const [ws,s] of sockets)if(s.key===key)ws.close(1008)
+  if(![...sessions.values()].some(other=>other.id===session.id))social.forget(session.id)
+  else social.wake(session.id)
  }
+ // A held social poll or idle game must not keep expired auth alive.
+ setInterval(()=>{
+  for(const [key,s] of sessions)if(s.expiry<=Date.now())revoke(key)
+ },60000).unref()
  function attach(ws,req){
   if(!permitted(req))return
   const id=identity(req)
   if(!id)return
   ws.account=id
-  sockets.set(ws,{id,key:token(req)})
+  const key=token(req)
+  social.attach(id,ws,sessions.get(key).card)
+  sockets.set(ws,{id,key})
   ws.once('close',()=>sockets.delete(ws))
  }
  function run(body){
@@ -70,6 +83,12 @@ export function createCareer({child,cloud,privateHost}){
   // Cloud sockets share a reverse proxy address. Bound the queue and account operations independently.
   if(!use(req.socket.remoteAddress,cloud?1000:240))return false
   if(accountOps.has(op))return use('hashes',60)&&use('account:'+(typeof input.name==='string'?input.name.toLowerCase():identity(req)),10)
+  if(socialOps.has(op)){
+   const id=identity(req)
+   if(!use('social:'+id,125))return false
+   if(op==='friendAdd'||op==='partyInvite')return use('invite:'+id,15)
+   if(op!=='social')return use('action:'+id,45)
+  }
   return true
  }
  function handle(req,res){
@@ -104,14 +123,32 @@ export function createCareer({child,cloud,privateHost}){
      for(const [k,s] of sessions)if(s.id===id&&k!==old)revoke(k)
      return send(200,{ok:true})
     }
+    if(socialOps.has(op)){
+     social.enter(id,sessions.get(old).card)
+     const cancel=new AbortController()
+     res.once('close',()=>cancel.abort())
+     const valid=()=>identity(req)===id
+     const data=await social.request({op,id,input,valid,signal:cancel.signal})
+     // A logout can complete while a valid presence poll is sleeping.
+     // Wake the old tab without reporting a normal sign-out as a fault.
+     if(!valid())return op==='social'?send(200,{signedOut:true}):error('expired',401)
+     if(data.error)return error(data.error,data.error==='rate'?429:400)
+     return send(200,data)
+    }
     const result=await run({request:{op,id,input}})
     if(result.error)return error(result.error)
+    if(!publicOps.has(op)&&identity(req)!==id)return error('expired',401)
     if(result.uid){
      if(old)revoke(old)
      for(const [k,s] of sessions)if(s.expiry<Date.now()||result.revoke&&s.id===result.uid)revoke(k)
      const key=random()
      sessions.set(key,{id:result.uid,expiry:Date.now()+week})
      set(key)
+    }
+    if(result.profile){
+     const uid=result.uid||id,card=publicCard(result.profile)
+     for(const session of sessions.values())if(session.id===uid)session.card=card
+     social.enter(uid,card)
     }
     send(200,{profile:result.profile,code:result.code})
    }catch{error('unavailable',503)}

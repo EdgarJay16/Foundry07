@@ -26,10 +26,18 @@ scene.render.film_transparent=True
 scene.render.image_settings.file_format='PNG'
 scene.render.image_settings.color_mode='RGBA'
 scene.render.image_settings.color_depth='8'
-scene.render.filepath=str(assets/'rack.png')
+cache=devcache.ROOT/'armory-atlas'
+cache.mkdir(exist_ok=True)
+scene.render.filepath=str(cache/'rack-native.png')
 proof='--proof' in sys.argv
 if proof:
-    weapons=['2','w11']
+    # Optional subset, e.g. --proof 4,w9. Keep the existing two sidearms
+    # as the default and let only known asset keys reach the GLB loader.
+    selection=sys.argv[sys.argv.index('--proof')+1:]
+    keys=selection[0].split(',') if selection else ['2','w11']
+    if len(keys)>6 or len(set(keys))!=len(keys) or any(key not in weapons for key in keys):
+        raise ValueError('Choose one to six different weapon IDs')
+    weapons=keys
     rows=len(weapons)
     scene.render.resolution_x=1644
     scene.render.resolution_y=408*rows
@@ -60,8 +68,6 @@ if '--strip' in sys.argv:
     start=int(sys.argv[sys.argv.index('--strip')+1])*2
     count=min(2,rows-start)
     if start<0 or count<1:raise ValueError('Invalid atlas interval')
-    cache=devcache.ROOT/'armory-atlas'
-    cache.mkdir(exist_ok=True)
     scene.render.resolution_y=192*count
     scene.render.filepath=str(cache/f'strip-{start:02d}.png')
 scene.world=b.data.worlds.new('Open shade')
@@ -74,10 +80,10 @@ scene.view_settings.exposure=.7
 scene.view_settings.look='AgX - Medium High Contrast'
 def orient(point, dest=(0,0,0)):
     return (Vector(dest)-Vector(point)).to_track_quat('-Z','Y').to_euler()
-def wood_preview():
+def wood_preview(mesh):
     # The game builds walnut at load time in furniture.mjs. Recreate its
     # longitudinal grain here so the icon isn't a flat, bright lacquer swatch.
-    for material in b.data.materials:
+    for material in {m for ob in mesh for m in ob.data.materials if m}:
         if material.name.split('.')[0]!='walnut' or not material.use_nodes:continue
         nodes=material.node_tree.nodes
         link=material.node_tree.links.new
@@ -149,7 +155,13 @@ for i,key in enumerate(weapons+([] if proof or fittings else ['6'])):
     b.ops.object.select_all(action='DESELECT')
     b.ops.import_scene.gltf(filepath=str(assets/(key+'.glb')))
     mesh=[o for o in b.context.selected_objects if o.type=='MESH']
-    if key in ('w10','w11'):wood_preview()
+    if key=='3':
+        for ob in mesh:
+            if ob.name.split('.')[0]!='F07_weapon':ob.hide_render=True
+            else:ob.matrix_world=Matrix.Rotation(-1.41,4,'X')@ob.matrix_world
+        b.context.view_layer.update()
+        mesh=[ob for ob in mesh if not ob.hide_render]
+    if key in ('w10','w11'):wood_preview(mesh)
     if key=='6':
         for j,label in enumerate(parts):
             row=len(weapons)+j

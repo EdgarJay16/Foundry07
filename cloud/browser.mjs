@@ -54,8 +54,12 @@ try{
    Element.prototype.requestPointerLock=async function(){lock=this;document.dispatchEvent(new Event('pointerlockchange'))}
    document.exitPointerLock=()=>{lock=null;document.dispatchEvent(new Event('pointerlockchange'))}
   })
-  await p.route('**/render.mjs',r=>r.fulfill({contentType:'application/javascript',body:"export async function createRenderer(){return {draw(v){window.view=v},muzzle(){},shot(){},footing(){return 'stone'},level:2,stats:{gpu:true,train:location.search.includes('map=train')||location.hash.startsWith('#join=B'),school:location.search.includes('map=school')||location.hash.startsWith('#join=A'),scale:1,calls:501,ms:8}}}"}))
-  await p.route('**/sound.mjs',r=>r.fulfill({contentType:'application/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,step=play,volume=play,listen=play,nearMiss=play,confirmedHit=play,postureSound=play"}))
+  for(const [path,entry] of [['render','createRenderer'],['base-stage','createBaseStage']]){
+   // Keep the real wire, replay, GUI and launch gate. Browser draw tests run separately.
+   await p.route('**/'+path+'.mjs',r=>r.fulfill({contentType:'application/javascript',body:
+    "import {arenaName} from './arena.mjs';export async function "+entry+"(){return {activate(){},suspend(){},draw(v){window.view=v},muzzle(){},shot(){},footing(){return 'stone'},level:2,stats:{base:"+(path==='base-stage')+",gpu:true,train:arenaName==='train',school:arenaName==='school',scale:1,calls:501,ms:8}}}"}))
+  }
+  await p.route('**/sound.mjs',r=>r.fulfill({contentType:'application/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,step=play,volume=play,listen=play,nearMiss=play,confirmedHit=play,postureSound=play,baseAudio=play,musicVolume=play,primeField=unlock"}))
   await p.goto(url)
   await p.evaluate(async()=>{window.qaDecoder=(await import('/wire.mjs')).decoder})
   await p.waitForFunction(()=>window.ready,null,{timeout:13000})
@@ -133,10 +137,12 @@ try{
   for(const page of [owner,guest])assert.equal(await page.evaluate(()=>view.zone.duel.target),single?1:10)
   await owner.waitForFunction(()=>window.qaTime>.15&&document.pointerLockElement)
   await owner.keyboard.press('f')
-  await owner.waitForFunction(()=>view.weapon!==3&&view.bits>0)
+  await owner.waitForFunction(()=>view.weapon!==3)
+  const fixed=await owner.evaluate(()=>view.weapon===11)
+  assert.equal(await owner.evaluate(()=>view.bits>0),!fixed)
   await owner.keyboard.press('b')
   await owner.waitForSelector('#backpack[open] .weaponView')
-  await owner.waitForFunction(()=>document.querySelectorAll('.weaponView i').length>=2)
+  await owner.waitForFunction(min=>document.querySelectorAll('.weaponView i').length>=min,fixed?1:2)
   await owner.waitForTimeout(450)
   await owner.screenshot({path:photo('train-pack.jpg')})
   await owner.keyboard.press('b')
@@ -218,6 +224,8 @@ try{
    console.log('PASS rematch preserved an offline seat')
   }else{
    await owner.waitForSelector('body[data-shot="pause"]')
+   await owner.waitForSelector('#duelCard.pointWon .champion')
+   assert.equal((await owner.textContent('#duelCard .splitScore b')).replace(/\s/g,''),'1–0')
    await owner.keyboard.press('b')
    assert.equal(await owner.locator('#backpack[open]').count(),0)
    await guest.waitForFunction(()=>document.querySelector('#duelCard').textContent.includes('YOU LOSE'))

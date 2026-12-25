@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
-import {installDeck,line,paper} from './range.mjs'
+import {texture,normalWorldGeometry,positionWorld,vec2,vec3,smoothstep,fract,fwidth} from 'three/tsl'
+import {installDeck,line,paper,sideWall,endWall} from './range.mjs'
 import {armorCap} from './loadout.mjs'
 
 const ink='#152432',ivory='#f3f0dc',orange='#ffae36'
@@ -32,7 +33,49 @@ function board(c){
  }
 }
 
-export function buildRange(scene,range){
+// One paint pass across the deck, wear strips and baffles. Orient the
+// existing foundry steel set in metres instead of stretching one tile over
+// a 56 m instance. Per-instance colours still identify the painted markings.
+function deckFinish(textures,lite){
+ const mat=new T.MeshStandardNodeMaterial({roughness:.79,metalness:.13})
+ if(!textures)return mat
+ const p=positionWorld.sub(vec3(line.x,line.y,line.z)),n=normalWorldGeometry.abs()
+ const along=p.x.mul(n.y.add(n.z)).add(p.z.mul(n.x))
+ const cross=p.y.mul(n.y.oneMinus()).add(p.z.mul(n.y))
+ const coord=vec2(along.mul(.234),cross.mul(.223))
+ const steel=texture(textures[7],coord).rgb
+ const edge=p.x.abs().negate().add(sideWall).min(p.z.add(20).abs().negate().add(endWall))
+ const contact=edge.mul(n.y).add(p.y)
+ const shade=smoothstep(.007,.62,contact).mul(.26).add(.74)
+ // Integrate strip coverage over one screen pixel, instead of depth
+ // fighting thin solid strips that vanish and reappear farther downrange.
+ const paint=(at,spacing,width)=>{
+  const dist=fract(at.div(spacing).add(.5)).sub(.5).abs().mul(spacing)
+  const pixel=fwidth(at).max(.001),radius=pixel.mul(.5)
+  const area=dist.add(radius).min(width).sub(dist.sub(radius).max(-width))
+  return area.max(0).div(pixel).mul(smoothstep(spacing*.3,spacing*.65,pixel).oneMinus())
+ }
+ const deck=smoothstep(.001,.003,p.y.abs()).oneMinus().mul(n.y)
+ const seamX=paint(p.x,2,.011).mul(deck)
+ const markZ=paint(p.z,5,.027).mul(deck)
+ const lines=markZ.mul(1.19).add(1).sub(seamX.mul(.52))
+ mat.colorNode=steel.mul(.76).add(.584).mul(shade).mul(lines)
+ if(lite)return mat
+ // Let panel seams fade to a pixel instead of flickering downrange.
+ const row=p.y.mul(.8)
+ const footprint=fwidth(row).max(.0027)
+ const joint=fract(row.add(.5)).sub(.5).abs()
+ const seam=smoothstep(.0003,footprint.mul(1.24),joint).oneMinus()
+  .mul(smoothstep(.004,.022,footprint).oneMinus()).mul(n.y.oneMinus())
+ const grime=texture(textures[7],vec2(along.mul(.341).add(deck.mul(cross).mul(.091)),cross.mul(.047).sub(deck.mul(along).mul(.096)))).r
+ const orm=texture(textures[9],coord)
+ mat.colorNode=mat.colorNode.mul(grime.mul(.39).add(.794)).mul(seam.mul(.28).oneMinus())
+ mat.roughnessNode=orm.g.mul(.54).add(.45).sub(n.y.mul(.107)).clamp(.42,.9)
+ mat.metalnessNode=orm.b.mul(.23).add(.068)
+ return mat
+}
+
+export function buildRange(scene,range,{textures,lite=false}={}){
  const yard=new T.Group()
  yard.name='Practice deck';yard.position.set(line.x,line.y,line.z)
  scene.add(yard)
@@ -47,28 +90,31 @@ export function buildRange(scene,range){
   const color=b.tag==='deck'?0x737b7d:b.tag==='baffle'?steel:edge
   slab(b.x-line.x,b.y-line.y,b.z-line.z,b.w,b.h,b.d,color)
  }
- // Firing line and ten-metre intervals on the roof.
+ // The firing line, stance marks and ends of each five-metre stripe.
  for(let i=-7;i<=7;i++){
-  slab(i*2,.003,-20,.016,.005,55,0x505b61)
   slab(i*2,.008,0,.075,.005,.62,paint)
  }
  for(let i=-5;i<=45;i+=5){
-  slab(0,.005,-i,29,.005,i===0?.19:.028,i===0?amber:0xb2b5ac)
+  if(i===0)slab(0,.005,0,29,.005,.19,amber)
   for(const s of [-1,1])slab(13.8*s,.01,-i,1.4,.006,.13,amber)
  }
+ // A leaned eye can be only 15.8 cm from the actual baffle. Stamp the
+ // flanges and edging within 3 cm of its face, leaving the near plane
+ // behind the inside lip even at 32:9. Raised ribs previously reached
+ // 17–43 cm into the playable volume and covered the whole image.
  for(const s of [-1,1]){
   slab(s*1.1,.009,0,.045,.006,4.4,paint)
   for(let i=-6;i<=47;i+=2){
-   slab(14.52*s,2.5,-i,.18,5.12,.105,edge)
-   if(i%10===0)slab(14.39*s,3.5,-i,.12,2.15,.19,amber)
+   slab((sideWall-.005)*s,2.5,-i,.014,5.12,.105,edge)
+   if(i%10===0)slab((sideWall-.012)*s,3.5,-i,.02,2.15,.19,amber)
   }
-  for(let i=-14;i<=14;i+=2)slab(i,2.5,-20+27.52*s,.1,5.12,.18,edge)
+  for(let i=-14;i<=14;i+=2)slab(i,2.5,-20+(endWall-.005)*s,.1,5.12,.014,edge)
   for(const y of [.4,4.7]){
-   slab(14.41*s,y,-20,.1,.2,55,edge)
-   slab(0,y,-20+27.4*s,29,.2,.1,edge)
+   slab((sideWall-.012)*s,y,-20,.02,.2,55,edge)
+   slab(0,y,-20+(endWall-.012)*s,29,.2,.02,edge)
   }
-  slab(14.33*s,1.36,-20,.04,.12,55,amber)
-  slab(0,1.36,-20+27.29*s,29,.12,.04,amber)
+  slab((sideWall-.015)*s,1.36,-20,.026,.12,55,amber)
+  slab(0,1.36,-20+(endWall-.015)*s,29,.12,.026,amber)
  }
  for(let i=-22;i<=22;i++){
   if(Math.abs(i)<4)continue
@@ -78,7 +124,9 @@ export function buildRange(scene,range){
   c.fillStyle=orange;c.fillRect(0,0,2048,12);c.fillRect(0,244,2048,12)
   c.fillStyle=ivory;c.font='900 150px Arial';c.fillText('07    /    FIRING RANGE',1024,132)
  })
- face(0,3.42,-47.17,16,2,title)
+ // The rear wall is clear of range markers. The previous far-wall sign
+ // sat directly underneath the distant target's range and health bar.
+ face(0,3.42,-20+endWall-.028,10.4,1.3,title).rotation.y=Math.PI
  face(paper.x,paper.y,-paper.distance+.003,paper.size,paper.size,sign(1024,1024,board))
  // The target face holds a full belt of impacts, independent of the pooled
  // short-lived effects used on ordinary walls. One marker per pellet.
@@ -114,7 +162,7 @@ export function buildRange(scene,range){
    shield.visible=q.armor>0;shield.scale.x=q.armor/armorCap;shield.position.set((shield.scale.x-1)*w/2,-h/2+.046,.006)
   }
  })
- const panels=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.82,metalness:.12}),parts.length)
+ const panels=new T.InstancedMesh(new T.BoxGeometry(),deckFinish(textures,lite),parts.length)
  const transform=new T.Object3D()
  parts.forEach(({x,y,z,w,h,d,color,angle},i)=>{
   transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.rotation.y=angle

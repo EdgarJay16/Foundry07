@@ -5,6 +5,7 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from '../public/vendor/GLTFLoader.js'
 import {actor,firstPerson} from '../public/rig.mjs'
 import {normalizeLook,looks} from '../public/outfit.mjs'
+import {fieldWeave} from '../public/field-weave.mjs'
 
 for(const [i,s] of looks.entries()){
  assert.equal(normalizeLook(s),s)
@@ -78,8 +79,16 @@ const core='0210100444'
 render(core)
 const bare=stats(source,actorA,core),forearm=stats(glove,handsA,core)
 const colors=actorA.Ripstop.attributes.color.array.slice()
+const printed=actorA.FieldWeave.attributes.color.array.slice()
+const roll=fieldWeave()
+assert.equal(fieldWeave(),roll,'The print should be shared across all uniforms')
+assert(roll.generateMipmaps&&roll.wrapS===T.RepeatWrapping&&roll.wrapT===T.RepeatWrapping)
+for(const mesh of [source,glove]){
+ assert(mesh.FieldWeave.attributes.uv.array.every(Number.isFinite))
+ assert(mesh.FieldWeave.attributes._gear.array.every(t=>(t&7)===1),'Print outside fabric dye region')
+}
 const vertices=actorA.Ceramic.attributes.position.array.slice()
-const sleeve=handsA.Ripstop.attributes.color.array.slice()
+const sleeve=handsA.FieldWeave.attributes.color.array.slice()
 let maxTris=0
 for(let i=0;i<3;i++)for(let j=0;j<3;j++){
  const look='72342'+i+j+'880'
@@ -88,18 +97,49 @@ for(let i=0;i<3;i++)for(let j=0;j<3;j++){
  if(i||j)assert(result.triangles>bare.triangles)
  maxTris=Math.max(maxTris,result.triangles)
  assert(!same(colors,actorA.Ripstop.attributes.color.array))
+ assert(!same(printed,actorA.FieldWeave.attributes.color.array))
  assert(!same(vertices,actorA.Ceramic.attributes.position.array))
- assert(!same(sleeve,handsA.Ripstop.attributes.color.array))
+ assert(!same(sleeve,handsA.FieldWeave.attributes.color.array))
 }
 // Restoring the exact original preset must also restore every colour and
 // bind position. Repeated toggles may never compound per-vertex tinting.
 for(let i=0;i<3;i++)for(const look of looks)render(look)
 render(core)
 assert(same(colors,actorA.Ripstop.attributes.color.array))
+assert(same(printed,actorA.FieldWeave.attributes.color.array))
 assert(same(vertices,actorA.Ceramic.attributes.position.array))
-assert(same(sleeve,handsA.Ripstop.attributes.color.array))
+assert(same(sleeve,handsA.FieldWeave.attributes.color.array))
 assert(same(peerDye,actorB.Ripstop.attributes.color.array))
 assert(same(peerShape,actorB.Ceramic.attributes.position.array))
 assert(same(peerOrder,actorB.Ceramic.index.array))
 assert.equal(stats(source,actorA,core).triangles,bare.triangles)
-console.log(JSON.stringify({presets:looks.length,variants:9,bare,maxTris,forearm}))
+// All distance levels must be prefixes of the fitted mesh. Moving through a
+// boundary updates a draw count only, never the underlying skin/index buffers.
+q.fitting=false
+state.loc={...q}
+function at(range,zoom=0){
+ state.loc.z=range
+ state.weapon=0;state.bits=2;state.ads=zoom
+ man.update(state,.1,time+=.11)
+ let triangles=0
+ for(const geom of Object.values(actorA))triangles+=Math.min(geom.index.count,geom.drawRange.count)/3
+ return triangles
+}
+const levels=[]
+for(let a=0;a<3;a++)for(let b=0;b<3;b++){
+ q.look='02101'+a+b+'444'
+ const near=at(2)
+ const buffers=Object.values(actorA).map(g=>[g.index,g.index.version])
+ const distances=[near,at(8),at(18),at(45)]
+ for(let k=1;k<4;k++)assert(distances[k]<distances[k-1],'Missing clothing detail band')
+ assert(distances[3]<near*.5,'Far actor mesh exceeds 50% of near detail')
+ assert.equal(at(8,1),near,'Scope should restore near trim')
+ assert.equal(at(2),near)
+ Object.values(actorA).forEach((g,i)=>{
+  assert.equal(g.index,buffers[i][0])
+  assert.equal(g.index.version,buffers[i][1])
+ })
+ levels.push(distances)
+}
+assert(same(peerOrder,actorB.Ceramic.index.array))
+console.log(JSON.stringify({presets:looks.length,variants:9,bare,maxTris,forearm,distances:[2,8,18,45],levels:levels[0]}))

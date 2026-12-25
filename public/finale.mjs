@@ -2,6 +2,7 @@
 // opponents. A local playback cannot send commands or modify the live state.
 import {trace,clamp,mix} from './world.mjs'
 import {train} from './arena.mjs'
+import {victory} from './operations.mjs'
 const shortest=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t
 const ease=t=>t*t*(3-2*t)
 const fields=['x','y','z','pitch','peek','crouch','travel','pace','lateral','forward','speed','vy']
@@ -97,11 +98,27 @@ export function actionOverlay(L){
   }
   const wait=restoring?L('正在重连…','RECONNECTING…'):duel?.wait?
    L('等待对手重连　','WAITING FOR RIVAL  ')+duel.wait+'s':null
-  const line=!cut&&duel?.pause?((duel.winner===me.id?L('本局胜利','ROUND WON'):'YOU LOSE')+
-   '     '+duel.score[me.id]+'  /  '+duel.score[1-me.id]+'     '+(wait||L('下一回合 ','NEXT ')+Math.ceil(duel.pause))):
-   !cut&&watch&&me&&!me.hp&&!duel?'YOU LOSE':''
+  if(!cut&&duel?.pause&&me){
+   const won=duel.winner===me.id
+   const score=duel.score[me.id]+'  –  '+duel.score[1-me.id]
+   const key=(won?'win':'loss')+score
+   if(old!==key){
+    card.style.animation=''
+    card.className=won?'point pointWon':'point pointLost'
+    card.innerHTML=(won?victory(L,L('本局胜利','ROUND WON')):'<strong>YOU LOSE</strong>')+
+     '<div class="splitScore"><b></b><span></span></div>'
+    card.querySelector('b').textContent=score
+    old=key
+   }
+   const progress=card.querySelector('span')
+   const caption=wait||L('下一回合 ','Next round ')+Math.ceil(duel.pause)+' s'
+   if(progress.textContent!==caption)progress.textContent=caption
+   return
+  }
+  const line=!cut&&watch&&me&&!me.hp&&!duel?'YOU LOSE':''
   if(old!==line){
-   if(line==='YOU LOSE')restart(card,'lastDefeat 2.5s both')
+   card.className=''
+   if(line)restart(card,'lastDefeat 2.5s both')
    else card.style.animation=''
    old=line;card.textContent=line
   }

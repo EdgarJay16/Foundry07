@@ -68,8 +68,11 @@ window.qaCtrl=()=>{
   if(path==='/api/career')return reply('{"ok":true,"profile":null}','application/json')
   if(path==='/qa-view.jpg')return r.fulfill({path:background})
   if(path==='/cloud-info.mjs')return reply("export const region='TEST'")
-  if(path==='/render.mjs')return reply("export async function createRenderer(){return {auto:true,draw(v){window.view=v},muzzle(){},shot(){},footing(){return 'stone'},level:2,stats:{gpu:true,scale:1,calls:501,ms:8}}}")
-  if(path==='/sound.mjs')return reply("const n=()=>{};export {n as confirmedHit,n as step,n as play,n as listen,n as volume,n as balance,n as nearMiss,n as postureSound};export async function unlock(){}")
+  if(path==='/render.mjs'||path==='/base-stage.mjs'){
+   const base=path==='/base-stage.mjs'
+   return reply("import {arenaName} from './arena.mjs';export async function "+(base?'createBaseStage':'createRenderer')+"(){const base="+base+"; (window.qaScenes??=[]).push(base?'base':arenaName);return {auto:true,activate(){},draw(v){window.view=v},muzzle(){},shot(){},footing(){return 'stone'},level:2,stats:{base,gpu:true,scale:1,calls:501,ms:8}}}")
+  }
+  if(path==='/sound.mjs')return reply("const n=()=>{};export {n as baseAudio,n as musicVolume,n as confirmedHit,n as step,n as play,n as listen,n as volume,n as balance,n as nearMiss,n as postureSound};export async function unlock(){};export async function primeField(){window.qaFieldAudio=true}")
   if(path==='/game.mjs')return reply(source('public/game.mjs')+'\n'+harness)
   const file=(['/schema.mjs','/diagnostics.mjs','/diagnostics.css'].includes(path)?'cloud':'public')+path
   if(!existsSync(file)){problems.push('Missing '+path);return r.fulfill({status:404})}
@@ -98,7 +101,9 @@ window.qaCtrl=()=>{
  const click=s=>p.locator(s).first().click()
  const ready=()=>p.waitForFunction(()=>window.ready&&window.qaBag)
  const load=async path=>{await p.goto(root+path);await ready()}
+ const onlyBase=async()=>assert.deepEqual(await p.evaluate(()=>[qaScenes,r.stats.base,document.querySelector('#loading').hidden,!!window.qaFieldAudio]),[['base'],true,true,false])
  await load('/')
+ await onlyBase()
  assert.equal(await p.locator('[data-map]').count(),3)
  await p.fill('#name','ECHO')
  const ms=await p.evaluate(()=>{
@@ -107,6 +112,7 @@ window.qaCtrl=()=>{
   return performance.now()-before
  })
  assert.equal(p.url(),root+'/')
+ await onlyBase()
  await click('[data-target="10"]')
  assert.equal(await p.locator('[data-target="10"]').getAttribute('aria-pressed'),'true')
  await shot('maps')
@@ -157,7 +163,7 @@ window.qaCtrl=()=>{
   inv.owned[9]=inv.owned[1]=inv.owned[2]=true
   inv.rack=[9,1];inv.mods[9]=2|32|128|8;inv.bag=[8,10,12,13,21,22,23]
   inv.mags[9]=19;inv.ammo[9]=61;inv.mags[1]=24;inv.ammo[1]=104;inv.mags[2]=12;inv.ammo[2]=49
-  inv.plates=2;inv.med=1;inv.wraps=2
+  inv.med=1;inv.wraps=2
   window.qaBag.open(inv,player)
   window.update=(s=inv,p=player)=>window.qaBag.draw(s,p)
  })
@@ -212,21 +218,26 @@ window.qaCtrl=()=>{
  await ready()
  await p.waitForFunction(()=>window.sent?.type==='create')
  assert.deepEqual(await p.evaluate(()=>[sent.url,sent.target,sent.name]),['wss://interface.test/train',10,'ECHO'])
+ await onlyBase()
  await load('/?map=train&target=30')
  await click('#quickShield')
  await p.waitForFunction(()=>document.querySelector('#quickShield').dataset.state==='on')
  await p.evaluate(()=>window.sameDocument=true)
  await click('[data-map=school]')
+ await onlyBase()
  await click('#operations [data-page=field]')
  await p.waitForURL('**/?map=school')
  await ready()
  assert.equal(await p.locator('body').getAttribute('data-page'),'field')
+ assert.deepEqual(await p.evaluate(()=>qaScenes),['base','school'])
  await click('#operations [data-page=home]')
  await click('[data-map=train]')
+ assert.deepEqual(await p.evaluate(()=>[qaScenes,r.stats.base]),[['base','school'],true])
  await click('#operations [data-page=field]')
  await p.waitForURL('**/?map=train&target=30')
  await ready()
  assert.equal(await p.locator('[data-location]').count(),4)
+ assert.deepEqual(await p.evaluate(()=>qaScenes),['base','school','train'])
  assert(await p.evaluate(()=>window.sameDocument&&document.querySelector('#quickShield').dataset.state==='on'&&window.protectedKeys.includes('Escape')))
  await click('#operations [data-page=home]')
  await click('#lang')
@@ -242,12 +253,14 @@ window.qaCtrl=()=>{
  await click('#submit')
  await p.waitForFunction(()=>window.sent?.type==='join')
  assert.deepEqual(await p.evaluate(()=>[sent.code,sent.url]),['B00123','wss://interface.test/train'])
+ await onlyBase()
  await load('/#join=B023EF')
  assert.equal(await p.locator('#code').inputValue(),'B023EF')
  assert.equal(await p.evaluate(()=>window.sent),undefined)
  await click('#submit')
  await p.waitForFunction(()=>window.sent?.type==='join')
  assert.deepEqual(await p.evaluate(()=>[sent.code,sent.url]),['B023EF','wss://interface.test/train'])
+ await onlyBase()
  assert.deepEqual(problems,[])
  console.log('PASS 24 map selections in '+ms.toFixed(1)+' ms with zero reloads. Settings, simulated protected Ctrl+W/Q/E, projection layers, pack, train target, Recon, manual cross-map join and direct invitation verified.')
 }finally{await b.close()}

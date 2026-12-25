@@ -1,27 +1,4 @@
-#loading{
- isolation:isolate;overflow:hidden;place-items:center start;padding:8vw;color:#f2f6f8;
- background:linear-gradient(100deg,#08121bf7 4%,#0a151fba 39%,transparent 85%),
- linear-gradient(#15202c4d 30%,#121d2990 71%,#0d151c 100%),
- url(assets/sky.jpg) center 44% / 190% auto no-repeat,#1c2732
-}
-#loading:before,#loading:after{
- content:"";position:absolute;pointer-events:none;z-index:-1;right:6vw;width:27vw;bottom:0;height:63%;
- clip-path:polygon(12% 0,88% 0,88% 1%,87% 1%,85% 10%,84% 18%,84% 25%,85% 38%,88% 56%,94% 79%,100% 100%,0 100%,6% 79%,12% 56%,15% 38%,16% 25%,16% 18%,15% 10%,13% 1%,12% 1%);
- background:linear-gradient(0deg,#09121b 0%,transparent 86%),linear-gradient(90deg,#0b1824 10%,#172432 52%,#26313a 72%,#805b49 86%,#ffbf7d 94%);
- opacity:.95
-}
-#loading:after{right:27vw;bottom:-9%;width:19vw;height:51%;opacity:.7;z-index:-2}
-#progressBox{width:min(32rem,84vw);padding:1rem 0;text-shadow:0 .15rem 1rem #08101a}
-#mission{font-size:max(.94rem,14px);letter-spacing:.2em}
-#progressBox .brand{font-size:clamp(2rem,4.6vw,5.8rem);letter-spacing:-.055em;gap:.26em;margin:1.3rem 0 2rem}
-#progressBox .brand b{margin:0}
-#progressBox .track{width:100%;height:3px;margin-bottom:.9rem;background:#a1b3c646}
-#progressBox .track i{box-shadow:0 0 1.4rem #ffb6489c}
-#progressBox output,#loadStep,#loadNote{font:600 max(14px,.97rem)/1.7 "Segoe UI","Microsoft YaHei",sans-serif;color:#f0f4f7}
-#progressBox output{color:#ffc16b;font-variant-numeric:tabular-nums}
-#loadNote{color:#c2cbd2;font-weight:400;font-size:max(14px,.9rem);margin-top:2.2rem}
-#recover{max-width:100%}
-#recover button{margin-top:.65rem}
+#loading #loadNote{grid-column:1/-1;color:#c2cbd2;line-height:1.5;font-size:.94rem}
 #connection[data-state="wait"]:before{background:#ffbd5f;box-shadow:none}
 #connection[data-state="offline"]:before{background:#e17b65;box-shadow:none}
 #menu .disclaimer,#menu #joinHint,#copyLabel{font-size:max(.88rem,14px);line-height:1.6}
@@ -30,11 +7,4 @@
 #menu .action:disabled{opacity:.54;cursor:default}
 #menu #code{margin-top:.9rem}
 #joinHint{min-height:1.6em}
-@media(max-width:760px){
- #loading{background-size:cover,cover,auto 115%}
- #loading:before{right:-8vw;width:58vw;height:49%;opacity:.54}
- #loading:after{right:29vw;width:46vw;height:45%;opacity:.42}
- #progressBox{margin-bottom:9vh}
- #mission{letter-spacing:.09em}
-}
-@media(prefers-reduced-motion:reduce){#progressBox .track i{transition:none}}
+@media(prefers-reduced-motion:reduce){#loading .track i{transition:none}}

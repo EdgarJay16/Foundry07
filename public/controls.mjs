@@ -1,12 +1,17 @@
 // Use physical keys so IME mode and keyboard layout do not change the controls.
-export const defaults=Object.freeze({sprint:'Shift',crouch:'KeyC',left:'KeyQ',right:'KeyE',toggle:false,ctrl:false,tilt:.07})
+export const defaults=Object.freeze({sprint:'Shift',crouch:'KeyC',left:'KeyQ',right:'KeyE',scope:'KeyX',inspect:'KeyI',toggle:false,ctrl:false,tilt:.07})
 export const bindings=['Shift','KeyC','KeyQ','KeyE','KeyZ','KeyX','KeyT','KeyY','KeyU','KeyI','KeyO','KeyP','KeyK','KeyL','KeyN']
-export const actions=['sprint','crouch','left','right']
+export const actions=['sprint','crouch','left','right','scope','inspect']
 export const label=code=>code.replace(/^Key/,'')
 export function preferences(json){
  try{
   const v=JSON.parse(json)
-  if(v&&actions.every(a=>bindings.includes(v[a]))&&new Set(actions.map(a=>v[a])).size===4){
+  // Migrate old layouts without stealing a key already used for movement.
+  if(v&&typeof v==='object'&&actions.slice(0,4).every(a=>bindings.includes(v[a]))){
+   for(const a of ['scope','inspect'])if(!Object.hasOwn(v,a)){
+    v[a]=[defaults[a],...bindings].find(k=>!actions.some(b=>v[b]===k))
+   }
+   if(!actions.every(a=>bindings.includes(v[a]))||new Set(actions.map(a=>v[a])).size!==actions.length)return {...defaults}
    return {...Object.fromEntries(actions.map(a=>[a,v[a]])),toggle:v.toggle===true,ctrl:v.ctrl===true,tilt:[0,.07,.15].includes(v.tilt)?v.tilt:.07}
   }
  }catch{}
@@ -247,7 +252,7 @@ export function setupBindings(d,L,get,save,guard,diagnostics){
  const fields=d.querySelector('#controls')
  const draw=()=>{
   const c=get()
-  fields.innerHTML='<div class="keyGrid">'+actions.map((a,i)=>'<label>'+L(['冲刺','蹲伏','左探身','右探身'][i],['Sprint','Crouch','Lean left','Lean right'][i])+
+  fields.innerHTML='<div class="keyGrid">'+actions.map((a,i)=>'<label>'+L(['冲刺','蹲伏','左探身','右探身','按键瞄准','检视武器'][i],['Sprint','Crouch','Lean left','Lean right','Hold to aim','Inspect weapon'][i])+
    '<select data-key="'+a+'">'+bindings.map(k=>'<option value="'+k+'" '+(c[a]===k?'selected':'')+'>'+label(k)+'</option>').join('')+'</select></label>').join('')+
    '<label>'+L('冲刺方式','Sprint mode')+'<select id="sprintMode"><option value="hold">'+L('按住','Hold')+'</option><option value="tap" '+(c.toggle?'selected':'')+'>'+L('切换','Toggle')+'</option></select></label>'+
    '<label>'+L('Ctrl 按住短蹲','Hold Ctrl to crouch')+'<select id="quickCtrl"><option value="off">'+L('关闭','Off')+'</option><option value="on" '+(c.ctrl?'selected':'')+'>'+L('键位保护下启用','With keyboard lock')+'</option></select></label>'+

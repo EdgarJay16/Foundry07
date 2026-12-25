@@ -14,7 +14,7 @@ const address=process.argv[2]
 assert(isIPv4(address),'Expected the deployed IPv4 address')
 const root=resolve(output+'/runtime/public')
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css',
- '.png':'image/png','.jpg':'image/jpeg','.glb':'model/gltf-binary','.wav':'audio/wav'}
+ '.png':'image/png','.jpg':'image/jpeg','.glb':'model/gltf-binary','.wav':'audio/wav','.mp3':'audio/mpeg'}
 const files=(await readdir(root,{recursive:true})).filter(f=>Object.hasOwn(types,extname(f)))
 const sizes=new Map(files.map(file=>[file,statSync(join(root,file)).size]))
 files.sort((a,b)=>sizes.get(a)-sizes.get(b))

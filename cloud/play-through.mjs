@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 export async function playThrough(page,n,map,shot,errors){
  const keyboard=page.keyboard
  const run=async index=>{
+  assert.equal(await page.locator('#tape span').count(),15,'Stale compass ticks after switching scenes')
   const start=Date.now()
   let control=0,follow=0,segment=0,clip=false
   const maxTime={school:272000,foundry:452000,train:158000}[map]

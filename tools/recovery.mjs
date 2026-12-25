@@ -60,6 +60,7 @@ try{
   a.send({type:'start'})
   await until(()=>seats.every(c=>c.s.time>0&&!c.p.drop))
   const y=b.p.y
+  let savedArmor
   if(school)assert.deepEqual(seats.map(c=>c.p.y).sort((a,b)=>a-b),[0,4,8,12])
   for(const c of seats){
    assert.equal(c.p.weapon,3)
@@ -68,14 +69,13 @@ try{
    c.send({type:'take',i:station[c.s.id][0]})
   }
   if(!school){
-   await until(()=>b.s.repairs===1&&b.p.weapon===2&&a.p.weapon===2)
-   b.send({type:'repair'});await until(()=>b.p.use==='repair')
-   b.send({type:'repair'});await until(()=>b.inventory?.result==='busy')
+   await until(()=>b.p.armor===75&&b.p.weapon===2&&a.p.weapon===2)
+   assert(!b.p.use&&!b.p.heal)
    a.input={fire:true,ads:true,yaw:Math.PI/2,pitch:-.01}
    await until(()=>b.p.hp<100);a.input={}
    await until(()=>!b.p.use)
-   assert.equal(b.s.repairs,1)
-   assert.equal(b.p.armor,0)
+   assert(b.p.armor<75&&b.p.armor>=0)
+   savedArmor=b.p.armor
    await sleep(430)
    b.send({type:'take',i:station[1][1]});await until(()=>b.s.med>0)
    const oldHp=b.p.hp,oldMed=b.s.med
@@ -88,7 +88,7 @@ try{
    b.input={ads:true,jump:true,x:1,run:true};await until(()=>b.p.y>y+.1&&b.p.ads)
    b.input={};assert(Math.hypot(b.s.vx,b.s.vz)<=3.01)
    await until(()=>b.p.y===y&&!b.p.vy)
-   b.send({type:'repair'});await until(()=>b.p.use==='repair')
+   b.send({type:'heal'});await until(()=>b.p.use==='heal')
   }
   b.ws.close();await until(()=>!a.s.players[1].online)
   await sleep(step%3===0?3280:610)
@@ -96,8 +96,9 @@ try{
   assert.equal(rebuilt.s.id,1)
   assert.equal(rebuilt.p.y,y)
   if(!school){
-   await until(()=>rebuilt.p.armor===75)
-   assert(!rebuilt.p.heal&&!rebuilt.s.repairs)
+   assert.equal(rebuilt.p.armor,savedArmor)
+   await until(()=>!rebuilt.p.heal&&rebuilt.s.med===0)
+   assert.equal(rebuilt.p.hp,100)
    assert.equal(rebuilt.p.weapon,2)
   }else assert.equal(rebuilt.p.weapon,3)
   a.ws.close();await until(()=>rebuilt.s.host===1)

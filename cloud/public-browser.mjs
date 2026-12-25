@@ -4,6 +4,7 @@ import {output} from './output.mjs'
 import {WebSocket} from '../ws/wrapper.mjs'
 import {wireVersion} from '../public/wire.mjs'
 import {open} from '../tools/online-guard.cjs'
+import {watchStage} from '../tools/stage-assets.mjs'
 import {isIPv4} from 'node:net'
 import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
@@ -15,6 +16,7 @@ if(baseline)assert(addr==='--local')
 const local=addr==='--local'?await (await import('./test-host.mjs')).testHost(baseline):null
 const origin=local?.url??'https://'+addr
 const train=process.argv.includes('--train'),school=process.argv.includes('--school'),peak=process.argv.includes('--profile')
+const map=train?'train':school?'school':'foundry',monitors=new WeakMap()
 const capture=process.argv.includes('--views'),inspect=process.argv.includes('--inspect'),victory=process.argv.includes('--victory')
 const hall=process.argv.includes('--hall')
 if(hall)assert(!train&&!school&&peak&&victory,'Use --hall --profile --victory for a private eight-seat route')
@@ -30,6 +32,7 @@ try{
  const errors=[]
  async function newClient(){
   const p=await b.newPage({viewport:hall&&level===3?{width:2560,height:1440}:peak?{width:1920,height:1080}:{width:1366,height:768}})
+  monitors.set(p,watchStage(p,{cloud:true,local:!!local,baseline}))
   if(process.argv.includes('--guide')){
    assert(local&&school)
    // Exercise only the visual guide by overriding the HUD's preview zone.
@@ -43,8 +46,10 @@ try{
    })
   }
   if(audioOnly){
-   await p.route('**/render.mjs',r=>r.fulfill({contentType:'application/javascript',
-    body:"export async function createRenderer(){return {draw(){},muzzle(){},shot(){},footing(){return 'stone'},level:0,stats:{}}}"}))
+   for(const [file,entry] of [['render','createRenderer'],['base-stage','createBaseStage']]){
+    await p.route('**/'+file+'.mjs',r=>r.fulfill({contentType:'application/javascript',
+     body:"export async function "+entry+"(){return {activate(){},draw(){},muzzle(){},shot(){},footing(){return 'stone'},level:0,stats:{base:"+(file==='base-stage')+"}}}"}))
+   }
   }
   p.on('pageerror',e=>errors.push(e.stack?.slice(0,480)||e.message.slice(0,155)))
   let warnings=0
@@ -120,18 +125,32 @@ try{
  const initial=await p.evaluate(()=>{
   const entries=performance.getEntriesByType('resource')
   const size=pattern=>entries.reduce((n,e)=>n+(pattern.test(e.name)?e.transferSize:0),0)
-  return {ms:Math.round(performance.now()),requests:entries.length,bytes:size(/./),images:size(/\.(png|jpg|webp)\b/),meshes:size(/\.glb\b/),audio:size(/\.wav\b/)}
+  return {ms:Math.round(performance.now()),requests:entries.length,bytes:size(/./),images:size(/\.(png|jpg|webp)\b/),meshes:size(/\.glb\b/),audio:size(/\.(wav|mp3)\b/)}
  })
  console.log('COLD',JSON.stringify({limited:link,...initial}))
  assert.equal(await p.locator('#menu [data-allow-diag]').isChecked(),false)
  await p.waitForTimeout(800)
- assert.equal(await p.getAttribute('.maps [aria-pressed=true]','data-map'),train?'train':school?'school':'foundry')
+ assert.equal(await p.getAttribute('.maps [aria-pressed=true]','data-map'),map)
+ if(!audioOnly&&!baseline){
+  console.log('Base',await monitors.get(p).scene())
+  await monitors.get(p).standby()
+  const renderer=await p.evaluateHandle(()=>window.r)
+  for(const choice of [...['foundry','school','train'].filter(x=>x!==map),map]){
+   await p.click('.maps [data-map="'+choice+'"]')
+   assert.equal(await p.getAttribute('.maps [aria-pressed=true]','data-map'),choice)
+   assert(await p.evaluate(view=>window.r===view&&document.querySelector('#loading').hidden,renderer))
+   await monitors.get(p).scene()
+   await monitors.get(p).standby(true)
+  }
+  await renderer.dispose()
+  console.log('PASS map cards kept the same base, initial rigs and UI audio only')
+ }
  if(!audioOnly)await shot('menu')
  if(cpu){
   const stats=await p.evaluate(()=>({saved:[localStorage.f07level,localStorage.f07auto],level:r.level,auto:r.auto,...r.stats}))
   assert.deepEqual(stats.saved,['2','0'])
   if(!baseline){
-   assert(stats.software&&stats.lite&&stats.rescue&&stats.auto&&stats.level===0&&stats.scale<=.45)
+   assert(stats.base&&stats.software&&stats.lite&&stats.rescue&&stats.auto&&stats.level===0&&stats.scale<=.47)
    await p.click('#options')
    await p.waitForSelector('#settings[open] .deviceHint')
    await shot('software')
@@ -141,6 +160,7 @@ try{
  if(process.argv.includes('--joints')||process.argv.includes('--crossings')){
   assert(local&&!train&&!school)
   await p.click('nav [data-page=field]')
+  if(!baseline)await p.waitForFunction(()=>!r.stats.base&&document.querySelector('#loading').hidden,null,{timeout:150000})
   const cameras=[]
   if(process.argv.includes('--joints'))cameras.push(
    ['masonry',[-79.1,1.6,-13,.82,.175]],['lintel',[-48,6.4,-4,-1.28,.36]],['girder',[-14,15.85,-29,-1.14,.23]])
@@ -167,6 +187,7 @@ try{
   }
   if(capture){
   await p.click('nav [data-page=field]')
+  if(!baseline)await p.waitForFunction(()=>!r.stats.base&&document.querySelector('#loading').hidden,null,{timeout:150000})
   for(const i of (train?[0,1,2,3,4]:school?[0,1,2,3,4,5,6]:[0,1,6,3,4,11])){
    await p.evaluate(v=>{for(const n of ['menu','bar','foot','shade'])document.getElementById(n).hidden=true;setView(v)},i)
    await p.waitForTimeout(550)
@@ -180,6 +201,7 @@ try{
  await p.click('#create')
  await p.click('#copy:enabled')
  assert(await p.evaluate(()=>new URL(invite).origin===location.origin&&/^#join=[A-F0-9]{6}$/.test(new URL(invite).hash)))
+ if(!baseline)console.log('Room audio',await monitors.get(p).primed(map))
  await p.evaluate(async()=>{
   const sound=window.audioTest=await import('/sound.mjs')
   const {context,master}=sound.monitor()
@@ -199,6 +221,12 @@ try{
   sound.unlock().then(()=>window.audioLoaded=true)
  })
  await p.waitForFunction(()=>window.audioLoaded,null,{timeout:100000})
+ if(!baseline){
+  await p.waitForFunction(()=>{
+   const s=audioTest.musicStatus()
+   return s.base&&s.playing&&s.level>0&&s.position>.05
+  },null,{timeout:30000})
+ }
  let guest
  if(process.argv.includes('--pair')){
   if(!audioOnly){
@@ -218,6 +246,7 @@ try{
   await guest.waitForSelector('.slot.live')
   assert.equal(await guest.locator('.count b').textContent(),'2')
   assert.equal(await p.locator('.count b').textContent(),'2')
+  if(!baseline)await monitors.get(guest).primed(map)
   console.log('PASS second isolated browser context joined through copied invite')
  }
  if(victory){
@@ -242,10 +271,23 @@ try{
   await p.waitForFunction(n=>document.querySelectorAll('.slot.live').length===n,roomGuests.length)
   if(!audioOnly)await shot('lobby')
  }
+ // Explicit Recon and weapon previews are allowed to stream before a game.
+ // Ordinary map selection and room entry must keep the shared base intact.
+ if(!audioOnly&&!baseline){
+  if(!capture&&!inspect&&!process.argv.includes('--joints')&&!process.argv.includes('--crossings'))await monitors.get(p).scene()
+  if(guest)await monitors.get(guest).scene()
+ }
  await p.click('#start')
- await p.waitForSelector('#hud:visible')
- if(guest)await guest.waitForSelector('#hud:visible')
+ const loaded=new WeakMap()
+ for(const page of guest?[p,guest]:[p]){
+  await page.waitForSelector('#hud:visible',{timeout:150000})
+  if(!audioOnly){
+   loaded.set(page,await monitors.get(page).scene(map))
+   console.log('Arena',map,loaded.get(page))
+  }
+ }
  await p.waitForTimeout(4600)
+ if(!baseline)assert(await p.evaluate(()=>{const s=audioTest.musicStatus();return !s.base&&!s.playing}),'Score still active during combat')
  // After the movement checks we can be nose-to-wall. Check the world at
  // spawn instead, with the same visibility and contrast requirements.
  const checkSpawn=process.argv.includes('--feel')&&!audioOnly&&!process.argv.includes('--guide')
@@ -262,9 +304,10 @@ try{
  await p.keyboard.up('KeyW')
  if(cpu){
   await p.waitForTimeout(4300)
-  const measured=await p.evaluate(()=>({fps:r.stats.fps,scale:r.stats.scale,software:r.stats.software,calls:r.stats.calls,triangles:r.stats.triangles}))
+  const measured=await p.evaluate(()=>({level:r.level,auto:r.auto,...r.stats}))
   console.log('SOFTWARE',JSON.stringify(measured))
   assert(measured.software&&measured.fps>0)
+  if(!baseline)assert(measured.lite&&measured.rescue&&measured.auto&&measured.level===0&&measured.scale<=.45)
  }
  if(process.argv.includes('--loot')){
   try{await p.waitForSelector('#ammo b',{timeout:3000})}
@@ -397,12 +440,40 @@ try{
   }))
  }
  if(victory){
+  if(!baseline){
+   await p.evaluate(()=>{
+    window.rightEvents=[]
+    for(const kind of ['mousedown','mousemove','mouseup','contextmenu','auxclick']){
+     window.addEventListener(kind,e=>{
+      if(e.button>=2||e.buttons&2)rightEvents.push([kind,e.button,e.defaultPrevented])
+     },true)
+    }
+   })
+   await p.mouse.move(620,394)
+   await p.mouse.down({button:'right'})
+   await p.mouse.move(659,364,{steps:5})
+  }
   for(const c of roomGuests)c.send(JSON.stringify({type:'leave'}))
   await p.waitForSelector('.champion',{timeout:10000})
   const count=await p.evaluate(()=>document.getAnimations().filter(a=>a.animationName?.startsWith('win')).length)
   assert(count>=1)
+  if(!baseline){
+   await p.mouse.move(742,415,{steps:3})
+   await p.mouse.up({button:'right'})
+   const flags=await p.evaluate(()=>{
+    const el=document.querySelector('.matchBanner')
+    for(const [type,button] of [['contextmenu',2],['mousedown',3],['mouseup',3],['auxclick',3],['mousedown',4],['mouseup',4],['auxclick',4]]){
+     if(el.dispatchEvent(new MouseEvent(type,{button,cancelable:true,bubbles:true})))throw Error('unguarded '+type)
+    }
+    return rightEvents
+   })
+   assert.ok(flags.some(([type,button])=>type==='mouseup'&&button===2))
+   assert.ok(flags.length>9&&flags.every(([, ,blocked])=>blocked),JSON.stringify(flags))
+   console.log('PASS right drag across victory and browser side buttons',flags.length)
+  }
   await p.waitForTimeout(1450);await shot('victory')
   await p.click('#again');await p.waitForSelector('#start')
+  if(!baseline)await p.waitForFunction(()=>{const s=audioTest.musicStatus();return s.base&&s.playing},null,{timeout:10000})
   console.log('PASS victory',count,'animations and rematch')
  }
  if(process.argv.includes('--defeat')){
@@ -431,7 +502,8 @@ try{
  const audio=await p.evaluate(()=>({signal,expected:audioTest.audioCount,...audioTest.diagnostics()}))
  console.log('Audio',audio,'errors',errors)
  assert(audio.loops>0&&audio.signal.active>8&&audio.state==='running')
- assert.equal(audio.loads,audio.expected)
+ const audioFiles=await monitors.get(p).audio(map,audio.expected)
+ assert.equal(audio.loads,audioFiles.wav)
  if(!audioOnly){
   const assets=await p.evaluate(()=>{
    const all=performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname.startsWith('/assets/'))
@@ -441,7 +513,8 @@ try{
     bytes:all.reduce((n,e)=>n+e.transferSize,0),retry:all.filter(e=>/retry|undefined/.test(e.name)).length}
   })
   console.log('Assets',assets)
-  assert.equal(assets.glb,27);assert.equal(assets.wav,audio.expected)
+  assert.equal(assets.glb,loaded.get(p).glb)
+  assert.equal(assets.wav,audioFiles.wav)
   assert.equal(assets.compact>0,cpu&&!baseline||level===0||level===1&&!info.webgpu);assert.equal(assets.retry,0)
  }
  assert.equal(audio.interruptions,0)
@@ -453,12 +526,14 @@ try{
    for(const page of [p,guest]){
     const stats=await page.evaluate(()=>({calls:r.stats.calls,triangles:r.stats.triangles,glbs:new Set(performance.getEntriesByType('resource').filter(e=>e.name.includes('.glb?')).map(e=>e.name)).size}))
     console.log('Pair scene',stats)
-    assert(stats.calls>0&&stats.triangles>5000&&stats.glbs===27)
+    const {glb}=await monitors.get(page).scene(map)
+    assert(stats.calls>0&&stats.triangles>5000)
+    assert.equal(stats.glbs,glb)
    }
   }
   await guest.evaluate(async()=>{await (await import('/sound.mjs')).unlock()})
   const g=await guest.evaluate(async()=> (await import('/sound.mjs')).diagnostics())
-  assert.equal(g.loads,audio.expected)
+  assert.equal(g.loads,(await monitors.get(guest).audio(map,audio.expected)).wav)
   assert.equal(g.interruptions,0)
   assert.deepEqual(g.failed,[])
   console.log('PASS guest in-match HUD and audio',g.loads)

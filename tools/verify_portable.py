@@ -38,9 +38,9 @@ def compare(artifact,expected,table,head,run,peer):
 
 def dependencies(expected,table,head):
     assert 'rel="stylesheet"' not in head and 'type="importmap"' not in head
-    for style in ('design','customize','operations'):
+    for style in ('design','customize','operations','base'):
         assert f'<style data-style="{style}.css">' in head,style
-    required={'fittings.png','sectors.jpg','rack.png','front.png','yard.png','sky.jpg','pane.png','campus-day.jpg','halo.png','vapor.png'}
+    required={'base.mp3','base-hangar.jpg','melee.png','fittings.png','sectors.jpg','rack.png','front.png','yard.png','sky.jpg','pane.png','campus-day.jpg','halo.png','vapor.png'}
     required.update(f'{kind}{n}.png' for kind in 'cnm' for n in (0,1,2,4,5,6))
     required.update(f'{n}.glb' for n in [*range(8),'sleeves','crew','cargo'])
     required.update(f'{n}-far.glb' for n in (0,1,2,4,5,6))
@@ -49,7 +49,7 @@ def dependencies(expected,table,head):
     for key,count in [('tile',6),('husk',2),('wren',2),('heavy',4),('twin',4),('revolver',4)]:
         required.update(f'field/{key}{i}.wav' for i in range(count))
     assert required<=expected.keys(),required-expected.keys()
-    for name in ('game','controls','render','navigation','world','portable','portable-core','arena','campus',
+    for name in ('game','base-stage','melee','weapon-actions','controls','render','navigation','world','portable','portable-core','arena','campus',
                  'campus-render','train','operations','postcards','preferences','fittings','fitting-sheet','sound','acoustics','wire','backpack'):
         assert table.get(name+'.mjs'),name
     for name,src in table.items():

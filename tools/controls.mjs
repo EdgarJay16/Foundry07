@@ -46,11 +46,14 @@ assert.equal(readSensitivity('1.35'),1.35)
 for(const json of ['{}','null','{',JSON.stringify({...defaults,crouch:'KeyW'}),JSON.stringify({...defaults,right:'KeyC'})]){
  assert.deepEqual(preferences(json),defaults)
 }
+const legacy=preferences(JSON.stringify({sprint:'Shift',crouch:'KeyX',left:'KeyQ',right:'KeyI',ctrl:true}))
+assert.equal(legacy.crouch,'KeyX');assert.equal(legacy.right,'KeyI')
+assert.equal(new Set(actions.map(a=>legacy[a])).size,actions.length)
 for(const field of actions)for(const code of bindings){
  const next=reassigned(defaults,field,code)
  assert.equal(next[field],code)
  assert.deepEqual(preferences(JSON.stringify(next)),next)
- assert.equal(new Set(actions.map(a=>next[a])).size,4)
+ assert.equal(new Set(actions.map(a=>next[a])).size,actions.length)
  layouts++
 }
 for(let mask=0;mask<256;mask++){

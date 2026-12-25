@@ -5,20 +5,32 @@ import {blocks,towers,clamp,stairs,cars,halfWidth as X,halfDepth as Z} from './w
 import {has} from './arsenal.mjs'
 const $=k=>document.getElementById(k)
 const tau=Math.PI*2
+// Generated from the real inventory profiles by tools/weapon_marks.py.
 const silhouettes=[
- 'M1 7h10l1-1h5V4h-2V2h11v2h-3v2h12v1h17V6h4v3H41v1H28l1 6h-4l-1-6h-3l-2 5h-3l1-5h-5L1 13z',
- 'M2 7h12l2-2h3V2h7v3h15v1h8v3h-8v1H30l2 6h-5l-2-6h-5l-2 5h-4l1-6H8l-6 4z',
- 'M17 4h3V2h3v2h16v-1h3v1h2v5H31l-2 3h-4l-1 4h-7l3-7h-3zM26 9l-1 2h3l1-2z',
- 'M4 6h15V4h2v2h38l-7 4-31 1v3h-2v-3H4z',
- 'M1 6h12l3-2h20v1h12v2h12v2H44v1H30l2 6h-6l-2-6h-5l-1 6h-5l2-7-7 1-7 3z',
- 'M1 7h10l6-2h22V4h23v2H40v1h13v2H39v2H27v5h-8v-6l-4 1-3 5H8l2-6-9 4z',
- 'M1 8h9l4-2h4V5h-3V2h14v3h-4v1h8v1h25V6h4v3H36v2H24v4h-4v-4h-3l-2 5h-3l1-6-12 4z',
- 'M1 5h8l3 2h4V4h12v2h17v1h15V6h3v3h-9l3 7h-2l-4-7h-8v2H32v6h-9v-6h-5l-2 5h-4l2-6H8l-7 3z',
- 'M8 6h9V4h4V2h9v2h11v3h9v3H39l-2 4h-3l1-4h-6l2 7h-5l-2-7h-4l-3 5h-4l2-6H9z',
- 'M1 5h9l4 2h4V4h4V2h8v2h15l2-2h2v4h10V5h4v4H48l-5 2H32l1 6h-7l-2-6h-5l-2 5h-5l2-6H9l-8 4zM3 7v4l6-2V7z',
- 'M1 8l10-1 5 1 5-3h13V4h25V3h2v5H39v2H26l-3 2h-5l-4-2-12 5zM19 9v2h3l2-2z',
- 'M15 3l5 1 2-2h9v1h16V2h2v5H32v2h-2l-2 3h-5l-3 4h-7l4-7v-3zM24 9v2h3l1-2zM34 4v1h4V4zM40 4v1h4V4z']
-export const icon=i=>'<svg viewBox="0 0 64 18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+silhouettes[i]+'"/></svg>'
+ 'M5 9 12 9 15 7 26 7 31 9 35 6 35 3 39 5 39 7 63 8 92 8 93 5 95 5 96 10 107 12 122 11 123 15 99 15 99 17 97 18 63 16 63 19 61 20 62 33 55 34 52 33 51 19 43 19 41 28 34 28 36 21 38 19 36 15 27 15 25 20 21 21 11 20 10 22 6 22zM15 15 15 17 22 17 22 15z',
+ 'M20 9 23 8 28 10 39 10 41 8 46 8 47 3 49 3 50 8 66 7 67 9 73 10 85 9 96 11 97 6 99 6 100 11 108 11 108 15 94 14 93 17 70 16 70 19 68 20 68 25 70 33 64 34 61 18 52 19 51 28 48 29 44 28 45 21 47 20 47 17 45 15 40 15 37 12 29 12 26 15 25 20 20 20z',
+ 'M38 9 40 8 41 3 43 2 46 4 60 5 80 4 82 6 90 7 89 11 83 10 80 13 65 13 64 18 62 19 53 18 50 33 39 33 45 15zM57 16 61 17 62 13 59 13 59 15z',
+ 'M8 15 30 16 36 14 49 14 57 13 59 9 62 9 64 12 93 9 117 11 117 13 113 15 100 18 75 21 66 20 66 27 64 28 62 28 59 25 59 22 52 22 40 25 17 26 14 20 8 17z',
+ 'M10 9 12 7 36 8 39 7 40 3 42 2 45 7 64 6 65 8 89 9 91 9 92 7 94 7 94 5 97 4 97 8 99 10 117 10 117 15 99 14 98 16 81 17 68 15 68 19 66 20 66 26 68 33 62 34 58 33 58 22 56 18 48 19 48 24 46 28 39 28 41 20 43 19 41 14 35 14 32 12 31 15 23 16 22 18 16 21 11 21z',
+ 'M4 9 32 9 35 4 38 5 38 7 61 7 81 9 108 9 109 6 111 6 112 10 114 11 122 11 123 15 108 15 108 18 62 17 62 19 60 20 61 32 51 32 51 23 49 18 42 20 41 27 35 27 35 23 38 17 37 15 33 14 24 16 17 20 4 21z',
+ 'M5 10 26 10 29 9 29 4 33 4 34 9 42 8 60 11 90 12 91 6 93 6 94 12 122 12 123 17 111 16 110 19 108 18 108 20 105 20 96 18 55 17 55 19 53 20 54 32 45 32 44 19 37 19 34 28 29 27 29 25 27 24 23 24 14 20 10 20 10 22 5 22zM14 16 14 18 16 19 20 19 27 22 30 22 32 20 31 16 29 18 26 18 26 16z',
+ 'M6 9 30 9 34 7 35 3 37 3 38 7 56 7 66 9 68 6 81 6 83 9 100 11 101 5 104 5 104 9 106 11 121 11 122 14 121 16 108 16 108 18 86 19 63 17 62 33 48 33 47 19 41 19 41 24 39 28 33 28 36 17 32 15 19 17 15 20 12 20 11 22 6 22z',
+ 'M20 9 22 7 40 7 40 3 43 2 46 4 46 6 59 5 67 7 87 8 92 8 92 5 94 4 96 8 107 9 108 12 107 14 98 14 94 17 67 15 67 19 65 20 67 33 62 34 60 29 60 19 58 17 54 19 49 18 47 28 40 28 41 21 43 19 42 15 34 14 26 19 21 19zM27 10 27 15 34 12z',
+ 'M10 10 12 8 32 9 36 6 36 3 40 5 40 7 64 8 94 8 95 5 97 5 99 11 117 11 118 15 99 15 93 18 64 16 64 19 62 20 63 33 57 34 53 33 52 19 44 19 42 28 35 28 36 23 38 21 38 16 34 15 23 20 20 20 18 22 11 23zM20 16 23 17 25 15 28 15 29 13 21 13z',
+ 'M4 11 6 9 34 9 37 11 48 11 47 9 57 8 60 8 61 10 68 10 68 6 72 5 73 8 86 8 104 11 117 11 117 8 119 7 121 12 124 12 124 16 84 20 56 18 54 22 45 22 43 30 38 30 34 29 38 22 37 18 28 18 12 22 11 24 6 25 4 23z',
+ 'M33 28 39 18 39 15 36 14 36 10 38 8 34 6 34 4 39 5 40 2 43 2 45 4 91 4 95 7 95 10 92 13 73 11 61 12 61 16 58 16 56 20 47 20 47 24 43 32 36 32zM48 17 49 19 54 19 56 16 53 16 52 18 50 16z'
+]
+const meleeMarks=[
+ null,
+ 'M2 12l13-2-1-3 2-1 1 3c13-1 32-3 45-7-6 5-27 9-44 11l.5 3-2 .5-.4-3L3 16z',
+ 'M6 9l20-2 4-3.5q9-4 18 .5 7 5 0 10-12 6-20-1l-2-2-19 2zM31 8a9 5 0 1 1 18 0 9 5 0 1 1-18 0zM34 8a6 3.25 0 1 0 12 0 6 3.25 0 1 0-12 0z',
+ 'M8 12 33 8l-1-4 2-1 1-1 2 1 1-2 3-.5 2 2 1 10-1 2-3 1-2-1-2 1-2-1-.5-3-25 4z'
+]
+export function icon(i,melee=0){
+ const skin=i===3&&meleeMarks[melee]
+ const frame=skin?'0 0 64 18':'0 0 128 36'
+ return '<svg viewBox="'+frame+'" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+(skin||silhouettes[i])+'"/></svg>'
+}
 const put=(el,str)=>{if(el.textContent!==String(str))el.textContent=str}
 const compassNames=['N','NE','E','SE','S','SW','W','NW']
 export function instruments(L){
@@ -204,6 +216,7 @@ export function instruments(L){
   $('mapbox').classList.toggle('expanded',full)
  }
  const tape=$('tape'),ticks=[]
+ tape.replaceChildren()
  // Hide any graduation intruding on the centred bearing, including narrow
  // laptop and scaled windows. Only measure when layout dimensions change.
  let blank=16
@@ -237,18 +250,27 @@ export function instruments(L){
    put(pin,(degrees< -82?'◂ ':'')+(route?L('楼梯 ','Stairs '):'')+Math.ceil(dist)+' m'+(degrees>82?' ▸':''))
   }
  }
- let inventory=''
+ let inventory='',lastArmor=-1,observer=-1
  function vitals(p,watch,m,who){
   const health=$('health')
+  if(observer===p.id&&p.armor>lastArmor&&lastArmor>=0&&typeof matchMedia==='function'&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+   $('plateLine').animate?.([{filter:'brightness(2.25)'},{filter:'brightness(1)'}],{duration:440,easing:'ease-out'})
+  }
+  observer=p.id;lastArmor=p.armor
   put($('hp'),p.hp);put($('plate'),p.armor)
   health.classList.toggle('critical',p.hp<35)
-  $('hpLine').style.width=p.hp+'%';$('plateLine').style.width=p.armor/75*100+'%'
+  $('hpLine').style.width=p.hp+'%';$('plateLine').style.width=p.armor+'%'
   $('med').hidden=watch;put($('medCount'),m.med)
-  const key=watch?'spectate':m.owned?.join()+':'+m.rack?.join()+':'+p.weapon
+  const key=watch?'spectate':m.owned?.join()+':'+m.rack?.join()+':'+p.weapon+':'+(p.melee||0)
   if(key!==inventory){
    inventory=key
-   $('belt').innerHTML=watch?'':quickSlots(m).map((i,n)=>has(m,i)?'<div class="'+(i===p.weapon?'using':'')+'"><b>'+(n+1)+'</b>'+icon(i)+'</div>':'').join('')
+   $('belt').innerHTML=watch?'':quickSlots(m).map((i,n)=>has(m,i)?'<div class="'+(i===p.weapon?'using':'')+'"><b>'+(n+1)+'</b>'+icon(i,p.melee)+'</div>':'').join('')
   }
  }
- return {radar,compass,vitals}
+ function dispose(){
+  tapeSize.disconnect()
+  tape.replaceChildren()
+  for(const canvas of [bg,...plans||[]])canvas.width=canvas.height=0
+ }
+ return {radar,compass,vitals,dispose}
 }

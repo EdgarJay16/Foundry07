@@ -1,6 +1,7 @@
+export {armorCap} from './support.mjs'
 import {suppliesKit} from './support.mjs'
 import {guns} from './world.mjs'
-export const reserve=[60,192,75,0,140,36,30,216,144,100,24,36],armorCap=75,medCap=3,bagCap=10
+export const reserve=[60,192,75,0,140,36,30,216,144,100,24,36],medCap=3,bagCap=10
 export const sidearms=[2,11],isSidearm=i=>sidearms.includes(i)
 export const gunSlots=guns.map((_,i)=>i),primaries=gunSlots.filter(i=>!isSidearm(i)&&i!==3)
 export const firearms=primaries.concat(sidearms)
@@ -56,10 +57,11 @@ export function recoilScale(bits=0){
  return {vertical:brake*(bits&16?foregripScale:1),horizontal:brake*(bits&128?angledScale:1)}
 }
 export const recoil=(i,bits)=>guns[i].kick*recoilScale(bits).vertical
-export const gunSound=(i,bits)=>bits&32?'quiet':guns[i].id
+const meleeSounds=['blade','katana','pan','hammer']
+export const gunSound=(i,bits,skin=0)=>i===3?meleeSounds[skin]||'blade':bits&32?'quiet':guns[i].id
 export const capacity=(p,i=p.weapon)=>magazine(i,mask(p,i))
 export function freshLoadout(){
- return {owned:guns.map((_,i)=>i===3),rack:[-1,-1],mods:guns.map(()=>0),bag:[],plates:0,wraps:0,repairs:0,mags:guns.map((_,i)=>+(i===3)),ammo:guns.map(()=>0),med:0}
+ return {owned:guns.map((_,i)=>i===3),rack:[-1,-1],mods:guns.map(()=>0),bag:[],wraps:0,mags:guns.map((_,i)=>+(i===3)),ammo:guns.map(()=>0),med:0}
 }
 // Move a part atomically, returning any displaced part to the same backpack slot.
 // Removal of a loaded extension is rejected if its overflow cannot be carried.
@@ -88,7 +90,7 @@ export function mountPlan(p,i,t){
  return {result:'ok',draft}
 }
 export function newPack(p){
- return {x:p.x,y:p.y,z:p.z,t:5,contents:{gun:-1,rounds:guns.map(()=>0),med:0,parts:[],plates:0,wraps:0,repairs:0}}
+ return {x:p.x,y:p.y,z:p.z,t:5,contents:{gun:-1,rounds:guns.map(()=>0),med:0,parts:[],wraps:0}}
 }
 export function discard(p,kind,i){
  if(!Number.isInteger(i))return

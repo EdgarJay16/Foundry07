@@ -96,9 +96,8 @@ try{
  await take(7);assert.equal(c.p.weapon,5)
  await kit({type:'fit',i:5,t:9},'incompatible')
  c.u={fire:true};await until(()=>c.s.mags[5]===5);c.u={}
- await moveTo(x,73.8);await take(14);assert.equal(c.s.plates,1)
- await kit({type:'plate'});await until(()=>c.p.armor===35)
- assert.equal(c.s.plates,0)
+ await moveTo(x,73.8);await take(14);assert.equal(c.p.armor,75)
+ assert(!c.p.heal&&!c.p.use)
  console.log('PASS drop, duplicate rejection, search and re-equip, shotgun fire, field armor')
 }finally{
  clearInterval(timer);for(const p of seats)p.ws.close();server.kill()

@@ -1,4 +1,4 @@
-import {pumpRelease,twinRelease,shellBatch,launchShell,flyShell} from './shot-shell.mjs'
+import {pumpRelease,twinRelease,twinBore,shellBatch,launchShell,flyShell} from './shot-shell.mjs'
 import {contactEffects} from './contacts.mjs'
 import {guns} from './world.mjs'
 import {muzzleZ} from './furniture.mjs'
@@ -58,6 +58,7 @@ export function driftingDust(renderer,scene,center,clock,count){
   kernel.name='Foundry dust transport'
   mat.positionNode=positionLocal.add(positions.toAttribute())
   update=()=>renderer.compute(kernel)
+  update.dispose=()=>kernel.dispose()
  }else mat.positionNode=positionLocal.add(path)
  const motes=new T.InstancedMesh(new T.PlaneGeometry(.011,.022),mat,count)
  motes.frustumCulled=false;scene.add(motes)
@@ -100,7 +101,7 @@ export function effects(scene,arms,textures){
  const spike=new T.SpriteMaterial({map:burn,color:0xffd890,transparent:true,depthWrite:false})
  spike.color.multiplyScalar(3.2)
  const flare=new T.Sprite(spike);arms.add(flare);flare.visible=false
- let flash=0,blade=0,spent=0,lastReload=0
+ let flash=0,spent=0,lastReload=0
  const cases=[shell,longCase].map(shape=>{
   const batch=new T.InstancedMesh(shape,brass,10)
   batch.frustumCulled=false;arms.add(batch);batch.count=0
@@ -143,7 +144,7 @@ export function effects(scene,arms,textures){
   for(const mark of scars)mark.visible=false
   contacts.clear()
   for(const batch of cases)batch.count=0
-  casings.length=0;flash=blade=spent=lastReload=0;flare.visible=false
+  casings.length=0;flash=spent=lastReload=0;flare.visible=false
  }
  function eject(i,delay=0,chamber=0){
   if(casings.length>=10)casings.shift()
@@ -152,8 +153,7 @@ export function effects(scene,arms,textures){
   casings.push({t:-delay,i,hull,chamber,spin:hull?18+Math.random()*4:Math.random()*13+15,v})
  }
  function muzzle(i){
-  if(i===3)blade=.32
-  else{
+  if(i!==3){
    flash=.029;spike.rotation=Math.random()*6.28
    // The pump and manual bolt extract after the initial impulse. Both
    // barrels of a break action retain their shells until the hinge opens.
@@ -176,27 +176,23 @@ export function effects(scene,arms,textures){
   impact(m,0)
   m.extra?.forEach((hit,i)=>impact(hit,i+1))
  }
- function swing(dt,hand,weapon){
-  blade=Math.max(0,blade-dt)
-  if(weapon===3){
-   let motion=Math.sin(blade/.32*Math.PI)
-   hand.rotation.z-=motion*.98;hand.rotation.x-=motion*.78;hand.position.x-=.18*motion;hand.position.z-=motion*.27
-  }
- }
  function draw(dt,hand,weapon,ads,bits,reload=0,age,rounds){
-  if(weapon===10&&reload>=twinRelease&&lastReload<twinRelease){
+  // Spectator swaps and reconnects can start during the insertion stroke.
+  // Never re-eject the spent cases when the replacement is already seated.
+  if(weapon===10&&reload>=twinRelease&&reload<.47&&lastReload<twinRelease){
    const shells=Number.isInteger(rounds)?Math.max(0,Math.min(2,2-rounds)):spent
    for(let n=0;n<shells;n++)eject(weapon,dt,n)
    spent=0
   }
   // Only the extractor throws revolver cases, at the open yoke's
   // position. Leave the firing stroke itself free of slide ejecta.
-  if(weapon===11&&reload>=.326&&lastReload<.326){
+  if(weapon===11&&reload>=.326&&reload<.47&&lastReload<.326){
    for(let n=0;n<6;n++)eject(weapon,dt,n)
   }
   lastReload=weapon===10||weapon===11?reload:0
   flare.visible=flash>0
-  flare.position.set(0,.009,muzzleZ[weapon]-(bits&32?(weapon===2?.139:.19):bits&4?.073:.012)).applyQuaternion(hand.quaternion).add(hand.position)
+  const barrel=weapon===10?twinBore(rounds===0||spent>1?1:0):0
+  flare.position.set(barrel,.009,muzzleZ[weapon]-(bits&32?(weapon===2?.139:.19):bits&4?.073:.012)).applyQuaternion(hand.quaternion).add(hand.position)
   flare.scale.setScalar([.132,.091,.062,0,.098,.165,.174,.131,.079,.145,.181,.119][weapon]*(1-ads*.78)*(bits&32?.24:1))
   spike.opacity=Math.min(1,flash*40)*(.84-.49*ads)
   flash=Math.max(0,flash-dt)
@@ -246,7 +242,7 @@ export function effects(scene,arms,textures){
   }
   for(const b of cases)if(b.count)b.instanceMatrix.needsUpdate=true
  }
- return {onShot,muzzle,swing,draw,prime,clear,transient,tip:flare.position}
+ return {onShot,muzzle,draw,prime,clear,transient,tip:flare.position}
 }
 export function lightShafts(scene,lamps,vapor){
  const mat=new T.MeshBasicNodeMaterial({color:0xffbf71,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide})

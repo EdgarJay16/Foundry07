@@ -33,27 +33,51 @@ export function shellBatch(arms){
 
 // The TW-2 mesh holds two shells in one group. Only split the shared
 // index lists on the first partial reload, leaving the other round seated.
+// Keep the first chamber on the support-hand side. A top-off is visible
+// all the way from the pouch to the near barrel, including extraction.
+const firstChamber=-1
+export const twinBore=chamber=>(chamber===1?-firstChamber:firstChamber)*.023
+const casingSide=e=>e.i===10?Math.sign(twinBore(e.chamber)):1
 export function separateLiveRound(pair){
  const live=new T.Group()
  live.name='Retained shotshell'
- for(const obj of pair.children){
+ // A remote LOD bakes its colours into one mesh, whereas the close-up pair
+ // has a glTF group. Own the two small vertex sets here. Sharing attributes
+ // with the persistent GLB cache lets a departing stage free live buffers.
+ for(const obj of pair.isMesh?[pair]:pair.children){
   const source=obj.geometry,pos=source.attributes.position
   const half=sign=>{
    const geo=new T.BufferGeometry()
-   for(const [name,attr] of Object.entries(source.attributes))geo.setAttribute(name,attr)
-   geo.setIndex(new T.BufferAttribute(source.index.array.filter(i=>sign*pos.getX(i)>0),1))
+   const index=source.index.array.filter(i=>sign*pos.getX(i)>0)
+   const remap=new Int32Array(pos.count).fill(-1),vertices=[]
+   for(let j=0;j<index.length;j++){
+    const i=index[j]
+    if(remap[i]===-1)remap[i]=vertices.push(i)-1
+    index[j]=remap[i]
+   }
+   for(const [name,attr] of Object.entries(source.attributes)){
+    const n=attr.itemSize,array=attr.array,offset=attr.offset||0,stride=attr.data?.stride||n
+    const data=new array.constructor(vertices.length*n)
+    for(let j=0;j<vertices.length;j++){
+     const start=offset+vertices[j]*stride
+     for(let k=0;k<n;k++)data[j*n+k]=array[start+k]
+    }
+    geo.setAttribute(name,new T.BufferAttribute(data,n,attr.normalized))
+   }
+   geo.setIndex(new T.BufferAttribute(index,1))
    return geo
   }
-  const left=obj.clone()
-  left.geometry=half(-1);live.add(left)
-  obj.geometry=half(1)
+  const other=obj.clone(false)
+  other.geometry=half(-firstChamber);live.add(other)
+  if(pair.isMesh){other.position.set(0,0,0);other.quaternion.identity()}
+  obj.geometry=half(firstChamber)
  }
  pair.parent.add(live)
  return live
 }
 
 export function launchShell(e,gun){
- const twin=e.i===10,side=e.chamber===1?-1:1
+ const twin=e.i===10,side=casingSide(e)
  const port=new T.Vector3(.052,.014,.033)
  const axis=gun.quaternion.clone()
  if(twin){
@@ -74,7 +98,7 @@ export function launchShell(e,gun){
  e.axis=axis
 }
 export function flyShell(obj,e,t){
- const twin=e.i===10,side=e.chamber===1?-1:1
+ const twin=e.i===10,side=casingSide(e)
  obj.position.copy(e.origin).addScaledVector(e.v,t)
  obj.position.y-=4.905*t*t
  const spin=twin?Math.max(0,t-.038):t

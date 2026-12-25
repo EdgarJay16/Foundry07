@@ -106,15 +106,14 @@ export function lootFor(seed){
  const r=rng(seed),layout=train?railLoot(seed,r):new Array(loot.length)
  const weapon=deck(weaponTypes.filter(t=>t>=0),r)
  const part=deck(attachments.map(a=>a.id),r)
- const supply=deck([3,3,3,4,4,14,14,14,16,16,17],r)
+ const supply=deck([3,3,3,4,4,16,16],r)
  if(!train)for(const group of sectors.values()){
   const ids=shuffle(group.slice(),r)
-  // Preserve the original medical / armor density. Thin each combat
-  // category independently, leaving empty anchors rather than extra meds.
+  // Same heal density. Seven draws replace eleven with three single plates instead of seven.
   const count=Math.max(1,Math.round(ids.length*(.185+.038*r())))
   const extras=Math.max(1,Math.round(ids.length*(.168+.047*r())))
   const ammo=Math.round(ids.length*(.042+.019*r()))
-  const n=count+extras+ammo+Math.round(ids.length*(.261+.049*r()))
+  const n=count+extras+ammo+Math.round(ids.length*(.261+.049*r())*7/11)
   for(let i=0;i<ids.length;i++){
    const j=ids[i],t=i<count?weapon():i<count+extras?part():i<count+extras+ammo?2:supply()
    layout[j]={...loot[j],t,inactive:i>=n}

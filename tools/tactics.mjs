@@ -43,7 +43,7 @@ try{
    if(q.bits)geared.add(q.id)
    if(q.hp<100)damaged.add(q.id)
    if(Math.abs(q.peek)>.35)leaned.add(q.id)
-   if(q.plating)plates.add(q.id)
+   if(q.armor>50)plates.add(q.id)
    if(q.rounds!==undefined)assert(q.rounds>=0&&q.rounds<=magazine(q.weapon,q.bits))
    if(q.hp&&q.weapon!==3)used.add(guns[q.weapon].name)
    for(let a of attachments)if(q.bits&a.bit)assert(a.allow.includes(q.weapon))

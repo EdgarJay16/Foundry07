@@ -43,7 +43,7 @@ try{
  assert.equal((await fetch(url+'/cloud/report.mjs')).status,404)
  assert.equal((await fetch(url+'/cloud-info.mjs')).status,200)
  let files=0
- for(const path of readdirSync(join(cwd,'public'),{recursive:true}).filter(x=>/\.(m?js|css|glb|jpg|png|wav)$/.test(x))){
+ for(const path of readdirSync(join(cwd,'public'),{recursive:true}).filter(x=>/\.(m?js|css|glb|jpg|png|wav|mp3)$/.test(x))){
   const response=await fetch(url+'/'+path.replaceAll('\\','/'))
   assert.equal(response.status,200,path)
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),readFileSync(join(cwd,'public',path)),path)

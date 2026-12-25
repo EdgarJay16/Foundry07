@@ -55,6 +55,12 @@ dialog{background:#121d23f7;color:white;border:1px solid #586369;width:37rem;max
 #cross.glassAim{width:clamp(2px,.32vh,4px);height:clamp(2px,.32vh,4px);background:#ffaf75;box-shadow:0 0 2px #ff5323,0 0 5px #e03a13}
 #cross .glass{display:none;position:absolute;left:50%;top:50%;width:9.5vh;height:9.5vh;transform:translate(-50%,-50%) rotate(var(--axis,0rad));pointer-events:none}
 #cross .glass g{display:none}
+#cross.hasScope .glass{width:39.2vh;height:39.2vh}
+#cross.hasPrism .glass{width:18vh;height:18vh}
+#cross .scope path{vector-effect:non-scaling-stroke;stroke-width:clamp(1px,.122vh,1.7px)}
+#cross .scope path+path{stroke-width:clamp(2px,.27vh,3.4px)}
+#cross .prism path{vector-effect:non-scaling-stroke;stroke-width:clamp(1px,.19vh,2.4px)}
+#cross .prism path+path{stroke-width:clamp(1px,.135vh,2px)}
 #cross.glassAim .glass,#cross.hasPrism .prism,#cross.hasScope .scope{display:block}
 #cross .prism{stroke:#ff572e;opacity:.88;filter:drop-shadow(0 0 1px #6f0f00)}
 #cross .scope{stroke:#13100e;stroke-width:1.14;filter:drop-shadow(0 0 .65px #f9ede1a3)}
@@ -140,7 +146,7 @@ dialog input[type=range]{padding:.31rem 0}
 .condition{display:flex;align-items:center}
 #health .hp{height:.5rem;margin-top:.28rem}
 .hp i,.armour i{transition:width .16s ease-out}
-.armour{height:.33rem;mask-image:linear-gradient(to right,#000 32%,transparent 32% 34%,#000 34% 66%,transparent 66% 68%,#000 68%)}
+.armour{height:.33rem;mask-image:linear-gradient(to right,#000 24.2%,transparent 24.2% 25.8%,#000 25.8% 49.2%,transparent 49.2% 50.8%,#000 50.8% 74.2%,transparent 74.2% 75.8%,#000 75.8%)}
 .critical .hp i{background:#fd7446;animation:pulse .55s ease-in-out infinite alternate}
 @keyframes pulse{to{opacity:.55}}
 #feed div,#message:not(:empty){animation:enter .17s ease-out}
@@ -250,14 +256,14 @@ dialog input[type=range]{padding:.31rem 0}
 #wheel,#flight{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
 #wheel{width:clamp(300px,53vh,528px);aspect-ratio:1;z-index:10;filter:drop-shadow(0 8px 24px #050b1377);font-size:clamp(11px,1.57vh,16px);text-shadow:none}
 #wheel .dose,#wheel .dose>svg{position:absolute;inset:0;width:100%;height:100%}
-#wheel .dose{transform:rotate(calc(var(--i)*90deg));color:#f0f4f8}
+#wheel .dose{transform:rotate(calc(var(--i)*180deg));color:#f0f4f8}
 #wheel .dose>svg{fill:#101d26eb;stroke:#e8f2f645;stroke-width:.38}
 #wheel .dose.muted{color:#93a3ad}
 #wheel .chosen>svg{fill:#e9a448;stroke:#ffd295}
 #wheel .chosen{color:#1b1e20}
 #wheel .muted.chosen{color:white}
 #wheel .muted.chosen>svg{fill:#47505a;stroke:#d5e0e6}
-#wheel .dose>div,.wheelCore{position:absolute;display:grid;justify-items:center;align-content:center;gap:.26em;left:50%;top:16%;transform:translate(-50%,-50%) rotate(calc(var(--i)*-90deg));white-space:nowrap}
+#wheel .dose>div,.wheelCore{position:absolute;display:grid;justify-items:center;align-content:center;gap:.26em;left:50%;top:16%;transform:translate(-50%,-50%) rotate(calc(var(--i)*-180deg));white-space:nowrap}
 #wheel .dose div svg,.supplyIcon svg{fill:none;stroke:currentColor;stroke-width:2;width:2.15em;height:2.15em;stroke-linejoin:round}
 #wheel .dose span,.wheelCore strong{font-family:Consolas,monospace}
 .wheelCore{top:50%;width:41%;height:41%;transform:translate(-50%,-50%);background:#0d171fee;border-radius:50%;border:1px solid #d6e6ed41;color:#e6eef0}

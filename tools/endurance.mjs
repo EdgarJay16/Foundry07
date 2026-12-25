@@ -71,7 +71,6 @@ function input(){
   let near=lootFor(s.seed).map((o,i)=>({o,i,d:distance(o,p)})).filter(k=>s.items[k.i]==='1'&&(p.weapon!==3||gunFor(k.o.t)>=0)).sort((a,b)=>a.d-b.d)
   if(near[0]?.d<2.3)send({type:'take',i:near[0].i})
   if(p.hp<=76&&!eye&&(s.med||s.wraps))send({type:s.med?'heal':'wrap'})
-  else if(p.armor<50&&!eye&&(s.plates||s.repairs))send({type:s.plates?'plate':'repair'})
   if(p.weapon===2&&(s.ammo[1]||s.mags[1]))send({type:'weapon',i:1})
   if(!s.mags[p.weapon]&&p.weapon!==3)send({type:'reload'})
   if(!way.length||t>actionTime){

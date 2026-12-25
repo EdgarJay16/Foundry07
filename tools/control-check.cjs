@@ -130,7 +130,7 @@ module.exports=async(page,log,capture,wait,sleep)=>{
  assert(await hotkey('Space',{repeat:true}))
  assert(!(await sample()).jump)
  assert(await page.evaluate(()=>!window.dispatchEvent(new WheelEvent('wheel',{deltaY:110,ctrlKey:true,cancelable:true}))))
- assert.equal(await page.evaluate(()=>outgoing.filter(m=>['plate','heal','weapon','take','reload'].includes(m.type)).length),0)
+ assert.equal(await page.evaluate(()=>outgoing.filter(m=>['wrap','heal','weapon','take','reload'].includes(m.type)).length),0)
  log({test:'48 modified keys, both lean keys, four stance orders, blur with fire held, wheel and repeat',pass:true})
  await down('w');await down('q');await press('Tab')
  await wait(()=>document.querySelector('#backpack').open)

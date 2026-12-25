@@ -1,5 +1,25 @@
 // Only the server selects the final reward and grants ownership.
 export const cap=20
+export const renamePrice=100
+export const maxFriends=80
+export const maxParty=8
+export const maxRequests=24
+// The array index is also the third-person replica's melee appearance.
+export function meleeTitle(L,id){
+ const entry=meleeSkins[id]||meleeSkins[0]
+ return L(entry[1],entry[2])
+}
+export const meleeSkins=[
+ ['knife','战术刀','Combat knife',0],
+ ['katana','武士刀','Katana',380],
+ ['pan','平底锅','Frying pan',180],
+ ['hammer','玩具充气锤','Inflatable hammer',260]
+]
+export const normalizeNickname=value=>{
+ if(typeof value!=='string')return ''
+ const text=value.normalize('NFKC').trim()
+ return /^[a-zA-Z0-9_\u4e00-\u9fff]{2,14}$/.test(text)&&/[^_]/.test(text)?text:''
+}
 export const threshold=level=>Math.round((level-1)*(140+10*level))
 export function levelAt(xp){
  let level=1

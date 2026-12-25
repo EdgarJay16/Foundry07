@@ -3,7 +3,7 @@ import argparse, base64, gzip, json, posixpath, re
 from pathlib import Path
 
 base = Path(__file__).resolve().parents[1]
-mime = {'.wav':'audio/wav', '.glb':'model/gltf-binary', '.png':'image/png', '.jpg':'image/jpeg'}
+mime = {'.mp3':'audio/mpeg', '.wav':'audio/wav', '.glb':'model/gltf-binary', '.png':'image/png', '.jpg':'image/jpeg'}
 style_link = re.compile(r'<link rel="stylesheet" href="([A-Za-z0-9_./-]+\.css)">')
 
 def read(p):
@@ -28,7 +28,7 @@ def simulation(root):
                       if line.startswith('import ') and ('./public/' in line or './navigation' in line))
     body=s[s.index('const num='):s.index("io.on('error'")]
     body=replace(body,'setInterval(()=>{','const timer=setInterval(()=>{')
-    body=replace(body,"if(m.type==='create'){","if(m.type==='create'&&ws.owner){")
+    body=replace(body,"if(m.type==='create'){\n    let code;do{","if(m.type==='create'&&ws.owner){\n    let code;do{")
     # PeerJS must advertise the same code as the single local referee. The
     # Node code allocator also handles other rooms, which don't exist here.
     start=body.index('let code;do{')
@@ -45,6 +45,7 @@ export function referee(roomCode){
  if(!/^[A-F0-9]{6}$/.test(roomCode)||isSchoolCode(roomCode)!==school||isTrainCode(roomCode)!==train)throw Error('Invalid room code')
  // A peer referee is untrusted for account earnings. It owns only the match.
  const settle=()=>{},beginSeries=()=>{},recordDeath=()=>{},recordActivity=()=>{}
+ const creationError=()=>null,reserveGroup=()=>{},reservedElsewhere=()=>false,boardingCount=()=>0,announceRoom=()=>0
  const io={on(_,cb){this.accept=cb}},rooms=new Map(),dt=1/30,speed=1
  // Only the local owner creates the room. Reject any remote reservation.
  rooms.reserve=()=>false
@@ -61,7 +62,7 @@ def client(s):
     s=replace(s,"if(sessionStorage.f07&&!linkedRoom){","if(sessionStorage.f07owner==='1')sessionStorage.removeItem('f07')\nif(sessionStorage.f07&&!linkedRoom){")
     s=replace(s,"else notify(L('无法连接到服务器','Server unavailable'))","else notify(ws.reason||L('连接失败，请确认房主在线及房间码','Check host and code'))")
     # On file:// a six-character code, not an origin-relative invite URL, is
-    # copied. A cross-map join reloads the same file with the other map selected.
+    # copied. Cross-map joins now reuse the shared base and device.
     s=replace(s,"let linkedRoom=webPlay?linkTarget(location.href,location.origin):''", """let linkedRoom=webPlay?linkTarget(location.href,location.origin):(/^#join=([A-F0-9]{6})$/i.exec(location.hash)?.[1]?.toUpperCase()||'')
 if(!webPlay&&linkedRoom){
  try{history.replaceState(null,'',location.href.split('#')[0])}catch{}
@@ -94,9 +95,9 @@ def sources(root, site=False):
     modules['navigation.mjs']=read(root/'navigation.mjs').replace('./public/','./')
     modules['portable-core.mjs']=simulation(root)
     modules['portable.mjs']=read(root/'tools/portable.mjs')
-    modules['game.mjs']=replace(client(modules['game.mjs']),"careerPanel(L,dresser,webPlay&&!friendHome)","careerPanel(L,dresser,false)")
-    home=replace(modules['operations.mjs'],'创建房间后，点击房间码即可邀请好友。','创建或加入即通过公共信令建立直连，对方可能看到你的网络地址。')
-    modules['operations.mjs']=replace(home,'Create a room and click its code to invite friends.','Rooms use public signaling. Peers may see your IP address.')
+    modules['game.mjs']=replace(client(modules['game.mjs']),"careerPanel(L,dresser,webPlay&&!friendHome,","careerPanel(L,dresser,false,")
+    home=replace(modules['operations.mjs'],'点击房间码可复制邀请链接。','创建或加入即通过公共信令建立直连，对方可能看到你的网络地址。')
+    modules['operations.mjs']=replace(home,'Click your room code to copy an invitation.','Rooms use public signaling. Peers may see your IP address.')
     html=styles(public, read(public/'index.html'),site)
     if site:
         return modules,html

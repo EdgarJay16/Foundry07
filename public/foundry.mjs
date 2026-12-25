@@ -176,7 +176,7 @@ function stencilSheet(lite){
  map.colorSpace=T.SRGBColorSpace;map.anisotropy=lite?2:8
  return new T.MeshStandardNodeMaterial({map,roughness:.87,metalness:.08,alphaTest:.43,vertexColors:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
 }
-export function build(scene,mats,lite=false,shadowResolution=1536){
+export function build(scene,mats,lite=false,shadowResolution=1536,horizon=-Infinity){
  // Smooth folded ribs in the low preset. With unshadowed light a square
  // cross-section showed hot side faces through every other screen pixel.
  // Preserve the edge line in the silhouette without six faces per rib.
@@ -192,7 +192,8 @@ export function build(scene,mats,lite=false,shadowResolution=1536){
   }
  }
  const stencils=[]
- if(typeof document!=='undefined'&&typeof Path2D!=='undefined'){
+ // Yard stencils stop below seven metres, including their full height.
+ if(horizon<7&&typeof document!=='undefined'&&typeof Path2D!=='undefined'){
   // One material and one merged draw for every stencil in the yard.
   mats={...mats,ink:stencilSheet(lite)}
   for(let j=0;j<6;j++){
@@ -221,7 +222,19 @@ export function build(scene,mats,lite=false,shadowResolution=1536){
  }
  const cube=new T.BoxGeometry(1,1,1),pipe=tube(lite?6:10),tiny=tube(lite?4:6),tubes=new Map()
  const v=V(),a=V(),lineA=V(),delta=V(),rotation=new T.Quaternion()
+ // For the raised firing range, drop only entire components hidden by
+ // the four solid walls. A rotated girder, irregular chimney or tall tower
+ // keeps *all* vertices if even one corner clears the conservative bound.
+ const bounds=new T.Box3(),transform=new T.Matrix4(),axisScale=V(),origin=V()
  function emit(g,c,x,y,z,w,h,d,rot,kind){
+  if(horizon!==-Infinity){
+   if(!g.boundingBox)g.computeBoundingBox()
+   const box=g.boundingBox
+   const top=rot&&typeof rot!=='number'
+    ?bounds.copy(box).applyMatrix4(transform.compose(origin,rot,axisScale.set(w,h,d))).max.y
+    :Math.max(box.min.y*h,box.max.y*h)
+   if(y+top<horizon)return
+  }
   kind??=c==='crete'?'concrete':c==='brick'?'brick':['light','cyan','beacon'].includes(c)?'bulb':c==='glass'?'glass':'metal'
   const buried=y<0&&kind!=='floor'
   // Merge more solid batches on low-end drivers. Separate small trim
@@ -381,7 +394,9 @@ export function build(scene,mats,lite=false,shadowResolution=1536){
    near=false
    continue
   }
-  if(!b.mat)continue
+  // A direct range restart may already have installed its collision
+  // walls. Its panel renderer, not this skyline, owns their visible mesh.
+  if(!b.mat||horizon!==-Infinity&&b.tag==='baffle')continue
   let {x,y,z,w,h,d,tag,mat}=b
   if(tag==='tunnel'){emit(soffit,mat,x,y,z,w,h,d);continue}
   // Raise the beam caps clear of the fascia on the lightweight mesh too.

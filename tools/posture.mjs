@@ -2,6 +2,7 @@
 import * as T from 'three/webgpu'
 import {GLTFLoader} from '../public/vendor/GLTFLoader.js'
 import {actor,firstPerson} from '../public/rig.mjs'
+import {levelWeapon} from '../public/weapon-actions.mjs'
 import {install} from '../public/furniture.mjs'
 import {guns,floor} from '../public/world.mjs'
 import {MotionBuffer} from '../public/network.mjs'
@@ -252,8 +253,7 @@ for(const [id,gun] of weapons.entries()){
   const ads=n>35&&n<=80?1:0,reload=n<90?0:(n-90)/89,loading=Math.sin(reload*Math.PI)
   if(n===3)hands.shot(id)
   Object.assign(state,{weapon:id,ads,reload,loading})
-  gun.position.set((id===2?.151:.182)*(1-ads),-(id===2?.152:.182)*(1-ads)-(id===2?.039:.079)*ads-.12*loading,-.419+.057*ads)
-  gun.rotation.set(-.47*loading,(1-ads)*.098+.31*loading,-.08*(1-ads)-loading*.72+(id===3?-.65:0))
+  levelWeapon(gun,id,state.bits,ads)
   hands.update(state,1/60,time+=1/60,gun)
   finite(armBones)
   if(id===6&&n<90){

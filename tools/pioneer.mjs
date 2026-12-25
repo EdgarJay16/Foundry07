@@ -9,13 +9,13 @@ import {supplies,transfer,entries,fallen} from '../public/arsenal.mjs'
 import {normalizeLook,looks} from '../public/outfit.mjs'
 const random=rng(46264),seeds=[],spawns=new Set(),rounds=Number(process.argv[2]||300)
 const all=new Map(),first=guns.map(()=>0)
-let worst=0,short=Infinity,maxDup=0,occluded=0,types=[...weaponTypes.filter(t=>t!==-1),...attachments.map(a=>a.id),2,3,4,14,16,17]
+let worst=0,short=Infinity,maxDup=0,occluded=0,types=[...weaponTypes.filter(t=>t!==-1),...attachments.map(a=>a.id),2,3,4,16]
 const anchors=JSON.stringify(loot)
 for(let i=0;i<rounds;i++){
  const seed=Math.floor(4294967295*random())+1,layout=lootFor(seed)
  const live=layout.filter(l=>!l.inactive)
  assert(layout.length===loot.length)
- assert(live.length>layout.length*.66&&live.length<layout.length*.8)
+ assert(live.length>layout.length*.55&&live.length<layout.length*.74)
  const typesSeen=new Set(live.map(l=>l.t))
  assert(types.every(t=>typesSeen.has(t)))
  const count=new Map()
@@ -60,7 +60,7 @@ for(let i=0;i<looks.length;i++){
 const acquire=(p,t)=>{const l={t};const a=supplies(p,l);assert(a);transfer(p,l,a)}
 const kit=()=>({...freshLoadout(),armor:0,hp:100})
 const p=kit(),q=kit()
-for(const t of [18,19,21,22,23,9,12,14,4,17])acquire(p,t)
+for(const t of [18,19,21,22,23,9,12,3,4,16])acquire(p,t)
 for(const t of [21,22,23])assert(!p.bag.includes(t),'part fitted on pickup')
 assert.equal(p.mods[6],448)
 assert.equal(reloadTime(6,p.mods[6]),guns[6].load*.78)
@@ -82,7 +82,7 @@ assert(!supplies(q,pack,'a7'))
 assert.equal(JSON.stringify(pack),before)
 take('g7');take('g6');assert(q.owned[7]&&q.owned[6]);assert.equal(q.mods[6],0)
 assert.equal(q.ammo[6],15);assert.equal(q.ammo[7],216)
-take('med');assert.equal(q.med,1);assert.equal(pack.contents.repairs,1)
+take('med');assert.equal(q.med,1);assert.equal(pack.contents.wraps,1)
 for(const walk of [true,false]){
  const a={x:-100,y:0,z:93,vy:0,peek:0,crouch:0,vx:0,vz:0,drop:null},b=predicted(a)
  const v=[],release=[]

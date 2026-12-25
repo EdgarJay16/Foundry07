@@ -4,6 +4,7 @@ import * as T from 'three/webgpu'
 import {readFile} from 'node:fs/promises'
 import {GLTFLoader} from '../public/vendor/GLTFLoader.js'
 import {actor,firstPerson} from '../public/rig.mjs'
+import {levelWeapon} from '../public/weapon-actions.mjs'
 import {applyViewKick} from '../public/shot-motion.mjs'
 import {pumpRelease,twinRelease} from '../public/shot-shell.mjs'
 import {effects} from '../public/effects.mjs'
@@ -13,7 +14,7 @@ import {part,primaries,recoilScale,sightRate} from '../public/loadout.mjs'
 import {comparison} from '../public/gear.mjs'
 import {WeaponRecoil,handling,movementSpread,pumpPull} from '../public/recoil.mjs'
 import {GunMotion} from '../public/gun-motion.mjs'
-import {DamageLabels,HitMarker} from '../public/hit-marker.mjs'
+import {DamageLabels,HitMarker,strikeDelayMs} from '../public/hit-marker.mjs'
 import {start,lobby,fire} from './authority.mjs'
 
 const close=(a,b,tol=1e-7)=>assert(Math.abs(a-b)<tol,a+' != '+b)
@@ -88,7 +89,7 @@ assert(movementSpread(7,1,0,.15)>movementSpread(1,1,0,.15))
 assert(movementSpread(1,1,0,.15)>movementSpread(8,1,0,.15))
 close(pumpPull(.68*.45),.074)
 close(pumpPull(.68*.85),0)
-console.log('PASS 10 guns at 30/45/60/90/144 Hz, ADS, attachments, counter-steering, equip and duplicate confirmations')
+console.log('PASS 11 guns at 30/45/60/90/144 Hz, ADS, attachments, counter-steering, equip and duplicate confirmations')
 
 // Compare the same trigger sequence with and without grips, including
 // sustained fire at the climb limit. A grip must not change the other axis.
@@ -241,6 +242,13 @@ hud.push(hit)
 const follow=hud.step(.11,0)
 assert(follow.kill.radius>kill.kill.radius+10&&follow.hit)
 assert.deepEqual(hud.step(.42,0),{kill:null,hit:null})
+// A delayed confirmation never adds another wind-up. Gun marks stay immediate.
+for(const [ms,expected] of [[0,100],[40,60],[100,0],[215,0]]){
+ assert.equal(strikeDelayMs({swing:22},22,2100,2000+ms),expected)
+ assert.equal(strikeDelayMs({swing:21},22,2100,2000+ms),0)
+ assert.equal(strikeDelayMs({amount:74},22,2100,2000+ms),0)
+}
+assert.equal(strikeDelayMs({swing:3},0,0,300,true),100)
 console.log('PASS ground misses, shield break, multi-target pellets, fatal headshot, exact damage and marker lifetime')
 
 // Exercise the actual three.js instancing, GLB nodes, muzzle sockets and IK.
@@ -286,12 +294,20 @@ fx.draw(.05,hand,5,1,0,0,pumpRelease+.05)
 const next=position(0)
 assert(next.x>origin.x+.06&&next.y>origin.y+.035&&next.distanceTo(origin)<.11)
 hand.position.set(0,0,0);fx.clear()
-fx.muzzle(10);fx.muzzle(10);fx.draw(1/60,hand,10,0,0)
+fx.muzzle(10);fx.draw(1/60,hand,10,0,0)
+close(fx.tip.x,-.023)
+fx.muzzle(10);fx.draw(1/60,hand,10,0,0)
+close(fx.tip.x,.023)
 assert.equal(casings(),0)
 fx.draw(.05,hand,10,0,0,twinRelease)
 assert.equal(hulls.count,2);assert.equal(casings(),2)
 assert(position(0).distanceTo(position(1))>.04)
 fx.draw(.04,hand,10,0,0,.35);assert.equal(casings(),2);fx.clear()
+for(const i of [10,11]){
+ fx.draw(1/60,hand,i,0,0,.74,undefined,0)
+ assert.equal(casings(),0,'late snapshot must not eject cases')
+ fx.clear()
+}
 fx.muzzle(11);fx.draw(.01,hand,11,0,0,0)
 assert.equal(casings(),0,'revolver retains its cases until the extractor stroke')
 fx.draw(.01,hand,11,0,0,.30);assert.equal(casings(),0)
@@ -424,9 +440,7 @@ for(const rounds of [1,0]){
  for(let j=0;j<=200;j++){
   const t=pose.reload=j/200
   pose.loading=Math.sin(t*Math.PI)
-  const loading=pose.loading
-  gun.position.set(.182,-.182-.12*loading,-.419)
-  gun.rotation.set(-.47*loading,.098+.31*loading,-.08-loading*.72)
+  levelWeapon(gun,10,pose.bits,pose.ads)
   hands.update(pose,.0102,time+=.0102,gun)
   fx.draw(.0102,gun,10,0,0,t,undefined,rounds)
   const kept=gun.getObjectByName('Retained shotshell')

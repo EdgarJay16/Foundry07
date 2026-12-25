@@ -1,11 +1,12 @@
 import {train,school,outsideZone,capacity as seats,isSchoolCode,isTrainCode,stageSeconds,matchSeconds,levelOf,floorOrder,evacuation,floorGuide} from './public/arena.mjs'
 import {child,Rooms,route} from './arena-host.mjs'
 import {createCareer,beginSeries,finishSeries,recordDeath,recordActivity} from './ws/career.mjs'
+import {creationError,reserveGroup,reservedElsewhere,boardingCount,announceRoom} from './ws/career-boarding.mjs'
 import {lootFor} from './public/distribution.mjs'
 import {encodeSnapshot,wireVersion} from './public/wire.mjs'
 import {normalizeLook} from './public/outfit.mjs'
 import {flightPlan,advance} from './public/deploy.mjs'
-import {groundPlate,interrupt,beginUse,advanceUse,itemAction,suppliesKit} from './public/support.mjs'
+import {spawnArmor,isPlate,interrupt,beginUse,advanceUse,itemAction,suppliesKit} from './public/support.mjs'
 import {reloadTime,part,mask,capacity,fit,mountPlan,discard,freshLoadout,armorCap,attachments,gunFor,primaries,firearms,isSidearm,quickSlots,slots} from './public/loadout.mjs'
 import http from 'node:http'
 import {createReadStream,statSync} from 'node:fs'
@@ -23,7 +24,7 @@ if(cloud&&privateHost)throw Error('Conflicting hosting modes')
 const career=createCareer({child,cloud,privateHost})
 const settle=(room,abandoned=false)=>finishSeries(room,school?'school':train?'train':'foundry',career,abandoned)
 const root=fileURLToPath(new URL('./public/',import.meta.url))
-const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.css':'text/css','.wav':'audio/wav'}
+const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.css':'text/css','.wav':'audio/wav','.mp3':'audio/mpeg'}
 export const server=http.createServer((req,res)=>{
  if(career.handle?.(req,res))return
  if(cloud&&cloud.handle(req,res))return
@@ -40,9 +41,25 @@ export const server=http.createServer((req,res)=>{
  if(cloud)headers.Vary='Accept-Encoding'
  if(compressed){headers['Content-Encoding']='gzip';f+='.gz'}
  if(req.headers['if-none-match']===etag){res.writeHead(304,headers).end();return}
- res.writeHead(200,{...headers,'Content-Type':type,'Content-Length':compressed?compressed.size:info.size})
+ let span
+ if(type==='audio/mpeg'){
+  headers['Accept-Ranges']='bytes'
+  if(req.headers.range&&!req.headers['if-range']){
+   const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range)
+   if(m&&(m[1]||m[2])){
+    const start=m[1]?+m[1]:Math.max(info.size-Number(m[2]),0)
+    const end=m[1]&&m[2]?Math.min(+m[2],info.size-1):info.size-1
+    if(start>end){res.writeHead(416,{...headers,'Content-Range':'bytes */'+info.size}).end();return}
+    span={start,end}
+    headers['Content-Range']='bytes '+start+'-'+end+'/'+info.size
+   }
+  }
+ }
+ res.writeHead(span?206:200,{...headers,'Content-Type':type,'Content-Length':span?span.end-span.start+1:compressed?compressed.size:info.size})
  if(req.method==='HEAD'){res.end();return}
- createReadStream(f).on('error',()=>res.destroy()).pipe(res)
+ const read=createReadStream(f,span)
+ res.once('close',()=>read.destroy())
+ read.on('error',()=>res.destroy()).pipe(res)
 })
 const io=new WebSocketServer({server,maxPayload:2048,verifyClient:cloud?info=>cloud.verify(info,io.clients.size):privateHost?({origin,req})=>{
  const host='127.0.0.1:'+server.address().port
@@ -62,7 +79,7 @@ const empty=()=>({x:0,z:0,yaw:0,pitch:0})
 const botNames=['ARGON','VESPER','CINDER','LARCH','QUARTZ','KITE','FALCON','ORBIT']
 const rnum=(a,b)=>a+Math.random()*(b-a)
 function reset(p){
- Object.assign(p,spawns[p.id],{hp:100,armor:0,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,plating:false,plateSite:null,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,moveCone:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})
+ Object.assign(p,spawns[p.id],{hp:100,armor:spawnArmor,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,moveCone:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})
  delete p.climb;p.patrol=null;p.memory=null;p.lastHeard=-99;p.lostAt=-99;p.lastReport=-99;p.noise=null;p.underFire=-99;p.evade=0;p.stuckTime=0;p.switchAfter=0
  p.lateral=0;p.forward=1
  if(p.bot){p.route=[];p.targetError=[0,0];p.lootNext=0;p.side=p.id%2?1:-1}
@@ -70,6 +87,7 @@ function reset(p){
 function broadcast(r,m){for(let p of r.players)send(p.ws,m)}
 function action(r,kind,data={}){broadcast(r,{event:kind,...data})}
 function lobby(r){
+ r.trip=null
  r.warm=null
  if(train){
   r.scores=[0,0];r.duelRound=0;r.totals=[{},{}];r.pause=0;r.elapsed=0;r.lastWin=null
@@ -85,8 +103,8 @@ function requestStart(r){
  if(r.warm)return
  if(!r.players.some(p=>p.ws?.readyGate))return start(r)
  const id=r.gateSerial=(r.gateSerial||0)+1
- r.warm={id,until:Date.now()+30000}
- r.zone.warm={id,total:r.players.length,ready:0,left:30}
+ r.warm={id,until:Date.now()+90000}
+ r.zone.warm={id,total:r.players.length,ready:0,left:90}
  r.snapshotDue=0
 }
 function checkStart(r){
@@ -162,23 +180,6 @@ function collect(r,p,i,l,add){
  p.nGrab++
  send(p.ws,{event:'grab',t:l.t,add,i})
 }
-function fitPlate(p,i){
- if(p.load||p.input.fire||p.drop||p.search||p.heal||p.armor>=armorCap)return 'busy'
- p.plateSite=i;p.use=groundPlate.type;p.heal=groundPlate.duration;p.plating=true
- p.sight=0;p.ads=false
- send(p.ws,{event:'plating',kind:p.use})
- return 'ok'
-}
-function advancePlate(r,p,u){
- const i=p.plateSite,l=Number.isInteger(i)&&itemAt(r,i)
- // No reservation: if two players race, only the first valid completion
- // can consume this world item. Cancel without spending on hits or departure.
- if(!l||l.t!==3||!r.items[i]||!p.hp||!inReach(p,l,2.85)||u.fire)return interrupt(p)
- if((p.heal-=dt)>1e-7)return
- const add=supplies(p,l)
- interrupt(p)
- if(add)collect(r,p,i,l,add)
-}
 function interact(r,p,i,sweep=false,pack){
  if(p.drop||p.search||p.heal)return
  if(i===undefined)i=options(p,p,r.items,r.drops,-1,r.loot).find(v=>v.add)?.i
@@ -188,7 +189,6 @@ function interact(r,p,i,sweep=false,pack){
  if(!inReach(p,l,2.85))return
  const add=supplies(p,l)
  if(!add)return
- if(l.t===3)return sweep?undefined:fitPlate(p,i)
  if(l.t===5){
   if(!p.load)p.search={i,left:searchTime,started:r.time,active:false,pack:l.pack}
  }else if(!sweep||add.gun<0)collect(r,p,i,l,add)
@@ -253,7 +253,7 @@ function inventory(r,p,m){
  const item=itemAction(m.type)
  if(item){
   const result=beginUse(p,item)
-  if(result==='ok')send(p.ws,{event:p.plating?'plating':'healing',kind:item.type})
+  if(result==='ok')send(p.ws,{event:'healing',kind:item.type})
   return result
  }
  if(m.type==='loot'){
@@ -274,7 +274,7 @@ function inventory(r,p,m){
    p.inventoryNext=r.time+.09
    return 'ok'
   }
-  if(l.t===3)return p.armor>=armorCap?'reserve':fitPlate(p,m.i)
+  if(isPlate(l.t)&&p.armor>=armorCap)return 'reserve'
   let add=supplies(p,l,m.key)
   if(!add&&firearms.includes(m.swap)&&has(p,m.swap)){
    // Validate every precondition before detaching a weapon. The old gun,
@@ -399,8 +399,7 @@ function supplyGoal(r,p){
    if(p.weapon===3)weight=isSidearm(g)?3:0
    else if(!isSidearm(g)&&primaries.filter(i=>has(p,i)).length<2)weight=isSidearm(p.weapon)?-4:3
   }else if(p.weapon!==3){
-   if(l.t===3&&p.armor<45)weight=-3
-   else if((l.t===14||l.t===17)&&!p.repairs&&!p.plates)weight=p.armor<40?-1:2
+   if(isPlate(l.t)&&p.armor<armorCap)weight=p.armor<50?-3:1
    else if((l.t===4||l.t===16)&&!p.med&&!p.wraps)weight=p.hp<75?-3:2
    else if(l.t===2&&p.ammo[p.weapon]<guns[p.weapon].mag)weight=-1
    else if(a&&a.allow.includes(p.weapon)&&!(mask(p)&slots[a.slot])&&!p.bag.includes(l.t))weight=1
@@ -438,9 +437,6 @@ function manageKit(r,p,threat){
   }
  }
  if(threat)return
- if((p.plates||p.repairs)&&p.armor<42&&t-p.underFire>1&&Math.hypot(p.x-r.zone.x,p.z-r.zone.z)<r.zone.r-2){
-  inventory(r,p,{type:p.repairs&&(p.armor<16||!p.plates)?'repair':'plate'});return
- }
  for(const i of [p.weapon,...usable.filter(i=>i!==p.weapon)]){
   const a=attachments.find(a=>p.bag.includes(a.id)&&a.allow.includes(i)&&!(mask(p,i)&slots[a.slot]))
   if(a){inventory(r,p,{type:'fit',t:a.id,i});return}
@@ -651,14 +647,13 @@ function tick(r){
     }
    }
   }
-  if(p.bot&&p.use===groundPlate.type&&!u.fire){u.x=u.z=0;u.jump=false}
   p.ads=!!u.ads&&!p.load&&!p.heal
   p.pace=Math.min(1,Math.hypot(u.x,u.z))
   const oldX=p.x,oldZ=p.z
   // Derive these restrictions here. Never trust a client movement multiplier.
   u.treat=p.heal>0
   if(u.treat){u.run=false;u.ads=false}
-  if(p.plating||p.load||u.fire&&!p.ads)u.jump=false
+  if(p.load||u.fire&&!p.ads)u.jump=false
   move(p,u,dt);u.jump=false
   if(p.climb){p.ads=false;u.fire=false;u.gather=false;p.search=null}
   if(train&&(p.y<-.36||Math.abs(p.x)>3.18||Math.abs(p.z)>46.58)){
@@ -686,8 +681,7 @@ function tick(r){
    let i=p.weapon,n=Math.min(p.ammo[i],capacity(p,i)-p.mags[i])
    p.mags[i]+=n;p.ammo[i]-=n;p.load=0
   }
-  if(p.use===groundPlate.type)advancePlate(r,p,u)
-  else advanceUse(p,dt)
+  advanceUse(p,dt)
   if(u.fire){
    const before=p.kills
    fire(r,p)
@@ -728,8 +722,10 @@ function tick(r){
 const quant=v=>Math.round(v*10000)/10000
 function snapshot(r){
  if(!r.players.some(p=>p.ws?.readyState===1))return
- let players=r.players.map(({id,name,bot,ws,look,air,x,y,z,yaw,pitch,hp,armor,kills,weapon,ads,pace,load,heal,travel,speed,forward,lateral,vy,shot,place,crouch,peek,plating,mods,drop,use})=>({id,name,look,air:air||undefined,bot:!!bot,online:!!ws||!!bot,x:quant(x),y:quant(y),z:quant(z),yaw:quant(yaw),pitch:quant(pitch),hp,armor,kills,weapon,ads,pace:quant(pace),load:quant(load),heal:quant(heal),travel:quant(travel),speed:quant(speed),forward:quant(forward),lateral:quant(lateral),vy:quant(vy),shot,place,crouch:quant(crouch),peek:quant(peek),plating,bits:mods[weapon],drop:drop||undefined,use:use||undefined}))
+ let players=r.players.map(({id,name,melee,bot,ws,look,air,x,y,z,yaw,pitch,hp,armor,kills,weapon,ads,pace,load,heal,travel,speed,forward,lateral,vy,shot,place,crouch,peek,mods,drop,use})=>({id,name,melee:melee||0,look,air:air||undefined,bot:!!bot,online:!!ws||!!bot,x:quant(x),y:quant(y),z:quant(z),yaw:quant(yaw),pitch:quant(pitch),hp,armor,kills,weapon,ads,pace:quant(pace),load:quant(load),heal:quant(heal),travel:quant(travel),speed:quant(speed),forward:quant(forward),lateral:quant(lateral),vy:quant(vy),shot,place,crouch:quant(crouch),peek:quant(peek),bits:mods[weapon],drop:drop||undefined,use:use||undefined}))
  let base={event:'state',seed:r.seed,round:r.round||0,phase:r.phase,time:r.time,zone:r.zone,host:r.host,players,drops:r.drops,items:r.items.map(Number).join(''),winner:r.winner}
+ const waiting=announceRoom(r)
+ if(waiting)base.waiting=waiting
  if(train&&r.phase==='end'){
   base.time=r.elapsed
   base.players=players.map(q=>({...q,kills:r.totals[q.id]?.kills||0}))
@@ -740,7 +736,7 @@ function snapshot(r){
  // preserving space on the ordered channel for reliable actions and identity messages.
  let common,observer,aliveFrame,watchFrame
  for(let p of r.players)if(p.ws?.readyState===1&&p.ws.bufferedAmount<49152){
-  const kit={id:p.id,climb:p.climb,mags:p.mags,ammo:p.ammo,bag:p.bag,plates:p.plates,wraps:p.wraps,repairs:p.repairs,mods:p.mods,med:p.med,armor:p.armor,owned:p.owned,rack:p.rack,search:p.search,cd:p.cd,heat:p.heat,moveCone:quant(p.moveCone),report:{items:p.nGrab,shots:p.shot,hits:p.hits,damage:p.damage},seq:p.seq,vx:quant(p.vx),vz:quant(p.vz),vy:p.vy}
+  const kit={id:p.id,climb:p.climb,mags:p.mags,ammo:p.ammo,bag:p.bag,wraps:p.wraps,mods:p.mods,med:p.med,armor:p.armor,owned:p.owned,rack:p.rack,search:p.search,cd:p.cd,heat:p.heat,moveCone:quant(p.moveCone),report:{items:p.nGrab,shots:p.shot,hits:p.hits,damage:p.damage},seq:p.seq,vx:quant(p.vx),vz:quant(p.vz),vy:p.vy}
   if(train&&r.phase==='end'){
    const a=r.totals[p.id]
    kit.report={items:a.nGrab||0,shots:a.shot||0,hits:a.hits||0,damage:a.damage||0}
@@ -792,6 +788,10 @@ io.on('connection',ws=>{
   if(!p){
    // New gun IDs, deck and seat indices must agree with the client's seed.
    if((ws.roomLimit||m.wire!==undefined)&&m.wire!==wireVersion){err('version');ws.close(1008);return}
+   if(m.type==='create'){
+    const reason=creationError(ws,seats)
+    if(reason){err(reason);ws.close(1008);return}
+   }
    if(ws.roomLimit){
     if(m.type==='create'&&!rooms.reserve(ws.roomLimit)){err('busy');ws.close(1013);return}
     if(m.type!=='create'&&(typeof m.code!=='string'||!/^([A-F0-9]{6})$/.test(m.code))){err('missing');ws.close(1008);return}
@@ -812,6 +812,7 @@ io.on('connection',ws=>{
      code=school?'A'+hex.slice(1):train?'B'+hex.slice(1):hex
     }while(rooms.has(code)||isSchoolCode(code)!==school||isTrainCode(code)!==train)
     r={code,players:[],target:train&&[10,30].includes(m.target)?m.target:1,reserved:!!ws.roomLimit};lobby(r);rooms.set(code,r)
+    reserveGroup(r,ws)
     if(ws.share)r.friendPass=randomBytes(16).toString('hex')
    }else if(m.type==='join'||m.type==='resume'){
     r=rooms.get(m.code)
@@ -827,9 +828,10 @@ io.on('connection',ws=>{
      if(previous){send(previous,{event:'replaced'});previous.close()}
     }else if(r.phase!=='lobby'||r.warm||r.players.length>=seats)return err('full')
     else if(ws.account&&r.players.some(q=>q.account===ws.account))return err('duplicate')
+    else if(reservedElsewhere(r,ws,seats))return err('reserved')
    }else return
    if(!p){
-    p={id:r.players.length,name:(typeof m.name==='string'?m.name:'').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,14)||'Operator '+(r.players.length+1),token:token()}
+    p={id:r.players.length,melee:ws.melee||0,name:ws.nickname||(typeof m.name==='string'?m.name:'').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,14)||'Operator '+(r.players.length+1),token:token()}
     p.account=ws.account
     p.look=normalizeLook(m.look,p.id);p.air=!school&&!train&&m.air===true
     r.players.push(p);reset(p)
@@ -879,7 +881,10 @@ io.on('connection',ws=>{
   if(m.type==='prepared'&&r.warm&&m.gate===r.warm.id){
    ws.prepared=m.gate;return
   }
-  if(p.id===r.host&&m.type==='start'&&r.phase==='lobby')requestStart(r)
+  if(p.id===r.host&&m.type==='start'&&r.phase==='lobby'){
+   if(boardingCount(r))return err('party_wait')
+   requestStart(r)
+  }
   if(p.id===r.host&&m.type==='again'&&r.phase==='end')lobby(r)
   if(r.phase!=='play'||p.hp<=0||r.pause>0||p.climb&&m.type!=='input')return
   if(m.type==='input'){

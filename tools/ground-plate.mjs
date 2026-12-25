@@ -13,9 +13,9 @@ registerHooks({load(url,context,next){
  if(url!==file.href)return next(url,context)
  return {shortCircuit:true,format:'module',source:imports+
   '\nconst dt=1/30,settle=()=>{},randomBytes=n=>({toString:()=>Math.floor(Math.random()*4294967296).toString(16)})\n'+
-  server.slice(server.indexOf('const num='),server.indexOf("io.on('connection'"))+'\nexport {start,lobby,interact,inventory,advancePlate,damage,tick}'}
+  server.slice(server.indexOf('const num='),server.indexOf("io.on('connection'"))+'\nexport {start,lobby,interact,inventory,damage,tick}'}
 }})
-const {start,lobby,interact,inventory,advancePlate,damage,tick}=await import(file.href)
+const {start,lobby,interact,inventory,damage,tick}=await import(file.href)
 
 Math.random=rng(17411)
 const r={players:[]}
@@ -24,47 +24,31 @@ const i=r.loot.findIndex(l=>l.t===3&&!l.inactive)
 assert(i>=0)
 const [a,b]=r.players
 const item=r.loot[i]
-const position=p=>Object.assign(p,{x:item.x,z:item.z,y:item.y,drop:null,hp:100,armor:0,heal:0,input:{}})
+assert(r.players.every(p=>p.armor===50))
+const position=p=>Object.assign(p,{x:item.x,z:item.z,y:item.y,drop:null,hp:100,heal:0,input:{x:1,run:true},vx:4})
 position(a);position(b)
 const take=()=>interact(r,a,i)
 const bag=()=>inventory(r,b,{type:'loot',i,round:r.round,key:'',rev:0})
-interact(r,a,i,true)
-assert.equal(a.heal,0)
 take()
-assert.equal(a.heal,2)
-for(let j=0;j<59;j++)advancePlate(r,a,{})
-assert.equal(a.armor,0)
-assert(r.items[i])
-advancePlate(r,a,{fire:true})
-assert.equal(a.heal,0)
-assert(r.items[i])
-take()
-a.x+=4
-advancePlate(r,a,{})
-assert.equal(a.heal,0)
-assert(r.items[i])
-position(a)
-take()
-damage(r,a,1,b)
-assert.equal(a.heal,0)
-assert(r.items[i])
-take()
-assert.equal(bag(),'ok')
-for(let j=0;j<60;j++){
- advancePlate(r,b,{})
- advancePlate(r,a,{})
-}
-assert.equal(b.armor,50)
-assert.equal(a.armor,0)
-assert(!r.items[i]&&!a.heal&&!b.heal)
+assert.equal(a.armor,75);assert.equal(a.heal,0);assert.equal(a.vx,4)
+assert(!r.items[i]&&!a.use)
+assert.equal(bag(),'changed');assert.equal(b.armor,50)
+take();assert.equal(a.armor,75)
 r.items[i]=true
-a.armor=72
-take()
-for(let j=0;j<60;j++)advancePlate(r,a,{})
-assert.equal(a.armor,75)
-assert(!r.items[i])
-console.log('PASS',school?'school':'foundry','2s field armor via F and pack, interruption, movement, two clients racing, cap')
+assert.equal(bag(),'ok');assert.equal(b.armor,75);assert.equal(b.heal,0)
+take();assert.equal(a.armor,75)
+r.items[i]=true
+a.armor=96
+a.x=item.x+4;take();assert.equal(a.armor,96)
+a.x=item.x;interact(r,a,i,true);assert.equal(a.armor,100)
+r.items[i]=true
+take();assert(r.items[i])
+assert.equal(a.armor,100)
+r.time+=1;b.armor=100
+assert.equal(bag(),'reserve');assert(r.items[i])
+console.log('PASS',school?'school':'foundry','2 plates on spawn, running F / inventory / sweep grant once, range, contested pickup and cap of 4')
 
+// Skip a field plate if the player is full, never start a timed action.
 // The final kill coincides with a damaging tick outside the last safe zone.
 const duel={players:[]}
 lobby(duel);start(duel)

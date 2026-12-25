@@ -1,9 +1,10 @@
-import {hitDisplay} from './hit-marker.mjs'
+import {hitDisplay,strikeDelayMs} from './hit-marker.mjs'
 import {LastMoment,actionOverlay} from './finale.mjs'
 import {settingsView} from './preferences.mjs'
 import {lobbyHome,bindMaps,sectorText,maps,selectedArena,commitArena} from './operations.mjs'
 import {school,train,arenaName,capacity,arenaPath,mapForCode,levelOf,outsideZone,floorGuide} from './arena.mjs'
-import {duelTarget,victory} from './operations.mjs'
+import {meleeTitle} from './career-catalog.mjs'
+import {duelTarget,victory,launchAction} from './operations.mjs'
 import {parseFriend,joinInfo,friendSocket,hostSignal,stopPeers,roomLink,linkTarget} from './friends.mjs'
 import {WeaponRecoil,movementSpread} from './recoil.mjs'
 import {LookFilter,readSensitivity,readBob,wrap,maxPitch,stance,held,preferences,protection,setupBindings,gameKeys,label,modified} from './controls.mjs'
@@ -13,14 +14,15 @@ import {lootFor} from './distribution.mjs'
 import {briefing} from './briefing.mjs'
 import {advance,predicted} from './deploy.mjs'
 import {quickWheel} from './wheel.mjs'
-import {useDisplay,itemLabel,suppliesKit} from './support.mjs'
+import {useDisplay,itemLabel,suppliesKit,isPlate} from './support.mjs'
 import {MotionBuffer,footfall,LinkMeter,inputPacket} from './network.mjs'
-import {instruments,icon} from './instruments.mjs'
+import {instruments} from './instruments.mjs'
 import {createRenderer} from './render.mjs'
+import {createBaseStage} from './base-stage.mjs'
 import {switchWorld} from './world.mjs'
 import {guns,loot,clamp,mix,distance,blocks,towers,spawns} from './world.mjs'
 import {has,options,searchTime,cone,Trigger} from './arsenal.mjs'
-import {confirmedHit,step,play,unlock,listen,volume,balance,nearMiss,postureSound} from './sound.mjs'
+import {baseAudio,primeField,musicVolume,confirmedHit,step,play,unlock,listen,volume,balance,nearMiss,postureSound} from './sound.mjs'
 const $=s=>document.getElementById(s),args=new URLSearchParams(location.search)
 import {backpack} from './backpack.mjs'
 import {PickupFocus} from './scavenge.mjs'
@@ -40,21 +42,27 @@ const wheel=quickWheel(L,send,play)
 let lastWeapon=-1,stopReload,lastGather=0,pickHistory=[],wounded=0,bearing=0,equipAt=0
 const pickupFocus=new PickupFocus(),shots=new WeaponRecoil()
 let moveCone=0,drill=null,station=null
-let switching=false,r,readyGate=0
+let switching=false,r,readyGate=0,inspectAt=0
 function goRange(enter){
  if(enter)saveName()
  openStage(enter?'foundry':selectedArena(),enter?'range':'home')
 }
 function changeArena(intent){
  if(switching)return true
- if(selectedArena()===arenaName)return false
+ if(selectedArena()===arenaName&&intent!=='field')return false
  openStage(selectedArena(),intent)
  return true
 }
 let readBag=null
 let air=!school&&!train&&localStorage.f07entry==='air'
 const dresser=customize(L,()=>show('home'),()=>play('click',.28))
-const career=careerPanel(L,dresser,webPlay&&!friendHome)
+const career=careerPanel(L,dresser,webPlay&&!friendHome,{notify,joinParty(code){
+ if(!boot||room||switching||page!=='home'||socket?.readyState<=1||document.querySelector('dialog[open]')||sessionStorage.f07)return false
+ const map=mapForCode(code)
+ if(map!==arenaName)openStage(map,'join',{code})
+ else connect({type:'join',code,name:career.nickname,air,look:dresser.saved})
+ return true
+}})
 function currentLoot(){
  const list=options({...self,yaw,pitch},{...snapshot,weapon:me.weapon},snapshot.items,snapshot.drops,selected)
  return pickupFocus.arrange(list,!snapshot.owned.some((v,i)=>v&&i!==3),pitch,performance.now())
@@ -76,9 +84,9 @@ function gather(sweep=false){
  // A capped plate must not redirect F to a gun exchange or death pack.
  // Ignore the +12 capacity penalty when comparing actual aim and proximity.
  if(!sweep&&(!entry||entry.l.t===5||!entry.add)&&!pickupFocus.order){
-  const plate=choices.find(k=>!k.add&&(k.l.t===3||k.l.t===14))
+  const plate=choices.find(k=>!k.add&&isPlate(k.l.t))
   if(plate&&(!entry||plate.rank-12<=entry.rank-(entry.add?0:12)+.15)){
-   readBag=null;notify(L('护甲或插板已满','Armor or plate storage full'));return
+   readBag=null;notify(L('护甲已满','Armor full'));return
   }
  }
  if(!entry)return
@@ -120,12 +128,12 @@ const action=(id,label,primary=false,icon='→')=>'<button class="action '+(prim
 const bind=(id,fn)=>{if($(id))$(id).onclick=fn}
 const weaponLabel=i=>[L('精确射手步枪','Marksman rifle'),L('冲锋枪','SMG'),L('手枪','Pistol'),L('战术刀','Knife'),L('自动步枪','Assault rifle'),L('霰弹枪','Shotgun'),L('栓动狙击步枪','Bolt-action rifle'),L('轻机枪','Light machine gun'),L('短突击卡宾枪','Compact carbine'),L('重型战斗步枪','Battle rifle'),L('双管霰弹枪','Double shotgun'),L('左轮手枪','Revolver')][i]
 const gallery=briefing(L,weaponLabel)
-const lootLabel=i=>gunFor(i)>=0?guns[gunFor(i)].name+' · '+weaponLabel(gunFor(i)):part(i)?L(...part(i).name):itemLabel(i)?L(...itemLabel(i).title):[L('弹药','Ammunition'),L('护甲板','Armor plate'),L('医疗包','Med kit'),L('战术背包','Field pack')][i-2]
+const lootLabel=i=>isPlate(i)?L('护甲板','Armor plate'):gunFor(i)>=0?guns[gunFor(i)].name+' · '+weaponLabel(gunFor(i)):part(i)?L(...part(i).name):itemLabel(i)?L(...itemLabel(i).title):[L('弹药','Ammunition'),L('护甲板','Armor plate'),L('医疗包','Med kit'),L('战术背包','Field pack')][i-2]
 function notify(text){clearTimeout(timeout);$('toast').textContent=text;timeout=setTimeout(()=>$('toast').textContent='',2400)}
 function progress(n){
  document.querySelector('#loading .track i').style.width=100*n+'%'
  document.querySelector('#loading output').textContent=Math.round(100*n)+'%'
- $('loadStep').textContent=n<.12?L('启动渲染器','Starting renderer'):n<.41?L('载入装备与材质','Loading gear and materials'):n<.7?train?L('列车驶入海峡','Crossing the strait'):school?L('装配教学楼','Building the academy'):L('装配铸造厂','Building the foundry'):L('准备画面','Preparing first frame')
+ $('loadStep').textContent=n<.12?L('启动渲染器','Starting renderer'):n<.41?L('载入装备与材质','Loading gear and materials'):n<.7?$('loading').dataset.scene==='base'?L('准备前线基地','Preparing the base'):train?L('列车驶入海峡','Crossing the strait'):school?L('装配教学楼','Building the academy'):L('装配铸造厂','Building the foundry'):L('准备画面','Preparing first frame')
 }
 function bridgeUI(){
  const button=$('copy'),caption=$('copyLabel'),status=$('connection')
@@ -219,10 +227,14 @@ function rematchButton(){
  refresh()
 }
 function show(name,force=false){
- let key=[name,en,snapshot?.host,snapshot?.players.map(q=>q.name+q.online),snapshot?.id].join('|')
+ let key=[name,en,snapshot?.host,snapshot?.players.map(q=>q.name+q.online),snapshot?.id,snapshot?.waiting].join('|')
  if(!force&&screenKey===key)return
  const transition=page!==name||force
  if(page==='home'&&name!=='play'&&$('name'))saveName()
+ // A lobby update can arrive after prepareRoom() while other clients compile.
+ // Keep the drawn arena alive until the gate is cancelled or the match starts.
+ const staging=name==='lobby'&&(readyGate||snapshot?.zone?.warm)
+ if(!staging&&!preparing&&['home','lobby','arsenal','customize','join'].includes(name))useBase()
  screenKey=key;page=name
  document.body.dataset.page=page
  let live=name==='play',clean=args.has('clean')
@@ -233,12 +245,12 @@ function show(name,force=false){
  career.refresh()
  $('connection').textContent=room?L('已连接','CONNECTED')+'   '+room:L('服务器在线','ONLINE')
  bridgeUI()
- $('options').title=L('设置与操作','Settings & controls')
+ $('options').ariaLabel=$('options').title=L('设置与操作','Settings & controls')
  html('foot','<div class="fieldControls"><button id="help"><kbd>F1</kbd> '+L('设置与指南','Settings')+'</button><button type="button" id="quickShield"></button></div><div class="sector">'+sectorText(L)+'</div>')
  bind('help',settings)
  bind('quickShield',guard.toggle);guard.refresh()
  $('foot').dataset.view=name
- const inspector=gallery.screen(name,(dest,redraw)=>{if(!room&&socket?.readyState!==0){play('click',.28);if(dest==='field'){if(page==='home')saveName();if(changeArena('field'))return}show(dest,redraw)}})
+ const inspector=gallery.screen(name,(dest,redraw)=>{if(!room&&socket?.readyState!==0){play('click',.28);if(dest==='field'&&page!=='field'){if(page==='home')saveName();if(changeArena('field'))return}show(dest,redraw)}})
  const wardrobe=dresser.screen(name)
  if(live){document.body.classList.remove('victorious');return}
  const tag=s=>'<div class="eyebrow">'+s+'</div>'
@@ -252,26 +264,40 @@ function show(name,force=false){
   content=tag(L('在线对局','ONLINE'))+'<h2>'+L('加入房间','Join room')+'</h2>'+(webPlay?nickname():'')+'<p id="joinHint" role="status"></p><input autocomplete="off" id="code" maxlength="320" spellcheck="false" placeholder="······" aria-label="'+L('好友邀请或六位码','Invitation or room code')+'">'+action('submit',L('连接房间','Connect'),true)+back()
  }else if(name==='lobby'){
   let list=snapshot.players
-  content='<div class="lobbyCode"><div><small id="copyLabel">'+L('房间码　 /　点击复制','ROOM CODE  /  COPY')+'</small><button id="copy">'+room+'</button></div><div class="count"><b>'+list.filter(p=>p.online).length+'</b> / '+capacity+'</div></div><p>'+(list.length===capacity?L('席位已满','All seats taken'):L('空位将由电脑补齐','Bots fill open seats'))+'</p><div class="slots">'+Array.from({length:capacity},(_,i)=>{
-   let p=list[i],you=p?.id===snapshot.id
+  const seats=snapshot.waiting?L('等待小队成员加入','Waiting for party members')+' · '+snapshot.waiting:list.length===capacity?L('席位已满','All seats taken'):L('空位将由电脑补齐','Bots fill open seats')
+  const seatCards=Array.from({length:capacity},(_,i)=>{
+   const p=list[i],you=p?.id===snapshot.id
    return '<div class="slot '+(you?'you':p?p.online?'live':'offline':'empty')+'"><span>0'+(i+1)+'</span>'+(p?escape(p.name):L('等待加入','Open seat'))+'<em>'+(p?(!p.online?L('已断线','Offline'):p.id===snapshot.host?L('房主','Host'):you?L('你','You'):L('就绪','Ready')):'')+'</em></div>'
-  }).join('')+'</div>'+deployment()+(host?action('start',L('开始对局','Launch match'),true,'▷'):'<p>'+L('等待房主开始对局…','Waiting for host…')+'</p>')+back()
+  }).join('')
+  content='<div class="roomColumn"><div class="lobbyCode"><div><small id="copyLabel">'+L('房间码　/　点击复制邀请','ROOM CODE  /  COPY INVITE')+'</small><button id="copy">'+room+'</button></div><div class="count"><b>'+list.filter(p=>p.online).length+'</b> / '+capacity+'</div></div><div class="slots">'+seatCards+'</div><p>'+seats+'</p>'+back()+'</div>'+
+   '<section class="deployDock"><div class="arenaChip"><div>'+L(...maps[arenaName][1])+'</div><strong>'+L(...maps[arenaName][0])+'</strong></div>'+deployment()+(host?launchAction('start',L('开始对局','Deploy')):'<p class="waiting">'+L('等待房主开始对局','Awaiting deployment')+'</p>')+'</section>'
  }else if(name==='end'){
-  let survival=snapshot.standings?.find(s=>s.id===me.id)?.survival||0
-  let scores=snapshot.report||{},win=snapshot.winner===me.id,champ=snapshot.players.find(q=>q.id===snapshot.winner)
-  content=(win?victory(L):'<div class="defeat">YOU LOSE</div>')+tag(L('对局结束  /  排名 ','MATCH OVER  /  PLACE  ')+(me.place||'—')+' / '+capacity)+'<h2>'+ (train?L('列车对决　','RAIL DUEL　')+snapshot.zone.duel.score[me.id]+' – '+snapshot.zone.duel.score[1-me.id]+(snapshot.zone.duel.forfeit!=null?L('　·　弃权结算','  ·  FORFEIT'):''):win?L('你是最后的幸存者','Last one standing'):L('本局优胜者','Winner'))+'</h2><h2 style="color:var(--amber)">'+escape(champ?.name||'—')+'</h2><div class="results"><div>'+L('你的淘汰数','Kills')+'<b>'+me.kills+'</b></div><div>'+L('对局时长','Duration')+'<b>'+time(snapshot.time)+'</b></div><div>'+L('伤害','Damage')+'<b>'+(scores.damage||0)+'</b></div><div>'+L('命中率','Accuracy')+'<b>'+Math.round(100*(scores.hits||0)/Math.max(1,scores.shots||0))+'%</b></div><div>'+L('拾取','Pickups')+'<b>'+(scores.items||0)+'</b></div><div>'+L('存活时间','Survival')+'<b>'+time(survival)+'</b></div></div>'+(host?action('again',L('原房再战','Rematch'),true):'<p>'+L('等待房主开启再战','Waiting for rematch')+'</p>')+'<div class="debrief">'+back()+'<button id="rank">'+L('查看排名','Standings')+'　↗</button></div>'
+  const survival=snapshot.standings?.find(s=>s.id===me.id)?.survival||0
+  const scores=snapshot.report||{},win=snapshot.winner===me.id,champ=snapshot.players.find(q=>q.id===snapshot.winner)
+  const duel=snapshot.zone.duel
+  const outcome=duel?L('列车对决　','Duel　')+duel.score[me.id]+' – '+duel.score[1-me.id]+(duel.forfeit!=null?L('　·　弃权','  ·  Forfeit'):''):L('排名　','Place　')+(me.place||'—')+' / '+capacity
+  const stats=[[L('淘汰','Kills'),me.kills],[L('伤害','Damage'),scores.damage||0],
+   [L('命中率','Accuracy'),Math.round(100*(scores.hits||0)/Math.max(1,scores.shots||0))+'%'],
+   [L('拾取','Items'),scores.items||0],[L('存活时间','Survival'),time(survival)],[L('对局时长','Duration'),time(snapshot.time)]]
+  content='<div class="matchBanner"><div class="placement">'+L(...maps[arenaName][0])+'　 /　 '+outcome+'</div>'+
+   (win?victory(L):'<div class="defeat" role="status">YOU LOSE</div>')+
+   '<div class="laureate">'+(win?(train?L('对决优胜','Duel champion'):L('最后的幸存者','Last one standing')):L('本局胜者','Winner'))+'<b>'+escape(champ?.name||'—')+'</b></div></div>'+
+   '<section class="debriefPanel"><div class="results">'+stats.map(([label,v])=>'<div>'+label+'<b>'+v+'</b></div>').join('')+'</div>'+
+   '<div class="matchActions"><div class="debrief">'+back()+'<button id="rank">'+L('查看排名','Standings')+'　↗</button></div>'+
+   (host?launchAction('again',L('原房再战','Rematch')):'<p>'+L('等待房主开启再战','Waiting for rematch')+'</p>')+'</div></section>'
  }
  html('menu',content)
+ career.mount()
  if(name==='end')career.refresh()
  document.body.classList.toggle('victorious',name==='end'&&snapshot?.winner===snapshot?.id)
  if(name==='home')bindMaps(L,()=>play('click',.28))
  if(dedicated&&name==='home'){
   const note=$('menu').querySelector('.disclaimer')
-  note.textContent=L('云端对战 · 创建房间后点击房间码邀请好友。','Dedicated server · Create a room and click its code to invite friends.')
+  note.textContent=L('创建房间后点击房间码，即可邀请好友。','Click the room code to invite friends.')
   diagnostics?.controls(note.parentNode,L,false)
  }
- if(transition&&!matchMedia('(prefers-reduced-motion:reduce)').matches)$('menu').animate([{opacity:0,translate:'-16px 0'},{opacity:1,translate:'0 0'}],{duration:310,easing:'cubic-bezier(.16,.86,.28,1)'})
- bind('create',()=>{saveName();if(changeArena('create'))return;connect({type:'create',name:localStorage.f07name,air,look:dresser.saved})})
+ if(!['home','lobby','end'].includes(name)&&transition&&!matchMedia('(prefers-reduced-motion:reduce)').matches)$('menu').animate([{opacity:0,translate:'-16px 0'},{opacity:1,translate:'0 0'}],{duration:310,easing:'cubic-bezier(.16,.86,.28,1)'})
+ bind('create',()=>{if(!career.canCreate(selectedArena()))return;saveName();if(changeArena('create'))return;connect({type:'create',name:localStorage.f07name,air,look:dresser.saved})})
  bind('enterRange',()=>goRange(true))
  bind('join',()=>{saveName();show('join');$('code').focus()})
  if($('code'))setupJoin()
@@ -282,7 +308,7 @@ function show(name,force=false){
   for(const x of document.querySelectorAll('[data-entry]'))x.setAttribute('aria-pressed',String(x===b))
   send({type:'entry',air});play('click',.28)
  }
- bind('start',()=>{lock();send({type:'start'})})
+ bind('start',()=>{if(!career.canStart(snapshot))return;lock();send({type:'start'})})
  bind('rank',standings)
  bind('again',()=>send({type:'again'}))
  if(name==='end')rematchButton()
@@ -293,8 +319,8 @@ function deployment(){
   const n=snapshot.zone.duel?.target||1
   return '<div class="floorEntry">'+(n===1?L('一命决胜','Single elimination'):L('抢先达到 ','First to ')+n+L(' 分',''))+L('　·　车厢 / 车顶随机　·　四把满配枪','　·　Car or roof　·　4 fitted guns')+'</div>'
  }
- if(school)return '<div class="floorEntry">'+L('每层 1 人 · 随机楼层 · 初始仅有战术刀','One per floor · Random floor · Knife only')+'</div>'
- return '<div class="deployment"><div><b>'+L('个人部署','Insertion')+'</b><small>'+L('起始仅有战术刀','Knife only')+'</small></div>'+
+ if(school)return '<div class="floorEntry">'+L('每层 1 人 · 随机楼层 · 初始仅有近战武器','One per floor · Random floor · Melee only')+'</div>'
+ return '<div class="deployment"><div><b>'+L('个人部署','Insertion')+'</b><small>'+L('起始仅有近战武器','Melee only')+'</small></div>'+
   '<button data-entry="ground" aria-pressed="'+!air+'">'+L('地面潜入','Ground')+'</button>'+
   '<button data-entry="air" aria-pressed="'+air+'">'+L('跳伞空降','Airborne')+'</button></div>'
 }
@@ -308,7 +334,7 @@ function standings(){
  document.body.append(board);bind('dismiss',()=>board.close());board.showModal()
 }
 const nickname=()=>'<label class="field"><small>'+L('代号','CALLSIGN')+'</small><input id="name" autocomplete="off" maxlength="14" value="'+escape(name)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15 16 3l5 5L9 20l-6 1zM13 6l5 5"/></svg></label>'
-function saveName(){if($('name'))name=$('name').value.trim()||name;localStorage.f07name=name}
+function saveName(){if(career.nickname)return;if($('name'))name=$('name').value.trim()||name;localStorage.f07name=name}
 function back(){return '<button class="back" id="back">←　'+(room?L('离开房间','Leave room'):L('返回','Back'))+'</button>'}
 const lookFilter=new LookFilter(),guard=protection(notify,L,suspend)
 let config=preferences(localStorage.f07controls),closeChords=0
@@ -331,7 +357,7 @@ function backInGame(){
 }
 let bob=readBob(localStorage.f07bob)
 function settings(){
- if(!boot)return
+ if(!boot||preparing||readyGate||stageFailed)return
  let d=$('settings')
  if(d.open)return
  if(document.pointerLockElement)document.exitPointerLock()
@@ -345,6 +371,7 @@ function settings(){
  diagnostics?.controls(d.querySelector('.tuning'),L,true)
  $('sens').oninput=e=>{sensitivity=+e.target.value;localStorage.f07sens=sensitivity}
  $('effects').oninput=$('bed').oninput=()=>balance($('bed').value,$('effects').value)
+ $('scoreVolume').oninput=e=>musicVolume(e.target.value)
  $('volume').oninput=e=>volume(e.target.value)
  bind('done',()=>{
   if(!room&&$('level').value!==quality){
@@ -361,6 +388,7 @@ bind('options',settings)
 bind('lang',()=>{saveName();en=!en;localStorage.f07lang=en?'en':'zh';show(page,true)})
 function leave(){
  if(drill)return goRange(false)
+ preparingFor='';stageFailed=false;pendingGate=null
  replay.clear();lastCombat=null;overlay.render(null,null,null,false)
  linkedRoom=''
  stopPeers();clearGate()
@@ -402,12 +430,13 @@ function send(data){
 }
 function connect(data){
  if(socket?.readyState<=1)return
+ if(career.nickname&&data.type!=='resume')data.name=career.nickname
  clearTimeout(retryTimer);sessionReady=false
  link.clear();lastPing=rtt=0
  clearTimeout(ackTimer);ackTimer=stampAck=null;canCombine=false
  const decode=decoder()
  data={...data,wire:wireVersion,deltas:1,readyGate:1,...(train&&data.type==='create'?{target:duelTarget()}:{})}
- unlock().catch(()=>{});play('click',.5)
+ unlock(false).catch(()=>{});play('click',.5)
  const ticket=data.invite||(data.type==='resume'?remoteInvite:'')
  const dest=parseFriend(ticket)
  if(ticket&&(dedicated||!dest||dest.code!==data.code)){leave();notify(L('无效邀请，请向房主重新获取','Invalid invitation. Ask for a new one.'));return}
@@ -477,11 +506,22 @@ function connect(data){
 }
 const who=id=>escape(snapshot?.players.find(p=>p.id===id)?.name||L('封锁区','Zone'))
 function announceFor(t,d=2){announce=t;until=performance.now()+d*1000}
-function localShot(i){
+let swingSerial=-1,swingContact=0,lateMark
+function clearMarkers(){
+ swingSerial=-1;swingContact=0;lateMark=null
+ markers.clear()
+}
+function markHit(m,now){
+ markers.push(m,now)
+ if(!m.marks?.length)overlay.hit(m,now)
+}
+function localShot(i,serial){
+ if(i===3){swingSerial=serial;swingContact=performance.now()+100}
+ inspectAt=0
  stopReload?.();stopReload=null
  const bits=mask(snapshot,i)
  shots.fire(i,bits,aim,pitch)
- play(gunSound(i,bits),bits&32?.46:.81,null,false,0,1,i)
+ play(gunSound(i,bits,me?.melee??career.melee),bits&32?.46:.81,null,false,0,1,i)
  r.muzzle(i,bits)
 }
 function receive(m){
@@ -508,6 +548,7 @@ function receive(m){
   break
  }
  case 'error':
+  if(career.problem(m.reason)){if(m.reason!=='party_wait')leave();break}
   if(m.reason==='duplicate'){leave();notify(L('此账号已在房间内','This account is already in the room'));break}
   if(m.reason==='busy'||m.reason==='version'){
    leave();notify(m.reason==='busy'?L('服务器房间已满，请稍后重试','Server at capacity. Please try later.'):L('版本已更新，请刷新网页','Update available. Refresh this page.'));break
@@ -516,9 +557,10 @@ function receive(m){
  case 'replaced':
   socket=null;leave();notify(L('已在另一窗口恢复对局','Session opened in another window'));break
  case 'joined':
+  primeField()
   career.clear()
   linkedRoom=''
-  markers.clear();shots.reset();motion.clear();otherSteps={};room=m.code;token=m.token;sessionStorage.f07=JSON.stringify({code:room,token,invite:remoteInvite||undefined});pending=[];self=null;resetInput();trigger.reset();break
+  clearMarkers();shots.reset();motion.clear();otherSteps={};room=m.code;token=m.token;sessionStorage.f07=JSON.stringify({code:room,token,invite:remoteInvite||undefined});pending=[];self=null;resetInput();trigger.reset();break
  case 'state':{
   prev=snapshot;snapshot=m;received=performance.now();motion.push(m,received)
   me=m.players.find(p=>p.id===m.id)
@@ -530,7 +572,7 @@ function receive(m){
   if(replay.active&&!alreadyReplaying)overlay.render(true,m.zone?.duel,me,watch)
   if(m.zone?.duel?.pause&&!prev?.zone?.duel?.pause){bag.close();resetInput();stopReload?.();stopReload=null}
   if(m.climb)me.climb=m.climb
-  if(lastWeapon!==me.weapon){lastWeapon=me.weapon;trigger.reset();equipAt=received;aim=0;stopReload?.();stopReload=null
+  if(lastWeapon!==me.weapon){inspectAt=0;lastWeapon=me.weapon;trigger.reset();equipAt=received;aim=0;stopReload?.();stopReload=null
    if(playing)play('gear',.32)}
   if(phase!==m.phase||m.round!==prev?.round){
    if(m.phase==='lobby')career.clear()
@@ -539,7 +581,7 @@ function receive(m){
    bag.close();$('settings').close();$('board')?.close()
    if(playing){
     lookFilter.blocked=closeChords=0
-    yaw=wrap(me.yaw);pitch=clamp(me.pitch,-maxPitch,maxPitch);shots.reset(me.weapon);markers.clear();aim=hurt=debt=0;self=null;watch=false;spec=-1;seq=0;pending=[];killfeed=[];pickHistory=[];trigger.reset();wounded=0;pickupFocus.clear();selected=-1;otherSteps={};focusY=undefined;resetInput();until=0
+    yaw=wrap(me.yaw);pitch=clamp(me.pitch,-maxPitch,maxPitch);shots.reset(me.weapon);clearMarkers();aim=hurt=debt=0;self=null;watch=false;spec=-1;seq=0;pending=[];killfeed=[];pickHistory=[];trigger.reset();wounded=0;pickupFocus.clear();selected=-1;otherSteps={};focusY=undefined;resetInput();until=0
     play('ring',.5)
    }else{stopReload?.();stopReload=null;if(document.pointerLockElement)document.exitPointerLock();resetInput()}
    if(phase==='end'){
@@ -558,7 +600,7 @@ function receive(m){
    if(m.time>0)for(let u of pending)advance(p,u,1/30)
    if(!watch&&prev?.phase==='play'&&!me.drop&&(prev.players[m.id]?.drop||prev.time<0&&m.time>=0)){
     equipAt=received;mouse=right=tap=jump=false
-    announceFor(train?L('选择满配武器　·　F 拾取　G 切换','F Take weapon　G Cycle'):L('仅携带战术刀　·　寻找武器，按 F 拾取','Knife only　·　Find a gun and press F'),3.6)
+    announceFor(train?L('选择满配武器　·　F 拾取　G 切换','F Take weapon　G Cycle'):L('寻找枪械　·　靠近后按 F 拾取','Find a gun　·　Press F to pick it up'),3.6)
    }
    if(me.drop?.stage===3&&prev?.players[m.id]?.drop?.stage===2)play('rustle',.53)
    self=p
@@ -581,6 +623,7 @@ function receive(m){
   wheel.sync(m,me);bag.draw(m,me);show(phase)
   if(m.phase==='lobby'&&m.zone?.warm)showGate(m.zone.warm)
   else if(readyGate)clearGate()
+  if(m.phase!=='lobby'&&r===baseView)prepareRoom()
   break
  }
  case 'launchTimeout':
@@ -594,31 +637,31 @@ function receive(m){
   else if(!bag.visible)notify(text)
   break
  }
- case 'plating':play('plate',.56);break
  case 'pong':link.ping(performance.now()-m.at);rtt=link.latest;diagnostics?.network?.(rtt,0);break
  case 'grab':
   pickupFocus.clear()
-  play(m.t===3?'plate':m.t===5?'rustle':'kit',.47)
+  play(isPlate(m.t)?'plate':m.t===5?'rustle':'kit',.47)
   pickHistory.unshift({at:performance.now(),text:describe(m.add)||lootLabel(m.t)})
   break
  case 'reload':stopReload?.();stopReload=play('load',.57,null,false,0,m.duration||reloadTime(m.i??me.weapon,me.bits),m.i??me.weapon);break
  case 'healing':play('heal',.5);break
  case 'hit':{
   const now=performance.now()
-  markers.push(m,now)
-  if(!m.marks?.length)overlay.hit(m,now)
-  confirmedHit(m);break
+  const delay=strikeDelayMs(m,swingSerial,swingContact,now,!!drill)
+  if(delay)lateMark={hit:m,at:now+delay}
+  else markHit(m,now)
+  confirmedHit(m,delay*.001);break
  }
  case 'hurt':hurt=wounded=1;if(self)bearing=Math.atan2(m.x-self.x,self.z-m.z);play('thud',.55);break
  case 'shot':{
   if(!drill)replay.note(m,me?.id,performance.now())
   let own=m.id===me?.id,w=guns[m.i],loc=snapshot.players.find(p=>p.id===m.id)
   if(own){
-   if(drill||trigger.accept(m.serial))localShot(m.i)
+   if(drill||trigger.accept(m.serial))localShot(m.i,m.serial)
   }else if(watch&&spec===m.id){
-   r.muzzle(m.i,m.bits);shots.fire(m.i,m.bits,aim);play(gunSound(m.i,m.bits),m.bits&32?.41:.75,null,false,0,1,m.i)
+   r.muzzle(m.i,m.bits);shots.fire(m.i,m.bits,aim);play(gunSound(m.i,m.bits,loc?.melee),m.bits&32?.41:.75,null,false,0,1,m.i)
   }else{
-   play(gunSound(m.i,m.bits),m.bits&32?.21:.72,loc||{id:m.id,x:m.from[0],y:m.from[1]-1.57,z:m.from[2]},false,0,1,m.i)
+   play(gunSound(m.i,m.bits,loc?.melee),m.bits&32?.21:.72,loc||{id:m.id,x:m.from[0],y:m.from[1]-1.57,z:m.from[2]},false,0,1,m.i)
    const viewer=watch?spec:me?.id
    if(m.victim!==viewer&&!m.extra?.some(h=>h.victim===viewer))nearMiss(m)
   }
@@ -632,7 +675,9 @@ function receive(m){
   if(m.n&&m.n<=feedCursor)break
   feedCursor=m.n||feedCursor+1
   if(m.replay&&(m.age>=5.4||m.round!==snapshot?.round))break
-  killfeed.unshift({time:performance.now()-(m.age||0)*1000,label:who(m.source)+'　<span>'+(m.head?'✛ ':'')+(guns[m.weapon]?.name||'×')+'</span>　'+who(m.target)})
+  const attacker=snapshot.players.find(p=>p.id===m.source)
+  const label=m.weapon===3&&attacker?.melee?meleeTitle(L,attacker.melee):guns[m.weapon]?.name||'×'
+  killfeed.unshift({time:performance.now()-(m.age||0)*1000,label:who(m.source)+'　<span>'+(m.head?'✛ ':'')+label+'</span>　'+who(m.target)})
   if(!m.replay&&m.source===me?.id)overlay.kill(snapshot.players[m.target]?.name||'—',m.head);break
  }
 }
@@ -641,14 +686,15 @@ function followNext(m){
  const live=m.players.filter(q=>q.hp)
  if(!live.length)return
  spec=live[(live.findIndex(q=>q.id===spec)+1)%live.length].id
- shots.reset(m.players[spec].weapon);markers.clear();hurt=wounded=0;focusY=undefined;aim=m.players[spec].ads?1:0
+ shots.reset(m.players[spec].weapon);clearMarkers();hurt=wounded=0;focusY=undefined;aim=m.players[spec].ads?1:0
  if(!reduced.matches)$('spectate').animate([{opacity:.25,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:180})
 }
 const world=$('world')
-const controlsPaused=()=>!sessionReady||!!snapshot?.zone?.duel?.pause||replay.active
+const controlsPaused=()=>preparing||stageFailed||!sessionReady||!!snapshot?.zone?.duel?.pause||replay.active
 const captured=()=>document.pointerLockElement===world&&!document.hidden&&focused
 let focused=document.hasFocus(),toggleRun=false,locking=false
 function resetInput(){
+ inspectAt=0
  wheel.close();keys={};readBag=null;jump=tap=mouse=right=toggleRun=false
  lookFilter.reset(performance.now())
 }
@@ -661,7 +707,7 @@ function suspend(){
  send({type:'input',seq:++seq,x:0,z:0,...shots.aim(yaw,pitch),fire:false,ads:false,peek:0,crouch:false,run:false,gather:false})
 }
 function lock(){
- unlock().catch(()=>{})
+ unlock(false).catch(()=>{})
  if(locking||document.pointerLockElement===world||document.hidden)return
  locking=true
  const failed=()=>{locking=false;if(playing&&!document.pointerLockElement)notify(L('点击画面重新控制视角','Click the game to recapture the mouse'))}
@@ -687,14 +733,32 @@ function returned(){focused=document.hasFocus();lookFilter.reset(performance.now
 window.addEventListener('focus',returned)
 window.addEventListener('pageshow',returned)
 document.addEventListener('visibilitychange',()=>document.hidden?faded():returned())
-document.addEventListener('mousemove',e=>{
+// Keep a right drag owned by the game even if the final frame releases
+// pointer lock before the physical mouse button comes up. Do not trap history.
+let suppressUntil=0
+const interactiveText=e=>e.target?.closest?.('input,textarea,[contenteditable="true"]')
+const guardMouse=e=>!interactiveText(e)&&(playing||room||readyGate||page==='end'||captured()||performance.now()<suppressUntil)
+function ownMouse(e){
+ if(e.cancelable)e.preventDefault()
+ e.stopPropagation()
+}
+for(const kind of ['contextmenu','auxclick'])window.addEventListener(kind,e=>{
+ if(guardMouse(e))ownMouse(e)
+},true)
+window.addEventListener('pointercancel',suspend,true)
+window.addEventListener('mousemove',e=>{
+ if((right||e.buttons&2)&&guardMouse(e))ownMouse(e)
  if(!playing||controlsPaused()||bag.visible||!captured()||watch||$('settings').open||!me||!self)return
  const f=.00208*sensitivity*mix(1,1/Math.pow(magnification(me.weapon,me.bits),.83),aim)
  if(!lookFilter.accept(e.movementX,e.movementY,f,performance.now()))return
  if(wheel.active)return wheel.move(e.movementX,e.movementY)
  ;({yaw,pitch}=shots.look(yaw,pitch,e.movementX*f,-e.movementY*f))
-})
-document.addEventListener('mousedown',e=>{
+},true)
+window.addEventListener('mousedown',e=>{
+ if(e.button!==0&&guardMouse(e)){
+  ownMouse(e)
+  suppressUntil=performance.now()+1400
+ }
  if(!playing||bag.visible||$('settings').open||drill&&e.target.closest('#practice'))return
  if(e.button!==0&&e.button!==2){e.preventDefault();return}
  if(modified(e)&&!shortCrouch(e)){e.preventDefault();suspend();return}
@@ -704,11 +768,17 @@ document.addEventListener('mousedown',e=>{
  if(e.button===0&&me?.heal>0){
   tap=mouse=false;send({type:'cancelUse',use:me.use});return
  }
+ inspectAt=0
  if(e.button===0)tap=mouse=true;if(e.button===2)right=true
-})
-document.addEventListener('mouseup',e=>{if(e.button===0)mouse=false;if(e.button===2)right=false})
-document.addEventListener('auxclick',e=>{if(playing&&e.button!==2)e.preventDefault()})
-document.addEventListener('contextmenu',e=>{if(playing)e.preventDefault()})
+},true)
+window.addEventListener('mouseup',e=>{
+ if(e.button===0)mouse=false
+ if(e.button===2)right=false
+ if(e.button!==0&&guardMouse(e)){
+  suppressUntil=performance.now()+650
+  ownMouse(e)
+ }
+},true)
 const shortCrouch=e=>config.ctrl&&guard.enabled()&&e.ctrlKey&&!e.altKey&&!e.metaKey&&playing&&captured()&&!bag.visible&&!$('settings').open
 const combatKeys=new Set([...gameKeys,'ShiftLeft','ShiftRight','Tab','Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])
 // Protected fullscreen owns shortcuts across in-game dialogs. The game
@@ -760,9 +830,9 @@ document.addEventListener('keydown',e=>{
  if(watch){if(c==='Tab')followNext(snapshot);else if(c==='KeyM')keys.KeyM=true;return}
  if(!captured())return
  if(wheel.active){
-  const i=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(c)
+  const i=['ArrowUp','ArrowDown'].indexOf(c)
   if(i!==-1)wheel.select(i)
-  else if(/^Digit[1-4]$/.test(c))wheel.select(Number(c[5])-1)
+  else if(/^Digit[12]$/.test(c))wheel.select(Number(c[5])-1)
   else if(['KeyW','KeyA','KeyS','KeyD'].includes(c))keys[c]=true
   return
  }
@@ -770,6 +840,10 @@ document.addEventListener('keydown',e=>{
  keys[c]=true
  if(c==='Space'&&(!me.drop||me.drop.stage<3))jump=true
  if(me.drop)return
+ if(config.inspect===c||config.inspect==='Shift'&&c.startsWith('Shift')){
+  if(!me.heal&&!me.load&&!me.ads&&!mouse&&!right&&!bag.visible)inspectAt=performance.now()*.001
+  return
+ }
  if(c==='KeyV'){
   mouse=right=tap=jump=false;keys.KeyF=false;readBag=null
   if(snapshot.search)send({type:'cancelSearch'})
@@ -777,7 +851,7 @@ document.addEventListener('keydown',e=>{
  }
  if(c==='KeyF')gather()
  if(c==='KeyG')cycleLoot()
- if(c==='KeyJ')send(me.heal?{type:'cancelUse',use:me.use}:{type:'plate'})
+ if(c==='KeyJ')send(me.heal?{type:'cancelUse',use:me.use}:{type:'wrap'})
  if(c==='KeyB'||c==='Tab'){bag.open(snapshot,me);return}
  if(c==='KeyH')send(me.heal?{type:'cancelUse',use:me.use}:{type:'heal'})
  if(c==='KeyR')send({type:'reload'})
@@ -805,7 +879,7 @@ window.addEventListener('wheel',e=>{
 },{passive:false})
 const time=s=>Math.floor(Math.max(0,s)/60)+':'+String(Math.floor(Math.max(0,s))%60).padStart(2,'0')
 const mapHeight=$('map').height
-let {radar,compass,vitals}=instruments(L)
+let radar,compass,vitals,releaseInstruments
 const reduced=matchMedia('(prefers-reduced-motion:reduce)')
 const replay=new LastMoment(),overlay=actionOverlay(L),markers=hitDisplay($('hit'),$('hitNumbers'),L)
 let lastCombat=null,mapTime=0,lastMap=false
@@ -843,7 +917,9 @@ function hud(p,alive,t){
  html('feed',killfeed.map(e=>'<div>'+e.label+'</div>').join(''))
  mags=mags.slice();mags[w]=watch?p.rounds:trigger.remaining
  $('ammo').classList.toggle('low',w!==3&&mags[w]<magazine(w,p.bits)*.28)
- html('ammo','<div class="gun-name"><small>'+weaponLabel(w)+'</small>'+guns[w].name+'</div>'+(w===3||mags[w]==null?'':'<b>'+String(mags[w]).padStart(2,'0')+'</b>'+(watch?'':'<span> / '+ammo[w]+'</span>')))
+ const skin=w===3&&(p.melee??(watch?0:career.melee))
+ const gunLabel=skin?L('近战','Melee'):weaponLabel(w)
+ html('ammo','<div class="gun-name"><small>'+gunLabel+'</small>'+(skin?meleeTitle(L,skin):guns[w].name)+'</div>'+(w===3||mags[w]==null?'':'<b>'+String(mags[w]).padStart(2,'0')+'</b>'+(watch?'':'<span> / '+ammo[w]+'</span>')))
  let tip=''
  if(watch&&p.load)tip=L('换弹中','Reloading')
  if(!watch&&!f&&!wheel.active){
@@ -856,8 +932,8 @@ function hud(p,alive,t){
   else if(p.heal>0)tip=bar(L(...(useDisplay(p.use)?.title||['使用中','Using']))+(watch?'':L(' · H / 左键取消',' · H / LMB cancel')),p.heal,useDisplay(p.use)?.duration||4.8)
   else if(best&&aim<.4&&!mouse)tip=nearby.slice(0,2).map(({l,add,d},j)=>'<div class="offer '+(j?'alt':'')+'"'+(gunFor(l.t)>=0?' data-gun':'')+'>'+
    (j?(add?'<kbd>G</kbd> ':''):add||l.t===5||canTrade(l)?'<kbd>F</kbd> '+(l.t===5?L('查看 ','Browse '):''):'')+lootLabel(l.t)+' <span>'+d.toFixed(1)+' m</span>'+
-   (j?'':'<small>'+(l.t===5?add?L('查看内容 · 长按 F 快速搜集','Browse contents · Hold F to collect'):L('查看内容，管理装备','Browse and manage kit'):add?(part(l.t)?L(...part(l.t).hint):l.t===3?L('留在附近 2 秒 · 护甲 +','Stay close for 2 s · Armor +')+add.armor:describe(add,gunFor(l.t)>=0)):canTrade(l)?isSidearm(gunFor(l.t))?L('已携带副武器 · F 选择替换','Sidearm equipped · F to swap'):L('主武器已满 · F 选择替换','Rack full · F to swap'):L('已满','Full'))+'</small>')+'</div>').join('')
-  else if(w!==3&&!mags[w])tip=ammo[w]?'<kbd>R</kbd> '+L('换弹','Reload'):L('弹药耗尽 · 按 4 切换战术刀','Empty · Press 4 for knife')
+   (j?'':'<small>'+(l.t===5?add?L('查看内容 · 长按 F 快速搜集','Browse contents · Hold F to collect'):L('查看内容，管理装备','Browse and manage kit'):add?(part(l.t)?L(...part(l.t).hint):isPlate(l.t)?L('拾取即装配 · 护甲 +','Instant armor +')+add.armor:describe(add,gunFor(l.t)>=0)):canTrade(l)?isSidearm(gunFor(l.t))?L('已携带副武器 · F 选择替换','Sidearm equipped · F to swap'):L('主武器已满 · F 选择替换','Rack full · F to swap'):L('已满','Full'))+'</small>')+'</div>').join('')
+  else if(w!==3&&!mags[w])tip=ammo[w]?'<kbd>R</kbd> '+L('换弹','Reload'):L('弹药耗尽 · 按 4 切换近战','Empty · Press 4 for melee')
  }
  html('pickup',tip)
  pickHistory=pickHistory.filter(e=>t-e.at<2450).slice(0,3)
@@ -893,14 +969,20 @@ function reticle(p,loc,dt){
 }
 let last=performance.now(),ui=0,focusY,otherSteps={}
 function frame(now){
- if(switching){requestAnimationFrame(frame);return}
+ if(switching||preparing||stageFailed){requestAnimationFrame(frame);return}
  if(!playing&&!replay.active&&window.ready&&now-last<(r.stats.software?31:15.5)){requestAnimationFrame(frame);return}
  const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now
  let state={play:false,look:dresser.look,fitting:dresser.fitting,frontend:!['field','arsenal'].includes(page),inspect:gallery.inspect,reduced:reduced.matches,weapon:2,ads:0,kick:0,sway:0,pace:0,loading:0}
+ state.melee=career.melee
+ state.previewMelee=career.previewMelee
+ if(state.previewMelee!==null){
+  state.weapon=3;state.frontend=career.heldPreview;state.fitting=null
+  state.inspect=state.frontend?null:{id:3,az:0,elev:.07,drag:false}
+ }
  let cut=replay.active?replay.sample(now):null
  const duel=snapshot?.zone?.duel
  if(cut?.finished){replay.active=false;cut=null}
- overlay.render(cut,duel,me,watch&&playing,!drill&&(!sessionReady||now-received>1900))
+ overlay.render(cut,playing?duel:null,me,watch&&playing,!drill&&(!sessionReady||now-received>1900))
  if(me&&(cut||duel?.pause||phase==='end')){
   const cam=cut?.cam
   // Keep the battlefield on screen and suspend all local input during results.
@@ -920,14 +1002,15 @@ function frame(now){
   // Timestamp the write. A RAF timestamp may precede it by an entire stall.
   if(!drill&&now-lastPing>1000){lastPing=performance.now();send({type:'ping',at:lastPing})}
   let dx=(keys.KeyD?1:0)-(keys.KeyA?1:0),dz=(keys.KeyW?1:0)-(keys.KeyS?1:0)
-  let u={x:dx*Math.cos(yaw)+dz*Math.sin(yaw),z:dx*Math.sin(yaw)-dz*Math.cos(yaw),yaw,pitch,ads:right,...stance(keys,config,toggleRun,mouse||tap||right||me.heal||me.load),fire:mouse||tap,gather:!!keys.KeyF,rtt}
+  const aiming=right||held(keys,config.scope)
+  let u={x:dx*Math.cos(yaw)+dz*Math.sin(yaw),z:dx*Math.sin(yaw)-dz*Math.cos(yaw),yaw,pitch,ads:aiming,...stance(keys,config,toggleRun,mouse||tap||aiming||me.heal||me.load),fire:mouse||tap,gather:!!keys.KeyF,rtt}
   u.treat=me.heal>0
   if(u.treat){u.run=false;u.ads=false;u.fire=false}
   if(me.drop||wheel.active||self?.climb)Object.assign(u,{ads:false,peek:0,fire:false,run:false,crouch:false,gather:false})
   if(keys.KeyF&&now>lastGather)gather(true)
   // Sample each input on its own tick. Two shots in a long frame must
   // not reuse the direction from before the first report.
-  const targetAim=(watch?p.ads:right)&&!p.drop&&!(watch?p.climb:self.climb)&&p.weapon!==3&&!p.load&&!p.heal?1:0
+  const targetAim=(watch?p.ads:u.ads)&&!p.drop&&!(watch?p.climb:self.climb)&&p.weapon!==3&&!p.load&&!p.heal?1:0
   const aimRate=sightRate(p.weapon,p.bits)*2.8
   function advanceGun(elapsed){
    aim=mix(aim,targetAim,1-Math.exp(-elapsed*aimRate))
@@ -939,13 +1022,13 @@ function frame(now){
    debt-=1/30
    advanceGun(remaining-debt);remaining=debt
    if(watch||snapshot.time<0)continue
-   let cmd={...u,...shots.aim(yaw,pitch),seq:++seq,type:'input',jump:jump&&!me.load&&!me.plating&&(!u.fire||u.ads)};jump=false;tap=false;u.fire=mouse&&!me.drop&&!wheel.active&&!u.treat
+   let cmd={...u,...shots.aim(yaw,pitch),seq:++seq,type:'input',jump:jump&&!me.load&&(!u.fire||u.ads)};jump=false;tap=false;u.fire=mouse&&!me.drop&&!wheel.active&&!u.treat
    if(drill){
     if(captured()&&!$('settings').open)drill.step(cmd)
     continue
    }
    send(cmd)
-   if(!me.drop&&!self?.climb&&socket?.readyState===1&&now-received<530&&trigger.step(cmd))localShot(me.weapon)
+   if(!me.drop&&!self?.climb&&socket?.readyState===1&&now-received<530&&trigger.step(cmd))localShot(me.weapon,trigger.count)
    if(snapshot.time>0&&socket?.readyState===1&&now-received<550){pending.push(cmd);if(pending.length>18)pending.shift();advance(self,cmd,1/30)}
   }
   advanceGun(remaining)
@@ -971,7 +1054,11 @@ function frame(now){
   focusY=focusY===undefined||Math.abs(focusY-loc.y)>1?loc.y:mix(focusY,loc.y,1-Math.exp(-dt*21))
   let reload=p.load?clamp(1-(p.load-since)/reloadTime(p.weapon,p.bits),0,1):0
   let loading=Math.sin(Math.PI*(reload||clamp((p.heal-since)/(useDisplay(p.use)?.duration||4.8),0,1)))
-  state={play:true,reduced:reduced.matches,bob,tilt:config.tilt,spectating:watch,rounds:watch?p.rounds:snapshot.mags[p.weapon],layout:drill?loot:lootFor(snapshot.seed),look:p.look,locale:L,
+  if(u.fire||u.run||aiming||p.load||p.heal||p.drop||watch)inspectAt=0
+  // Animate the local bolt on the very frame its last shot sounds. Reload
+  // type, range simulation and spectator poses always use confirmed ammo.
+  const rounds=watch?p.rounds:!drill&&!p.load&&p.weapon===trigger.weapon?trigger.remaining:snapshot.mags[p.weapon]
+  state={play:true,inspectAt,emptyReload:p.load>0&&rounds===0,reduced:reduced.matches,bob,tilt:config.tilt,spectating:watch,rounds,layout:drill?loot:lootFor(snapshot.seed),look:p.look,locale:L,melee:drill?career.melee:p.melee??(watch?0:career.melee),
    showParts:!drill&&!watch&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&aim<.24&&!p.drop&&p.weapon!==3&&snapshot.bag.length<bagCap,
    needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,bore,impulse,kick:0,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:clamp(1-(now-equipAt)/243,0,1),run:watch?(!p.ads&&!p.load&&!p.crouch&&!p.peek&&p.speed>.82):u.run&&!u.fire,reload,healing:p.heal>0}
   lastCombat=state
@@ -980,10 +1067,11 @@ function frame(now){
   else if(now-ui>45){ui=now;hud({...p,...loc,yaw:qYaw,pace},live,now)}
  }else listen(train?{x:0,y:2,z:12}:school?{x:0,y:4,z:-5}:{x:27,y:5,z:88},-.37,.057)
  r.draw(state,dt,now*.001)
- if(readyGate&&sessionReady&&!document.hidden&&readyGate!==socket?.gateAck){
+ if(readyGate&&r!==baseView&&sessionReady&&!document.hidden&&readyGate!==socket?.gateAck){
   send({type:'prepared',gate:readyGate})
   if(socket)socket.gateAck=readyGate
  }
+ if(lateMark&&now>=lateMark.at){markHit(lateMark.hit,lateMark.at);lateMark=null}
  markers.render(now,aim,reduced.matches,r.projectPoint)
  diagnostics?.frame(now,playing&&!cut&&!duel?.pause&&!document.hidden&&!$('settings').open&&!bag.visible,r,rtt,watch)
  if(metrics){
@@ -1002,10 +1090,17 @@ function frame(now){
 }
 function clearGate(){
  readyGate=0
- if(!switching&&window.ready)$('loading').hidden=true
+ pendingGate=null
+ if(phase==='lobby'){stageFailed=false;useBase()}
+ if(!switching&&!preparing&&!stageFailed&&window.ready)$('loading').hidden=true
 }
-function showGate({id,ready,total,left}){
- readyGate=id
+function showGate(gate){
+ pendingGate=gate;readyGate=gate.id
+ if(preparing||stageFailed)return
+ if(r===baseView){prepareRoom();return}
+ paintGate(gate)
+}
+function paintGate({ready,total,left}){
  $('loading').hidden=false
  $('recover').hidden=true
  $('loadTitle').textContent=L(...maps[arenaName][0])
@@ -1014,22 +1109,85 @@ function showGate({id,ready,total,left}){
  document.querySelector('#loading .track i').style.width=(100*ready/Math.max(1,total))+'%'
 }
 function bootTitle(map,range){
+ $('loading').dataset.scene=range?'range':map
  $('loadTitle').textContent=range?L('单人靶场','Practice range'):L(...maps[map][0])
  progress(.02)
 }
 function useRenderer(view){
  r=window.r=view
+ baseAudio(!!view.stats.base)
  $('perf').classList.toggle('cpuPath',!!r.stats.software)
  diagnostics?.renderer(r)
 }
-// Retain a single document, input guard, RAF loop, audio mixer and graphics
-// device. A scene can only be replaced outside of an online room.
-async function openStage(map,intent,entry){
- if(switching||room||socket?.readyState<=1)return
- switching=true;boot=false
- const previous=arenaName,range=intent==='range'
+// The room selects the simulation. Only preparation, Recon and the practice
+// range allocate a map renderer. The bay keeps its one device across rooms.
+let baseView,preparing=false,stageFailed=false,preparingFor='',pendingGate
+function useBase(){
+ if(!baseView||args.has('clean')||drill)return
+ releaseInstruments?.();releaseInstruments=null
+ if(r!==baseView){baseView.activate();useRenderer(baseView)}
+}
+function stageTools(){
+ releaseInstruments?.()
+ $('map').height=mapHeight
+ ;({radar,compass,vitals,dispose:releaseInstruments}=instruments(L))
+}
+function resetStage(){
+ replay.clear();lastCombat=null;overlay.render(null,null,null,false)
+ clearMarkers();motion.clear();trigger.reset();shots.reset();lastWeapon=-1
+ watch=false;spec=-1;debt=aim=hurt=wounded=0;otherSteps={};focusY=undefined
+}
+function stageError(error,retry,exit){
+ console.warn('Scene initialization',error)
+ diagnostics?.fault('load-failed','game',0)
+ $('loading').hidden=false
+ $('loadStep').textContent=L('战区加载失败','Arena unavailable')
+ $('recover').hidden=false
+ $('recover').querySelector('p').textContent=L('请检查网络，然后重试或返回基地。','Check the connection, retry or return to base.')
+ for(const [id,title,act] of [['retry',L('重试','Retry'),retry],['fallback',L('返回基地','Return to base'),exit]]){
+  const button=$(id)
+  button.textContent=title;button.hidden=false
+  button.onclick=()=>{$('recover').hidden=true;act()}
+ }
+ if(document.pointerLockElement)document.exitPointerLock()
+}
+async function prepareRoom(){
+ if(!room||preparing||stageFailed||r!==baseView)return
+ const loadingRoom=room
+ preparingFor=loadingRoom;preparing=true;baseAudio(false)
  $('loading').hidden=false;$('recover').hidden=true
- bootTitle(map,range)
+ bootTitle(arenaName,false)
+ try{
+  await new Promise(resolve=>requestAnimationFrame(resolve))
+  baseView.suspend?.()
+  const view=await createRenderer(world,progress)
+  if(room!==loadingRoom||!preparingFor||(!readyGate&&phase==='lobby')){
+   baseView.activate();baseAudio(true)
+   return
+  }
+  useRenderer(view);stageTools()
+  // An acknowledgement follows a successful draw in frame(), never a download.
+  if(readyGate&&pendingGate)paintGate(pendingGate)
+  last=performance.now()
+ }catch(error){
+  baseView.activate();useRenderer(baseView)
+  if(room===loadingRoom&&preparingFor){
+   stageFailed=true
+   stageError(error,()=>{stageFailed=false;prepareRoom()},leave)
+  }
+ }finally{
+  preparing=false;preparingFor=''
+  if(!stageFailed&&!readyGate)$('loading').hidden=true
+ }
+}
+async function openStage(map,intent,entry){
+ if(switching||preparing||room||socket?.readyState<=1)return
+ switching=true;boot=false
+ const previous=arenaName,range=intent==='range',field=intent==='field'
+ const needMap=range||field||args.has('clean')
+ if(needMap){
+  $('loading').hidden=false;$('recover').hidden=true;bootTitle(map,range)
+ }
  if(document.pointerLockElement)document.exitPointerLock()
  pauseOnUnlock=false
  $('settings').close();$('board')?.close();bag.close();resetInput()
@@ -1037,49 +1195,49 @@ async function openStage(map,intent,entry){
  const wasRange=!!drill
  if(wasRange){
   $('practice')?.remove();delete document.body.dataset.range
-  station=drill=null;sessionReady=false;playing=false
+  station=drill=null;sessionReady=false;playing=false;guard.duringMatch(false)
   snapshot=me=prev=self=null;phase=''
  }
- replay.clear();lastCombat=null;overlay.render(null,null,null,false)
- markers.clear();motion.clear();trigger.reset();shots.reset();lastWeapon=-1
- watch=false;spec=-1;debt=aim=hurt=wounded=0;otherSteps={};focusY=undefined
+ resetStage()
  try{
-  await new Promise(resolve=>requestAnimationFrame(resolve))
+  if(needMap)await new Promise(resolve=>requestAnimationFrame(resolve))
   await switchWorld(map,wasRange||range)
   if(range)drill=(await import('./range.mjs')).createRange(receive)
-  useRenderer(await createRenderer(world,progress,drill))
-  $('map').height=mapHeight
-  ;({radar,compass,vitals}=instruments(L))
+  if(needMap){baseView?.suspend?.();baseAudio(false);useRenderer(await createRenderer(world,progress,drill));stageTools()}
+  else{
+   if(!baseView)baseView=await createBaseStage(world,progress)
+   baseView.activate();useRenderer(baseView)
+  }
   air=!school&&!train&&localStorage.f07entry==='air'
   commitArena(map,range)
   linkedRoom=entry?.code||''
   if(range)await beginRange()
   else{
-   show(intent==='field'?'field':intent==='join'?'join':'home',true)
+   show(field?'field':intent==='join'?'join':'home',true)
    if(intent==='create'||intent==='join')connect({type:intent,...entry,name:localStorage.f07name,air,look:dresser.saved})
   }
   guard.refresh()
-  progress(1)
+  if(needMap)progress(1)
   last=performance.now();boot=true;switching=false
   $('loading').hidden=true
  }catch(error){
-  console.warn('Scene initialization',error)
-  diagnostics?.fault('load-failed','game',0)
-  $('loadStep').textContent=L('战区加载失败','Arena unavailable')
-  $('recover').hidden=false
-  $('recover').querySelector('p').textContent=L('请检查网络，然后重试或返回大厅。','Check your connection and retry, or return to the lobby.')
-  for(const [id,title,dest,mode] of [['retry',L('重试','Retry'),map,intent],['fallback',L('返回大厅','Back to lobby'),previous,'home']]){
-   const button=$(id)
-   button.textContent=title;button.hidden=false
-   button.onclick=()=>{switching=false;openStage(dest,mode,mode==='join'?entry:null)}
-  }
+  switching=false
+  if(baseView){baseView.activate();useRenderer(baseView)}
+  stageError(error,()=>openStage(map,intent,entry),()=>openStage(previous,'home'))
  }
 }
-bootTitle(arenaName,args.get('range')==='1'&&!linkedRoom)
-// Invitations always take precedence. Practice has no room, session or peer.
-if(!school&&!train&&!linkedRoom&&args.get('range')==='1')
- drill=(await import('./range.mjs')).createRange(receive)
-useRenderer(await createRenderer(world,progress,drill))
+const initialPractice=!school&&!train&&!linkedRoom&&args.get('range')==='1'
+if(initialPractice||args.has('clean')){
+ bootTitle(arenaName,initialPractice)
+ if(initialPractice)drill=(await import('./range.mjs')).createRange(receive)
+ useRenderer(await createRenderer(world,progress,drill));stageTools()
+}else{
+ $('loading').dataset.scene='base'
+ $('loadTitle').textContent=L('前线基地','Forward base')
+ progress(.01)
+ baseView=await createBaseStage(world,progress)
+ useRenderer(baseView)
+}
 if(webPlay&&location.hash.startsWith('#join=')){
  const url=new URL(location.href);url.hash=''
  if(school||train)url.searchParams.set('map',arenaName)
@@ -1087,15 +1245,17 @@ if(webPlay&&location.hash.startsWith('#join=')){
  history.replaceState(null,'',url)
 }
 boot=true
-window.addEventListener('pointerdown',()=>unlock().catch(()=>{}),{once:true,passive:true})
+for(const type of ['pointerdown','keydown']){
+ window.addEventListener(type,()=>unlock(false).catch(()=>{}),{once:true,passive:true})
+}
 async function beginRange(){
  snapshot=drill;me=self=drill.player
  yaw=pitch=debt=sway=0;equipAt=performance.now()
- me.look=dresser.saved;phase='play';playing=sessionReady=true
+ me.look=dresser.saved;me.melee=career.melee;phase='play';playing=sessionReady=true
  show('play')
  function changed(reset){
   stopReload?.();stopReload=null
-  shots.reset(me.weapon);markers.clear();r.clearShots()
+  shots.reset(me.weapon);clearMarkers();r.clearShots()
   equipAt=performance.now();aim=moveCone=0
   // A weapon selected from the paused rack is ready on the first click.
   // On the firing line keep held aim and fire through the normal draw delay.

@@ -16,7 +16,7 @@ const firearms=[...reports.filter(key=>key!=='blade'),'quiet']
 const library={}
 for(const key of strides)library[key]=6
 for(const key of [...firearms,'gear','drip','bolt','release','seat','case','feed','strip','cycle'])library[key]=4
-for(const key of ['crack','groan','thud','rustle','heal','kit','plate','kill','blade','passby','husk','wren'])library[key]=2
+for(const key of ['crack','groan','thud','rustle','heal','kit','plate','kill','blade','katana','pan','hammer','passby','husk','wren'])library[key]=2
 export const audioCount=layers.length+uiEvents.length+Object.values(library).reduce((sum,n)=>sum+n,0)
 let fixtures,floorLights,vents,steelwork,soundStage
 function positionSources(){
@@ -208,7 +208,7 @@ async function prepare(){
  // Do not let long environmental loops or end-of-round stings occupy
  // all five connections while the first shots and steps are still silent.
  const floor=train?'metal':school?'tile':'stone'
- const queue=['click','roomtone',floor+'0','blade0','kit0','hit','gear0','rustle0',
+ const queue=['click','roomtone',floor+'0','blade0','katana0','pan0','hammer0','kit0','hit','gear0','rustle0',
   'draught',...firearms.map(k=>k+'0'),'thud0',...strides.filter(k=>k!==floor).map(k=>k+'0'),
   ...layers.filter(k=>!['draught','roomtone'].includes(k)),...uiEvents.slice(1,-1)]
  const primed=new Set(queue)
@@ -217,7 +217,7 @@ async function prepare(){
  }
  await Promise.all(Array.from({length:5},async()=>{
   while(queue.length){
-   const key=queue.shift(),clip=await load(key,!uiEvents.includes(key))
+   const key=queue.shift(),clip=bank.get(key)||await load(key,!uiEvents.includes(key))
    if(layers.includes(key))startBed(key,clip)
   }
  }))
@@ -251,7 +251,7 @@ function create(){
  head=school||train?{x:0,y:0,z:0}:{x:-96,y:1.1,z:88}
  ear=eyePoint(head)
  nextBird=random(4,13);nextMetal=random(8,18);nextDrop=random(1,3)
- readyTask=prepare()
+ readyTask=atBase?load('click',false):undefined
  context.onstatechange=()=>{
   if(context.state==='interrupted'||context.state==='suspended'){
    status.interruptions++
@@ -261,6 +261,51 @@ function create(){
   }
  }
 }
+// A single streamed score for the bay, independent of the combat banks.
+// Never keep minutes of decompressed music in graphics-constrained browsers.
+let fieldTask,atBase=false,track,musicBus,stopMusic=0,retryMusic=0
+let scoreLevel=setting(localStorage.f07score,.42)
+function playScore(){
+ if(!context||!atBase||document.hidden||!scoreLevel||typeof Audio==='undefined')return
+ if(!track){
+  track=new Audio()
+  track.loop=true
+  track.preload='none'
+  track.src=window.f07Asset?.('base.mp3')||'assets/base.mp3'
+  musicBus=gain(master,0)
+  context.createMediaElementSource(track).connect(musicBus)
+  track.addEventListener('error',()=>{
+   if(atBase&&!document.hidden&&retryMusic===0){
+    retryMusic=setTimeout(()=>{retryMusic=0;if(atBase&&!document.hidden){track.load();playScore()}},14000)
+   }
+  })
+ }
+ clearTimeout(stopMusic)
+ set(musicBus.gain,scoreLevel*.63,.28)
+ if(track.paused)track.play()?.catch(()=>{})
+}
+function fadeScore(){
+ if(!track)return
+ clearTimeout(stopMusic);clearTimeout(retryMusic);retryMusic=0
+ set(musicBus.gain,0,.063)
+ stopMusic=setTimeout(()=>{if(!atBase||document.hidden||!scoreLevel)track.pause()},500)
+}
+export function musicVolume(value){
+ localStorage.f07score=scoreLevel=setting(value,.42)
+ if(scoreLevel)playScore()
+ else fadeScore()
+}
+export function baseAudio(active){
+ if(atBase===active)return
+ atBase=active;lastMix=-1
+ if(active)playScore()
+ else{fadeScore();primeField()}
+}
+export function musicStatus(){
+ return {base:atBase,playing:!!track&&!track.paused,level:scoreLevel,position:track?.currentTime||0}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)fadeScore();else playScore()})
+window.addEventListener('online',()=>{if(track?.error)track.load();playScore()})
 function scheduleWake(after){
  if(document.hidden||retryWake||(navigator.userActivation&&!navigator.userActivation.hasBeenActive))return
  retryWake=setTimeout(()=>{retryWake=0;wake()},after)
@@ -274,10 +319,20 @@ function wake(){
   if(context.state==='interrupted'||context.state==='suspended')scheduleWake(1250)
  })
 }
-export function unlock(){
+// Menus only need the confirmation click and score. Arm the heavier
+// banks once a seat is confirmed, without replaying UI audio downloads.
+export function primeField(){
+ if(!context)return
+ if(!fieldTask){
+  if(soundStage!==arenaName){positionSources();setRoom()}
+  fieldTask=Promise.resolve(readyTask).then(prepare)
+ }else if(soundStage!==arenaName)changeStage()
+ return fieldTask
+}
+export function unlock(full=true){
  if(!context)create()
- wake()
- return readyTask
+ wake();playScore()
+ return full||!atBase?primeField():readyTask
 }
 for(let event of ['pageshow','focus','pointerdown','keydown'])window.addEventListener(event,wake,{passive:true})
 window.addEventListener('online',()=>recover(true))
@@ -308,7 +363,7 @@ function changeStage(){
  else load(key).then(clip=>{if(key===layers[1])startBed(key,clip)})
 }
 export function listen(p,a,b,players,viewer=p.id){
- if(soundStage!==arenaName)changeStage()
+ if(!atBase&&soundStage!==arenaName)changeStage()
  if(!context)return
  const t=context.currentTime,l=context.listener
  head=p;bearing=[a,b];ear=eyePoint(p,a)
@@ -325,6 +380,13 @@ export function listen(p,a,b,players,viewer=p.id){
  if(t-lastMix<.103)return
  lastMix=t
  if(status.failed.length&&!repairing&&t>=repairAt)recover()
+ if(atBase){
+  // The bay has its own acoustics. Keep the ambience running under transitions,
+  // with no train wheels, surf or positional outdoor foley at the menu.
+  for(const [key,o] of beds)set(o.g.gain,key==='roomtone'?.26:key==='draught'?.041:0,.16)
+  set(returns.gain,.065);set(hallReflections.gain,0);set(fieldReflections.gain,0)
+  return
+ }
  const space=roomAt(p,school,industry.shops,trace,train),inside=space.inside
  const floor=levelOf(p.y)
  const truck=train?{x:0,y:-.42,z:Math.round(p.z/4.6)*4.6}:null
@@ -583,19 +645,19 @@ export function play(key,level=1,pos=null,loop=false,delay=0,rate=1,weapon=0){
 // Confirmation belongs to the server's single damage event. A shotgun
 // pellet fan and a reliable feed replay must never multiply these voices.
 let lastHit=-1
-export function confirmedHit(m){
+export function confirmedHit(m,delay=0){
  if(!context||context.state==='closed'||!m)return
  const weight=clamp((m.amount||20)/86,0,1)
- const stack=context.currentTime-lastHit<.088?.79:1
- lastHit=context.currentTime
+ const at=context.currentTime+delay,stack=at-lastHit<.088?.79:1
+ lastHit=at
  // Reserve the confirmation before any low-priority detail voice.
  const stop=voice(m.kill?'kill':'hit',m.kill?.57:stack*(m.head?.47:.37),
-  null,0,m.head?1.19:m.kill?.94:1.04-.12*weight,0,true)
+  null,delay,m.head?1.19:m.kill?.94:1.04-.12*weight,0,true)
  if(!stop)return
- if(m.shield)voice('crack',.43,null,.009,1.08,.071,true)
+ if(m.shield)voice('crack',.43,null,delay+.009,1.08,.071,true)
  if(active.size<48){
-  voice('thud',(.129+weight*.167)*stack,null,.003,m.kill?.81:.926,0)
-  if(m.head)voice('case',.115,null,.016,1.183,.092)
+  voice('thud',(.129+weight*.167)*stack,null,delay+.003,m.kill?.81:.926,0)
+  if(m.head)voice('case',.115,null,delay+.016,1.183,.092)
  }
  return stop
 }

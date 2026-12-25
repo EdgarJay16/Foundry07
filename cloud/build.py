@@ -48,14 +48,17 @@ for p in sorted((base/'ws').rglob('*')):
     if p.is_file() and (p.suffix in {'.js','.mjs','.json'} or p.name=='LICENSE'):file(p.relative_to(base).as_posix(),p)
 for p in sorted((base/'public').rglob('*')):
     if not p.is_file():continue
-    if p.suffix not in {'.png','.glb','.wav','.jpg','.css','.js','.mjs'} and p.name!='LICENSE-three':continue
+    if p.suffix not in {'.png','.glb','.wav','.mp3','.jpg','.css','.js','.mjs'} and p.name!='LICENSE-three':continue
     if p.name in {'peerjs.min.js','three.module.min.js','three.webgpu.nodes.min.js','CSMHelper.js','CSM.js','CSMShader.js'}:continue
     rel=p.relative_to(base).as_posix()
-    if rel in {'public/render.mjs','public/sound.mjs'}:
+    if rel=='public/base-stage.mjs':
+        file(rel,inject(p.read_text(encoding='utf8'),"const assetUrl=name=>'assets/'+name","import {assetUrl} from './asset-url.mjs'"))
+    elif rel in {'public/render.mjs','public/sound.mjs'}:
         code=p.read_text(encoding='utf8')
         if p.name=='render.mjs':
             code=inject(code,"loader.loadAsync('assets/'+file)","loader.loadAsync(assetUrl(file))")
         else:
+            code=inject(code,"'assets/base.mp3'","assetUrl('base.mp3')")
             code=inject(code,"fetch('assets/'+(field?'field/':'')+key+'.wav',","fetch(assetUrl((field?'field/':'')+key+'.wav'),")
         file(rel,"import {assetUrl} from './asset-url.mjs'\n"+code)
     else:file(rel,p)

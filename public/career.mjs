@@ -1,43 +1,66 @@
-import {mapTitles,badges,goods,threshold,levelAt,cap,estimateReward} from './career-catalog.mjs'
-import {dyes,piping,lenses} from './outfit.mjs'
+import {levelAt,estimateReward,goods,meleeSkins,normalizeNickname} from './career-catalog.mjs'
+import {careerLayout,icon,emblem,frame,escape} from './career-layout.mjs'
+import {socialUI} from './career-social.mjs'
 
 const byId=id=>document.getElementById(id)
-const escape=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const label=(cn,en)=>[cn,en]
 const errors={
- name:label('账号使用 3–18 个汉字、字母、数字或下划线','Use 3–18 letters, Chinese characters, numbers or underscores'),
- weak:label('密码至少 10 个字符','Use a password of at least 10 characters'),
- taken:label('此账号已被使用','This name is taken'),
- expired:label('会话已过期，请重新登录','Session expired. Please sign in again.'),
- invalid:label('信息不匹配，请核对后再试','Details do not match. Check and retry.'),
- balance:label('铸币不足','Insufficient credits'),
- locked:label('尚未解锁','Not unlocked yet'),
- rate:label('操作频繁，稍后再试','Too many attempts. Try again later.'),
- stale:label('其他设备已修改外观，请刷新游戏后再编辑','Appearance changed on another device. Refresh before editing.'),
- unavailable:label('账号服务暂不可用，仍可使用游客模式','Profiles unavailable. Guest play is still available.')
+ name:['账号使用 3–18 个汉字、字母、数字或下划线','Use 3–18 letters, Chinese characters, digits or underscores'],
+ nickname:['角色名使用 2–14 个汉字、字母、数字或下划线','Use 2–14 letters, Chinese characters, digits or underscores'],
+ weak:['密码至少 10 个字符','Use a password of at least 10 characters'],
+ taken:['此账号已注册','This account is taken'],
+ name_taken:['角色名已被使用，换一个试试','Name taken. Try a different one.'],
+ expired:['登录已过期，请重新登录','Session expired. Please sign in again.'],
+ invalid:['信息不匹配，请核对后再试','Details do not match. Check and retry.'],
+ balance:['铸币不足','Insufficient credits'],
+ locked:['尚未解锁','Not unlocked yet'],
+ rate:['操作频繁，稍后再试','Too many attempts. Try again later.'],
+ stale:['其他设备已修改外观，请刷新后再编辑','Appearance changed on another device. Refresh before editing.'],
+ stale_name:['角色名已在其他设备修改，请核对后再提交','Name changed on another device. Review before submitting.'],
+ unavailable:['服务暂不可用，请稍后再试','Service unavailable. Please try again later.'],
+ set_name:['请先设置角色名','Set an operator name first'],
+ no_friend:['没有找到玩家，请输入完整角色名或 #好友编号','Player not found. Enter the exact public name or #friend ID.'],
+ self:['不能添加自己','You cannot add yourself'],
+ already_friend:['你们已经是好友','Already friends'],
+ pending_in:['对方已发来申请，请查看申请列表','Check your incoming requests.'],
+ pending_out:['已发送，等待对方回应','Already sent. Waiting for a response.'],
+ quiet:['今天暂时无法再次发送申请','Cannot send another request today.'],
+ quiet_invite:['请稍候再邀请这位好友','Wait before inviting this friend again.'],
+ friend_full:['好友列表已满','Friend list full'],
+ inbox_full:['待处理申请已满，请稍后再试','Request limit reached. Please try later.'],
+ stale_friend:['好友关系已变化，请检查列表','Friend status changed. Check the list.'],
+ late:['邀请已过期或小队已变更','Invitation expired or party changed'],
+ leader:['仅队长可操作','Leader only'],
+ offline:['好友已离线','Your friend is offline'],
+ occupied:['已有玩家在房间或其他小队中','Someone is already in a room or party'],
+ party_full:['小队席位已满，请先撤回待确认的邀请','Party full. Cancel pending invitations first.']
 }
-const items=new Map(goods.map(g=>[g[0],g]))
-const emblem=i=>'<svg class="cr-emblem" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="'+badges[i][3]+'"/></svg>'
-const frame=f=>f?' style="--cr-ink:'+items.get(f)[5]+';--cr-bg:'+items.get(f)[6]+'"':''
-const kd=(k,d)=>d?(k/d).toFixed(2):'—'
-function swatch([id,,,price,d],badge){
- if(!d)return '<div class="cr-banner"'+frame(id)+'>'+emblem(badge)+'</div>'
- return '<svg viewBox="0 0 100 84" class="cr-jacket" aria-hidden="true" stroke="#0c141b" stroke-width="1.8">'+
- '<path fill="'+dyes[d[0]]+'" d="M2 82l6-33 27-13h30l27 13 6 33Z"/>'+
- '<path fill="'+dyes[d[2]]+'" d="M17 82l5-36 14-9 14 18 14-18 14 9 5 36Z"/>'+
- '<path fill="'+dyes[d[1]]+'" d="M28 26V14L37 4h26l9 10v12L61 45H39Z"/>'+
- '<path fill="'+lenses[d[3]]+'" d="M28 21h44l-7 12H35Z"/>'+
- '<path fill="'+dyes[d[0]]+'" d="M27 58h46v24H27zM20 50h9v32H20zM71 50h9v32h-9z"/>'+
- '<path fill="'+piping[d[4]]+'" d="M36 62h28v6H36Z"/><path fill="none" d="M21 56h8m42 0h8M29 74h42M29 78h42"/></svg>'
+const catalog=new Map([...goods,...meleeSkins].map(g=>[g[0],g]))
+const defaultApi={
+ refresh(){},mount(){},award(){},clear(){},complete(){},open(){},canCreate:()=>true,canStart:()=>true,
+ problem:()=>false,nickname:'',profile:null,melee:0,previewMelee:null
 }
-export function careerPanel(L,dresser,online){
- const noop={refresh(){},award(){},clear(){},complete(){}}
- if(!online||!window.isSecureContext||!byId('connection'))return noop
- const launch=document.createElement('button'),modal=document.createElement('dialog'),css=document.createElement('link')
+export function careerPanel(L,dresser,online,hooks={}){
+ if(!online||!window.isSecureContext||!byId('connection')&&!byId('careerTools'))return defaultApi
+ const launch=document.createElement('button'),friends=document.createElement('button')
+ const modal=document.createElement('dialog'),css=document.createElement('link')
+ const loading=byId('loading')
+ // Native dialogs sit above every loading layer. A guest may be editing
+ // their party when the host starts, with no local click to close it.
+ const gate=new MutationObserver(()=>{
+  if(modal.open&&!loading.hidden&&document.body.dataset.page==='lobby')modal.close()
+ })
  css.rel='stylesheet';css.href='/career.css';document.head.append(css)
- launch.id='careerOpen';modal.id='career';modal.setAttribute('aria-labelledby','careerTitle')
- byId('connection').after(launch);document.body.append(modal)
- let guestLook=dresser.saved
+ launch.id='careerOpen';friends.id='socialOpen';modal.id='career'
+ modal.setAttribute('aria-labelledby','careerTitle')
+ const tools=byId('careerTools')
+ if(tools)tools.append(friends,launch)
+ else byId('connection').after(friends,launch)
+ document.body.append(modal)
+ let guestLook=dresser.saved,guestName='',signed=false
+ let p=null,code='',tab='login',scope='human',busy=false,ready=false,award=null,generation=0,selected=0,held=false
+ let after='career',pendingProfile=false
+ const layout=careerLayout(L)
+ const notify=t=>hooks.notify?.(t)
  function practice(){
   try{
    const q=JSON.parse(localStorage.f07practice)
@@ -54,9 +77,6 @@ export function careerPanel(L,dresser,online){
   batch.recent=[id,...batch.recent].slice(0,20)
   try{localStorage.f07practice=JSON.stringify(batch);award={...grant,local:true}}catch{}
  }
- let p=null,code='',tab='login',scope='human',busy=false,ready=false,award=null,generation=0
- const tabs=()=>p?[['career','战绩','Career'],['store','军需','Store'],['badges','头像','Badges'],['history','收支','Ledger'],['password','安全','Security']]:
- [['login','登录','Sign in'],['register','注册','Register'],['recover','找回账号','Recover']]
  function receipt(){
   if(document.body.dataset.page!=='end'||!p&&!award?.local)return
   let row=byId('careerReceipt')
@@ -64,19 +84,59 @@ export function careerPanel(L,dresser,online){
    row=document.createElement('small');row.id='careerReceipt'
    byId('menu')?.querySelector('.results')?.after(row)
   }
-  row.textContent=award?award.xp?(award.local?L('本机练习　','Local practice　'):'')+'+'+award.xp+' XP   /   +'+award.coins+' '+L('铸币','credits'):L('本场未达奖励条件','No rewards this match'):L('正在核对战绩…','Checking results…')
+  row.textContent=award?award.xp?(award.local?L('本机练习　','Local practice　'):'')+'+'+award.xp+' XP   /   +'+award.coins+' '+L('铸币','credits'):
+   L('本场未达奖励条件','No rewards this match'):L('正在核对战绩…','Checking results…')
  }
- function refresh(){
-  launch.hidden=!['home','join'].includes(document.body.dataset.page)
-  launch.innerHTML=p?emblem(p.badge)+'<span>'+L('生涯','Career')+'　Lv.'+levelAt(p.xp)+'</span>':L('登录 · 生涯','Sign in · Career')
-  launch.setAttribute('style',p&&p.frame?'--cr-ink:'+items.get(p.frame)[5]+';--cr-bg:'+items.get(p.frame)[6]:'')
-  receipt()
- }
- const call=async(op,data={})=>{
-  const res=await fetch('/api/career',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})})
+ const call=async(op,data={},signal)=>{
+  const res=await fetch('/api/career',{method:'POST',cache:'no-store',credentials:'same-origin',
+   signal:signal||AbortSignal.timeout(16000),headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})})
   const body=await res.json()
   if(!res.ok||body.error)throw Error(body.error||'unavailable')
   return body
+ }
+ const message=e=>L(...(errors[e.message]||errors.unavailable))
+ const social=socialUI(L,layout,{root:modal,launch:friends,profile:()=>p,call,message,notify,
+  open,active:()=>modal.open&&tab==='social'&&!code,renew:reload,join:hooks.joinParty})
+ function identity(){
+  const field=byId('name')
+  if(!field)return
+  if(p?.nickname){
+   if(!field.readOnly&&!signed)guestName=field.value
+   field.value=p.nickname
+   field.readOnly=true
+   field.title=L('在干员档案中改名','Rename from your operator profile')
+   field.dataset.account='true'
+   field.onclick=()=>open('rename')
+   signed=true
+  }else if(field.dataset.account){
+   field.value=guestName
+   field.readOnly=false
+   field.onclick=null
+   field.title=''
+   delete field.dataset.account
+   signed=false
+  }
+ }
+ function refresh(){
+  if(document.body.dataset.page==='play'&&modal.open)modal.close()
+  launch.hidden=!['home','join'].includes(document.body.dataset.page)
+  launch.title=launch.ariaLabel=p?L('干员档案','Operator record'):L('登录或注册账号','Sign in or register')
+  launch.innerHTML=p?`${emblem(p.badge)}<b>${escape(p.nickname||L('未命名','Unnamed'))}</b><span>Lv.${levelAt(p.xp)}</span>`:
+   icon('account')+`<span>${L('登录','Sign in')}</span>`
+  const style=frame(p?.frame)
+  if(style)launch.setAttribute('style',style.slice(8,-1))
+  else launch.removeAttribute('style')
+  identity()
+  receipt()
+  social.refresh()
+  if(document.body.dataset.page==='play')social.sync()
+ }
+ function mount(){
+  identity()
+  const meleeButton=byId('meleeOpen')
+  if(meleeButton){meleeButton.hidden=false;meleeButton.onclick=()=>open('melee')}
+  social.sync()
+  if(p&&!p.nickname&&!modal.open&&!code&&['home','join'].includes(document.body.dataset.page)&&!sessionStorage.f07)open('rename')
  }
  function apply(result){
   if(result.profile!==undefined){
@@ -84,19 +144,23 @@ export function careerPanel(L,dresser,online){
    p=result.profile
    try{if(p)localStorage.f07career='1';else localStorage.removeItem('f07career')}catch{}
    dresser.useProfile(p?.look??guestLook,!!p)
+   social.sync()
   }
   if(result.code)code=result.code
   ready=true;refresh()
  }
- function message(error){return L(...(errors[error.message]||errors.unavailable))}
  async function reload(){
+  if(busy){pendingProfile=true;return}
   const mark=++generation
   try{
-   const profile=await call('profile')
+   const fresh=await call('profile')
    if(mark!==generation)return
-   const changed=!!p!==!!profile.profile
-   apply(profile)
-   if(changed&&modal.open&&!code){tab=p?'career':'login';draw()}
+   const changed=p?.tag!==fresh.profile?.tag
+   const renamed=p?.revision!==fresh.profile?.revision
+   apply(fresh)
+   if(modal.open&&!code&&changed){tab=p?(p.nickname?'career':'rename'):'login';draw()}
+   else if(modal.open&&!code&&renamed&&tab==='rename')draw(L(...errors.stale_name))
+   else if(!modal.open&&p&&!p.nickname&&['home','join'].includes(document.body.dataset.page)&&!sessionStorage.f07)open('rename')
   }catch{}
  }
  dresser.onCommit=async look=>{
@@ -104,66 +168,29 @@ export function careerPanel(L,dresser,online){
   try{generation++;apply(await call('look',{look,before:p.look}))}
   catch(e){throw Error(message(e))}
  }
- const button=(op,title,extra='')=>'<button type="button" data-act="'+op+'" '+extra+'>'+title+'</button>'
- function fields(){
-  const field=(name,title,type,auto,min,max)=>'<label>'+title+'<input type="'+type+'" name="'+name+'" autocomplete="'+auto+'" autocapitalize="none" spellcheck="false" required minlength="'+min+'" maxlength="'+max+'"></label>'
-  const sign=tab==='login',reset=tab==='recover',edit=tab==='password'
-  return '<form>'+(edit?'':field('name',L('账号','Username'),'text','username',3,18))+
-   (reset?field('code',L('一次性恢复码','Recovery code'),'text','off',24,24):'')+
-   (edit?field('old',L('当前密码','Current password'),'password','current-password',10,128):'')+
-   field('pass',sign?L('密码','Password'):L('新密码 · 至少 10 个字符','New password · 10 or more characters'),'password',sign?'current-password':'new-password',10,128)+
-   (tab==='register'?'<p>'+L('账号支持 3–18 个汉字、字母、数字或下划线。注册即保存当前外观。战绩与奖励存放在此游戏服务器。','Use 3–18 letters, Chinese characters, digits or underscores. This game server saves your current look, records and rewards.')+'</p>':'')+
-   '<button class="cr-primary" type="submit">'+(edit?L('更新密码和恢复码','Change password and recovery code'):reset?L('重设密码','Reset password'):sign?L('登录','Sign in'):L('创建免费账号','Create free account'))+'</button></form>'+
-   (edit?'<div class="cr-options">'+button('revoke',L('退出其他设备','Sign out other devices'))+button('logout',L('退出当前账号','Sign out'))+'</div>':'<p>'+L('游客可直接游玩。单人练习进度仅保留在本机，不能转入账号。','Guest practice stays on this device. Local progress cannot transfer to an account.')+'</p><small>'+L('本机练习','Local practice')+'　Lv.'+levelAt(practice().xp)+'　/　'+practice().xp+' XP　/　'+practice().coins+' '+L('练习币','practice credits')+'</small>')
- }
- function stats(){
-  const labels=[L('战区','Arena'),L('胜场 / 场次','Wins / games'),L('胜率','Win %'),L('击杀','Kills'),L('死亡','Deaths'),'K/D']
-  const total={games:0,wins:0,kills:0,deaths:0,pvpKills:0,pvpDeaths:0,aiDeaths:0}
-  for(const a of p.stats)for(const k in total)total[k]+=a[k]
-  const row=(title,s={})=>{
-   const k=scope==='human'?s.pvpKills:scope==='bot'?s.kills-s.pvpKills:s.kills
-   const d=scope==='human'?s.pvpDeaths:scope==='bot'?s.aiDeaths:s.deaths
-   return '<tr>'+[title,(s.wins||0)+' / '+(s.games||0),s.games?Math.round(s.wins/s.games*100)+'%':'—',k||0,d||0,kd(k,d)].map(v=>'<td>'+v+'</td>').join('')+'</tr>'
-  }
-  return '<div class="cr-options">'+[['human','真人','PvP'],['bot','人机','Bots'],['all','全部','All']].map(([id,cn,en])=>button('scope',L(cn,en),'data-id="'+id+'" aria-pressed="'+(scope===id)+'"')).join('')+'</div>'+
-   '<table><thead><tr>'+labels.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+
-   row(L('生涯','Career'),total)+Object.entries(mapTitles).map(([id,title])=>row(L(...title),p.stats.find(a=>a.arena===id))).join('')+
-   '</tbody></table><p>'+L('胜场与场次按整场累计。筛选仅影响击杀、死亡与 K/D，未阵亡时显示 —。环境死亡计入全部。','Wins and games count a full series. Filters affect eliminations, deaths and K/D only. No deaths shows —. Environmental deaths count under All.')+'</p>'
- }
- function inventory(){
-  return '<div class="cr-grid">'+goods.map(item=>{
-   const [id,cn,en,price,d]=item,owned=p.owned.includes(id)
-   const worn=owned&&(d?p.look.startsWith(d):p.frame===id)
-   return '<article '+(d?'data-preview="'+d+'" tabindex="0"':'')+'>'+swatch(item,p.badge)+'<strong>'+L(cn,en)+'</strong>'+
-    button(owned?'equip':'buy',worn?L('已装备','Equipped'):owned?L('装备','Equip'):L('购买 ','Buy ')+price,'data-id="'+id+'" '+(worn||!owned&&p.coins<price?'disabled':''))+'</article>'
-  }).join('')+'</div><p>'+L('悬停试穿配色。名片仅在局外显示。铸币通过游玩获得，装扮不影响属性。','Hover to try a preset. Frames appear outside matches. Earn credits by playing. Cosmetics only.')+'</p>'+
-  (p.frame?button('clearFrame',L('卸下名片','Remove frame')):'')
- }
- function achievements(){
-  return '<div class="cr-grid cr-badges">'+badges.map(([min,cn,en],i)=>{
-   const locked=levelAt(p.xp)<min
-   return '<article>'+emblem(i)+'<strong>'+L(cn,en)+'</strong>'+button('badge',locked?'Lv.'+min:p.badge===i?L('已装备','Equipped'):L('装备','Equip'),'data-id="'+i+'" '+(locked||p.badge===i?'disabled':''))+'</article>'
-  }).join('')+'</div>'
- }
- function ledger(){
-  return '<div class="cr-ledger">'+p.history.map(h=>{
-   const item=items.get(h.label)
-   const title=item?L(item[1],item[2]):L(...mapTitles[h.label])+' · '+(h.humans?L('多人','PvP'):L('人机','Bots'))
-   return '<div><small>'+new Date(h.at).toLocaleDateString()+'</small><b>'+title+'</b><span>+'+h.xp+' XP</span><span>'+(h.coins>=0?'+':'')+h.coins+'</span></div>'
-  }).join('')+'</div><p>'+L('最近八笔收支。至少两名真人参战（含游客）按全额结算，单人对战 AI 按 35% 结算。挂机和短时刷局不计奖励。','Last eight entries. Two active players (including guests) earn full rates. Solo vs AI earns 35%. Idle play and rapid farming earn nothing.')+'</p>'
- }
  function draw(note=''){
-  modal.classList.toggle('cr-store',tab==='store')
+  const title=code?'saved':tab
+  modal.dataset.tab=title
+  modal.classList.toggle('cr-store',!code&&['store','melee'].includes(tab))
   dresser.tryOn()
-  const lv=p?levelAt(p.xp):0,next=lv===cap?0:threshold(lv+1),pct=next?(p?.xp-threshold(lv))/(next-threshold(lv))*100:100
-  modal.innerHTML='<div class="cr-title"><h2 id="careerTitle">'+L('干员档案','Operator record')+'</h2>'+
-   (code?'':button('close','×','aria-label="'+L('关闭','Close')+'"'))+'</div>'+
-   (code?'<p>'+L('请立即保存一次性恢复码。关闭后不再显示。任何人获得它都可以重设你的密码。','Save this one-time recovery code now. It cannot be shown again. Anyone with it can reset your password.')+'</p><input class="cr-code" aria-label="Recovery code" readonly value="'+escape(code)+'">'+button('saved',L('已保存，查看生涯','Saved · Continue'),'class="cr-primary"'):
-   (p?'<div class="cr-identity"'+frame(p.frame)+'>'+emblem(p.badge)+'<div><strong>'+escape(p.username)+'　·　Lv.'+lv+'</strong><small>'+p.xp+(next?' / '+next:'')+' XP</small><i style="--pct:'+pct+'%"></i></div><b>'+p.coins+' '+L('铸币','credits')+'</b></div>':'')+
-   '<nav>'+tabs().map(([id,cn,en])=>button('tab',L(cn,en),'data-id="'+id+'" aria-pressed="'+(id===tab)+'"')).join('')+'</nav>'+
-   (tab==='career'?stats():tab==='store'?inventory():tab==='badges'?achievements():tab==='history'?ledger():fields()))+
-   '<output role="status"></output>'
+  modal.innerHTML=(tab==='social'&&!code?social.content(p):layout.content({p,tab,code,scope,selected,held,practice:practice()}))+
+   '<output role="status" aria-live="polite"></output>'
   modal.querySelector('output').textContent=note
+  modal.scrollTop=0
+  if(modal.open&&['login','register','rename','recover'].includes(tab)&&!code)modal.querySelector('input')?.focus({preventScroll:true})
+ }
+ function open(destination='career'){
+  after=['social','melee'].includes(destination)?destination:'career'
+  tab=p?(p.nickname?destination:'rename'):destination==='melee'?'melee':'login'
+  selected=p?.melee??0
+  draw()
+  if(!modal.open)modal.showModal()
+  if(loading&&document.body.dataset.page==='lobby'){
+   if(!loading.hidden)modal.close()
+   else gate.observe(loading,{attributes:true,attributeFilter:['hidden']})
+  }
+  social.refresh()
+  if(!ready)reload()
  }
  async function command(op,data={}){
   if(busy)return
@@ -175,19 +202,24 @@ export function careerPanel(L,dresser,online){
    const result=await call(op,data)
    apply(result)
    if(!p)tab='login'
-   else if(!['store','badges','password'].includes(tab)||code)tab='career'
-   draw(op==='revoke'?L('其他设备已退出','Other sessions signed out'):'')
+   else if(!p.nickname)tab='rename'
+   else if(['login','register','recover','rename'].includes(op))tab=after
+   else if(!['store','melee','badges','password'].includes(tab)||code)tab='career'
+   draw(op==='revoke'?L('其他设备已退出','Other sessions signed out'):
+    op==='buy'?L('已加入收藏，选择装备即可使用','Purchased. Equip to use.'):
+    op==='rename'?L('角色名已保存','Name saved'):'')
   }catch(e){
    if(e.message==='expired'){apply({profile:null});tab='login';draw(message(e))}
+   else if(e.message==='stale_name'){pendingProfile=true;output.textContent=message(e)}
    else output.textContent=message(e)
-  }finally{busy=false;modal.removeAttribute('aria-busy')}
+  }finally{
+   busy=false;modal.removeAttribute('aria-busy')
+   if(pendingProfile){pendingProfile=false;reload()}
+  }
  }
- launch.onclick=()=>{
-  tab=p?'career':'login';draw();modal.showModal()
-  if(!ready)reload()
- }
- modal.oncancel=e=>{if(busy||code)e.preventDefault()}
- modal.onclose=()=>{dresser.tryOn();modal.replaceChildren()}
+ launch.onclick=()=>open()
+ modal.oncancel=e=>{if(busy||code||p&&!p.nickname)e.preventDefault()}
+ modal.onclose=()=>{gate.disconnect();dresser.tryOn();modal.replaceChildren();social.refresh()}
  function preview(e){
   const d=e.target.closest('[data-preview]')?.dataset.preview
   dresser.tryOn(d&&p?d+p.look.slice(5):null)
@@ -197,9 +229,30 @@ export function careerPanel(L,dresser,online){
  modal.onkeydown=e=>e.stopPropagation()
  modal.onsubmit=e=>{
   e.preventDefault()
-  const data=Object.fromEntries(new FormData(e.target))
+  if(busy)return
+  const form=e.target.dataset.form,data=Object.fromEntries(new FormData(e.target))
+  if(form==='add')return social.submit('friendAdd',data)
+  if(form==='rename'){
+   const nickname=normalizeNickname(data.nickname)
+   if(!nickname||p.nickname===nickname){
+    modal.querySelector('output').textContent=nickname?L('请输入不同的角色名','Choose a different name'):L(...errors.nickname);return
+   }
+   // Bind the charge to the version shown when the user opened this form.
+   // A free first-name form in another tab must never become a paid action.
+   return command('rename',{nickname,before:Number(e.target.dataset.revision)})
+  }
   if(tab==='register')data.look=dresser.saved
   command(tab,data)
+ }
+ async function copy(text,el){
+  try{await navigator.clipboard.writeText(text)}
+  catch{
+   const source=modal.querySelector('.cr-code')
+   if(source){source.select();source.focus()}
+   modal.querySelector('output').textContent=source?L('已选中，请手动复制','Selected. Copy manually.'):text
+   return
+  }
+  if(el.isConnected)modal.querySelector('output').textContent=L('已复制','Copied')
  }
  modal.onclick=e=>{
   if(busy)return
@@ -207,15 +260,37 @@ export function careerPanel(L,dresser,online){
   if(!el)return
   const {act,id}=el.dataset
   if(act==='close')return modal.close()
+  if(act==='copyCode')return copy(code,el)
+  if(act==='copyTag')return copy('#'+p.tag,el)
+  if(act==='reveal'){
+   const input=el.previousElementSibling
+   input.type=input.type==='password'?'text':'password'
+   el.setAttribute('aria-pressed',input.type==='text')
+   return
+  }
   if(act==='saved'){code='';draw();return}
   if(act==='scope'){scope=id;draw();return}
-  if(act==='tab'){tab=id;draw();return}
+  if(act==='tab'){tab=id;selected=p?.melee??0;draw();return}
+  if(act==='naming'){tab='rename';after='career';draw();return}
+  if(act==='cancelName'){tab='career';draw();return}
+  if(act==='signin'){tab='login';draw();return}
+  if(act==='selectMelee'){selected=Number(id);draw();return}
+  if(act==='meleePose'){held=!held;draw();return}
+  if(tab==='social'&&social.actOn(el))return
   if(act==='buy'&&!el.hasAttribute('data-verify')){
-   for(const btn of modal.querySelectorAll('[data-verify]')){btn.textContent=btn.dataset.verify;btn.removeAttribute('data-verify')}
-   el.dataset.verify=el.textContent;el.textContent=L('确认 ','Confirm ')+items.get(id)[3];return
+   for(const other of modal.querySelectorAll('[data-verify]')){other.textContent=other.dataset.verify;other.removeAttribute('data-verify')}
+   el.dataset.verify=el.textContent;el.textContent=L('确认购买 ','Confirm ')+catalog.get(id)[3];return
   }
   command(act,act==='badge'?{index:Number(id)}:id?{item:id}:{})
  }
  try{if(localStorage.f07career)reload()}catch{}
- return {refresh,complete,award(m){award=m;receipt();reload()},clear(){award=null}}
+ return {refresh,mount,complete,open,award(m){award=m;receipt();reload()},clear(){award=null},
+  get nickname(){return p?.nickname||''},get profile(){return p},get melee(){return p?.melee??0},
+  get previewMelee(){return modal.open&&tab==='melee'&&!code?selected:null},
+  get heldPreview(){return held},
+  canCreate(map){
+   if(p&&!p.nickname){open('rename');return false}
+   return social.canCreate(map)
+  },
+  canStart:social.canStart,problem:social.problem}
 }

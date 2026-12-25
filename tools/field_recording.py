@@ -28,7 +28,7 @@ SHOTS={
 DURATIONS={k:v[0] for k,v in SHOTS.items()}
 DURATIONS.update(metal=.53,splash=.48,stone=.36,tile=.383,gear=.316,drip=.74,bolt=.202,release=.293,
                  seat=.313,crack=.27,groan=4.8,case=.532,thud=.4,rustle=.36,heal=1.57,
-                 kit=.33,plate=.67,kill=.62,blade=.48,passby=.23,feed=.443,strip=.33,cycle=.34,
+                 kit=.33,katana=.54,pan=.63,hammer=.46,plate=.67,kill=.62,blade=.48,passby=.23,feed=.443,strip=.33,cycle=.34,
                  husk=.427,wren=1.33)
 BEDS=[('surf',17),('draught',16),('roomtone',12),('duct',9),('vapor',7),('buzz',5),('atrium',11),('rolling',10)]
 def variations(key):
@@ -474,7 +474,8 @@ def event(params):
     return wav(key+str(i),data,-16.4 if key in SHOTS else -20)
 if __name__=='__main__':
     OUT.mkdir(exist_ok=True)
-    events=[(k,i) for k in DURATIONS for i in range(variations(k))]
+    # These props are separate performances edited by master_audio.py.
+    events=[(k,i) for k in DURATIONS if k not in ('katana','pan','hammer') for i in range(variations(k))]
     if '--combat' in sys.argv:
         takes=[pair for pair in events if pair[0] in SHOTS or pair[0] in ('metal','stone','tile','splash')]
         with Pool(3) as pool:pool.map(event,takes)
