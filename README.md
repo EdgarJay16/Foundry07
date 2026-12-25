@@ -65,17 +65,18 @@ HOST=0.0.0.0 node server.mjs
 
 **和好友一起玩**　注册后首次取名免费，此后每次改名花费 100 铸币，次数不限。用角色名或固定的好友编号添加好友。队长邀请好友组队并创建房间，队员进入同一房间。开局后各自为战，胜负和战绩分开计算。账号和好友关系保存在所选服务器上。
 
-**装备与护甲**　开局自带两格护甲，最多四格。靠近护甲片按 F 直接补甲。铸币可在个性化界面兑换武士刀、平底锅和玩具充气锤，三种外观沿用战术刀的攻击判定。
+**装备与护甲**　开局自带两格护甲，最多四格。按 F 拾取护甲板存入背包，满甲也能拾取。小板最多携带 4 块，2 秒恢复 1 格。大板最多携带 2 块，3.2 秒恢复 2 格。左键或再按补给键可取消，使用完成才扣除。铸币可在个性化界面兑换武士刀、平底锅和玩具充气锤，三种外观沿用战术刀的攻击判定。购买前可预览武器或手持姿态，拖动旋转、滚轮缩放。
 
 默认服务只监听本机。局域网 HTTP 环境可能限制 WebGPU 和某些浏览器功能。独立服务器与 HTTPS 部署见 [云服说明](cloud/README.md)。
 
 | 按键 | 动作 |
 | --- | --- |
 | WASD / Shift / 空格 | 移动、冲刺、跳跃或攀爬 |
-| C / Q / E | 蹲下、向左或向右探身 |
+| C 或按住 Ctrl / Q / E | 蹲下、向左或向右探身。建议开启键位保护，防止浏览器截获 Ctrl + W |
 | 鼠标左键 / 右键 / R | 攻击、瞄准、换弹 |
 | F / G | 拾取、切换附近物资 |
 | B 或 Tab / 按住 V | 背包、补给轮盘 |
+| 5 / 6 | 使用小护甲板、大护甲板，也可从背包或 V 轮盘选择 |
 | H / J | 医疗包、绷带，再按取消 |
 | 按住 X / I | 备用瞄准、检视武器。浏览器右键手势有冲突时可用 X 瞄准 |
 | 按住 M / 淘汰后按 Tab | 地图、切换观战对象 |
@@ -137,11 +138,11 @@ Use Node.js 22.15 or newer. Clone the repository, run `node server.mjs` in its r
 
 Open the [solo range](http://127.0.0.1:7071/?range=1) from the lobby to practice with all eleven firearms and your equipped melee weapon. Use number keys or the wheel to switch, Tab for attachments and targets, R to reload, and F to restart the current weapon at the firing line.
 
-On a server with accounts, pick your first name for free. Renaming costs 100 coins each time. Add friends by name or ID and invite them to a party to enter the same room. Everyone still plays solo. Players start with two of four armor segments. Press F near a plate to equip it immediately. Use H or J to heal, X to aim and I to inspect your weapon.
+On a server with accounts, pick your first name for free. Renaming costs 100 coins each time. Add friends by name or ID and invite them to a party to enter the same room. Everyone still plays solo. Players start with two of four armor segments. Press F to store up to four light plates and two heavy plates. Use 5 or 6 to fit one, or choose from the V wheel. Cancel with the left mouse button without spending a plate. Hold Ctrl or C to crouch. Keyboard lock is recommended to protect Ctrl + W. Use H or J to heal, X to aim and I to inspect your weapon.
 
 ## License
 
-本次新增的基地音乐和音效通过 Beatra 生成并在本地剪辑、混音。无需登录音频平台即可运行游戏。
+基地音乐、胜利配乐和新增音效通过 Beatra 生成并在本地剪辑、混音。无需登录音频平台即可运行游戏。
 
 原创代码、模型、贴图、音效及项目截图均以 [MIT](LICENSE) 许可发布。第三方库保留各自的版权和许可声明。
 
