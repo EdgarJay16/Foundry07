@@ -1,0 +1,17 @@
+#pairLink{color:#e9f1f9;background:linear-gradient(122deg,#192b3afc,#0d151ffb 74%);border:1px solid #96acbd52;border-top:3px solid #fcbb56;max-width:34rem;width:92vw;padding:2rem;box-shadow:0 28px 100px #0009;text-align:left;max-height:88vh;overflow:auto}
+#pairLink::backdrop{background:#020810a8;backdrop-filter:blur(6px)}
+#pairLink b{color:#f8be65;font-size:.75rem;letter-spacing:.12em}
+#pairLink h2{margin:.45rem 0;font-size:1.85rem}
+#pairLink p{line-height:1.65;font-size:.96rem;color:#dbe5ee;margin:.8rem 0}
+#pairLink section{margin:1.1rem 0}
+#pairLink label,#pairLink small{font-size:.87rem;color:#b4c7d7;line-height:1.6;display:block}
+#pairLink section div{display:flex;margin-top:.4rem}
+#pairLink input{width:0;min-width:0;flex:auto;color:#e6f1fe;background:#0b141e;border:1px solid #869fb46b;padding:.65rem .8rem;font:1rem Consolas,monospace;user-select:text}
+#pairLink button{padding:.65rem 1rem;min-width:5.8rem;border:0;background:#efb152;color:#141c21;font-size:.96rem;font-weight:700;cursor:pointer}
+#pairLink button:hover{filter:brightness(1.18)}
+#pairLink button:disabled{opacity:.62}
+#pairLink #pairClose{position:absolute;top:.64rem;right:.72rem;font-size:1.55rem;background:transparent;color:#b9cedd;min-width:0}
+#pairLink #pairStatus{color:#f9c67d;min-height:1.6em}
+#pairLink #pairCopy{background:#354c61;color:#eef7ff}
+#pairLink [hidden]{display:none!important}
+#menu .roomColumn #copy{font-size:clamp(1.45rem,2.35vw,2.5rem)}

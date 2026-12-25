@@ -7,9 +7,14 @@ def publish(root,modules,html):
     public=root/'public'
     dist=target/'dist'
     assets=dist/'assets'
+    write_site(public,modules,html,assets)
+
+def write_site(public,modules,html,assets,*,local_only=False):
+    root,dist=public.parent,assets.parent
     assets.mkdir(parents=True,exist_ok=True)
     files={}
     def save(name,text):
+        if local_only and name in ('vendor/peerjs.min.js','vendor/LICENSE-peerjs.txt'):return
         path=dist/name
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text(text,encoding='utf-8',newline='\n')
@@ -86,6 +91,11 @@ def publish(root,modules,html):
    q('#loadNote').textContent=en?'Open this link in Chrome or Edge on your computer.':'请在电脑上使用 Chrome 或 Edge 打开此链接。'
    clearTimeout(check)
   }else await import('/game.js')""")
+    if local_only:
+        html=substitute(html,'<script defer src="vendor/peerjs.min.js"></script>','')
+        html=html.replace('"/vendor/','"./vendor/').replace("import('/game.js')","import('./game.js')")
+        html=html.replace('与链接邀请','与局域网对战').replace('正在连接…','准备客户端').replace('Connecting…','Preparing client')
     save('index.html',html)
-    (root/'tools'/'web-files.json').write_text(json.dumps(files,sort_keys=True,indent=2)+'\n',encoding='utf8')
+    if not local_only:
+        (root/'tools'/'web-files.json').write_text(json.dumps(files,sort_keys=True,indent=2)+'\n',encoding='utf8')
     print('Web client',count,'assets',len(modules),'modules',sum(p.stat().st_size for p in dist.rglob('*') if p.is_file()),'bytes')
