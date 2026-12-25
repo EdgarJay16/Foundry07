@@ -1,6 +1,15 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>熔铸 07 · Foundry 07</title><link rel="icon" href="data:,">
+<script>
+ // Install before the renderer or any network request. A native dialog's
+ // transparent backdrop targets the dialog itself, not the canvas below.
+ window.addEventListener('contextmenu',event=>{
+  const el=event.target
+  if(el?.isContentEditable||el?.closest?.('textarea,input:not([type]),input:is([type=text],[type=email],[type=password],[type=search],[type=tel],[type=url],[type=number])'))return
+  event.preventDefault()
+ },true)
+</script>
 <script type="importmap">{"imports":{"three":"/vendor/three.webgpu.min.js","three/webgpu":"/vendor/three.webgpu.min.js","three/tsl":"/vendor/three.tsl.min.js"}}</script>
 <style>body{margin:0;overflow:hidden;background:#161c21}canvas{width:100vw;height:100vh;display:block}</style><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="customize.css"><link rel="stylesheet" href="operations.css"><link rel="stylesheet" href="engagement.css"><link rel="stylesheet" href="range.css"><link rel="stylesheet" href="base.css"></head>
 <body><canvas id="world"></canvas><div id="shade"></div>

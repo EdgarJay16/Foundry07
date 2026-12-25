@@ -227,9 +227,10 @@ async function match(school){
 try{
  assert.equal(spawnArmor,2*armorUnit)
  assert.equal(armorCap,4*armorUnit)
- assert.deepEqual(suppliesKit.map(q=>q.type),['heal','wrap'])
- for(const key of ['plate','fieldPlate','repair'])assert.equal(itemAction(key),undefined)
- console.log('PASS 2/4 initial armor, healing only for timed actions')
+ assert.deepEqual(suppliesKit.map(q=>q.type),['heal','wrap','plate','heavyPlate'])
+ for(const key of ['fieldPlate','repair'])assert.equal(itemAction(key),undefined)
+ assert.deepEqual(['plate','heavyPlate'].map(k=>itemAction(k).limit),[4,2])
+ console.log('PASS 2/4 initial armor, timed light/heavy plates and medical supplies')
  await Promise.race([once(proc.stdout,'data'),once(proc,'exit').then(()=>{throw Error('startup')})])
  await open(false,{type:'create',wire:wireVersion-1},'version')
  if(capacityTest){

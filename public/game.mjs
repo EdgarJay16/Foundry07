@@ -14,7 +14,7 @@ import {lootFor} from './distribution.mjs'
 import {briefing} from './briefing.mjs'
 import {advance,predicted} from './deploy.mjs'
 import {quickWheel} from './wheel.mjs'
-import {useDisplay,itemLabel,suppliesKit,isPlate} from './support.mjs'
+import {useDisplay,itemLabel,suppliesKit,isPlate,usePose} from './support.mjs'
 import {MotionBuffer,footfall,LinkMeter,inputPacket} from './network.mjs'
 import {instruments} from './instruments.mjs'
 import {createRenderer} from './render.mjs'
@@ -55,7 +55,7 @@ function changeArena(intent){
 }
 let readBag=null
 let air=!school&&!train&&localStorage.f07entry==='air'
-const dresser=customize(L,()=>show('home'),()=>play('click',.28))
+const dresser=customize(L,()=>show('home'))
 const career=careerPanel(L,dresser,webPlay&&!friendHome,{notify,joinParty(code){
  if(!boot||room||switching||page!=='home'||socket?.readyState<=1||document.querySelector('dialog[open]')||sessionStorage.f07)return false
  const map=mapForCode(code)
@@ -80,13 +80,13 @@ function gather(sweep=false){
  // A held key stays bound to the same physical pack even if rows reorder
  // during the tap/hold threshold. Reused drop indices have a different token.
  const entry=readBag&&sweep?choices.find(k=>k.i===readBag.id&&k.l.pack===readBag.pack):
-  choices.find(k=>sweep?k.add&&k.add.gun<0&&k.l.t!==3:k.add||k.l.t===5||canTrade(k.l))
+  choices.find(k=>sweep?k.add&&k.add.gun<0:k.add||k.l.t===5||canTrade(k.l))
  // A capped plate must not redirect F to a gun exchange or death pack.
  // Ignore the +12 capacity penalty when comparing actual aim and proximity.
  if(!sweep&&(!entry||entry.l.t===5||!entry.add)&&!pickupFocus.order){
   const plate=choices.find(k=>!k.add&&isPlate(k.l.t))
   if(plate&&(!entry||plate.rank-12<=entry.rank-(entry.add?0:12)+.15)){
-   readBag=null;notify(L('护甲已满','Armor full'));return
+   readBag=null;notify(L(...itemLabel(plate.l.t).title)+L('已满',' · Full'));return
   }
  }
  if(!entry)return
@@ -114,7 +114,6 @@ function describe(add,offer=false){
   line.push(L(...part(t).name)+(fit?'  →  '+guns[fit.i].name:''))
  }
 
- if(add.armor)line.push(L('护甲','Armor')+' +'+add.armor)
  for(let [i,n] of add.ammo.entries())if(n)line.push((i===add.gun?L('备弹','Reserve'):guns[i].name)+' +'+n)
  return line.join('　')
 }
@@ -128,7 +127,11 @@ const action=(id,label,primary=false,icon='→')=>'<button class="action '+(prim
 const bind=(id,fn)=>{if($(id))$(id).onclick=fn}
 const weaponLabel=i=>[L('精确射手步枪','Marksman rifle'),L('冲锋枪','SMG'),L('手枪','Pistol'),L('战术刀','Knife'),L('自动步枪','Assault rifle'),L('霰弹枪','Shotgun'),L('栓动狙击步枪','Bolt-action rifle'),L('轻机枪','Light machine gun'),L('短突击卡宾枪','Compact carbine'),L('重型战斗步枪','Battle rifle'),L('双管霰弹枪','Double shotgun'),L('左轮手枪','Revolver')][i]
 const gallery=briefing(L,weaponLabel)
-const lootLabel=i=>isPlate(i)?L('护甲板','Armor plate'):gunFor(i)>=0?guns[gunFor(i)].name+' · '+weaponLabel(gunFor(i)):part(i)?L(...part(i).name):itemLabel(i)?L(...itemLabel(i).title):[L('弹药','Ammunition'),L('护甲板','Armor plate'),L('医疗包','Med kit'),L('战术背包','Field pack')][i-2]
+const lootLabel=i=>gunFor(i)>=0?guns[gunFor(i)].name+' · '+weaponLabel(gunFor(i)):part(i)?L(...part(i).name):itemLabel(i)?L(...itemLabel(i).title):i===2?L('弹药','Ammunition'):L('战术背包','Field pack')
+function plateHint(t){
+ const a=itemLabel(t)
+ return (a.type==='plate'?'5':'6')+L(' 打甲 · +',' to equip · +')+a.value+' · '+a.duration+' s'
+}
 function notify(text){clearTimeout(timeout);$('toast').textContent=text;timeout=setTimeout(()=>$('toast').textContent='',2400)}
 function progress(n){
  document.querySelector('#loading .track i').style.width=100*n+'%'
@@ -250,7 +253,7 @@ function show(name,force=false){
  bind('help',settings)
  bind('quickShield',guard.toggle);guard.refresh()
  $('foot').dataset.view=name
- const inspector=gallery.screen(name,(dest,redraw)=>{if(!room&&socket?.readyState!==0){play('click',.28);if(dest==='field'&&page!=='field'){if(page==='home')saveName();if(changeArena('field'))return}show(dest,redraw)}})
+ const inspector=gallery.screen(name,(dest,redraw)=>{if(!room&&socket?.readyState!==0){if(dest==='field'&&page!=='field'){if(page==='home')saveName();if(changeArena('field'))return}show(dest,redraw)}})
  const wardrobe=dresser.screen(name)
  if(live){document.body.classList.remove('victorious');return}
  const tag=s=>'<div class="eyebrow">'+s+'</div>'
@@ -290,7 +293,7 @@ function show(name,force=false){
  career.mount()
  if(name==='end')career.refresh()
  document.body.classList.toggle('victorious',name==='end'&&snapshot?.winner===snapshot?.id)
- if(name==='home')bindMaps(L,()=>play('click',.28))
+ if(name==='home')bindMaps(L)
  if(dedicated&&name==='home'){
   const note=$('menu').querySelector('.disclaimer')
   note.textContent=L('创建房间后点击房间码，即可邀请好友。','Click the room code to invite friends.')
@@ -306,7 +309,7 @@ function show(name,force=false){
  for(const b of document.querySelectorAll('[data-entry]'))b.onclick=()=>{
   air=b.dataset.entry==='air';localStorage.f07entry=air?'air':'ground'
   for(const x of document.querySelectorAll('[data-entry]'))x.setAttribute('aria-pressed',String(x===b))
-  send({type:'entry',air});play('click',.28)
+  send({type:'entry',air})
  }
  bind('start',()=>{if(!career.canStart(snapshot))return;lock();send({type:'start'})})
  bind('rank',standings)
@@ -337,7 +340,7 @@ const nickname=()=>'<label class="field"><small>'+L('代号','CALLSIGN')+'</smal
 function saveName(){if(career.nickname)return;if($('name'))name=$('name').value.trim()||name;localStorage.f07name=name}
 function back(){return '<button class="back" id="back">←　'+(room?L('离开房间','Leave room'):L('返回','Back'))+'</button>'}
 const lookFilter=new LookFilter(),guard=protection(notify,L,suspend)
-let config=preferences(localStorage.f07controls),closeChords=0
+let config=preferences(localStorage.f07controls),closeChords=0,crouchWarned=false
 let pauseOnUnlock=false
 function resume(){
  $('settings').close()
@@ -391,7 +394,7 @@ function leave(){
  preparingFor='';stageFailed=false;pendingGate=null
  replay.clear();lastCombat=null;overlay.render(null,null,null,false)
  linkedRoom=''
- stopPeers();clearGate()
+ stopPeers();clearGate();play('roundReset')
  bag.close();$('settings').close();$('board')?.close()
  stopReload?.();stopReload=null
  if(room&&socket?.readyState===1)send({type:'leave'})
@@ -436,7 +439,7 @@ function connect(data){
  clearTimeout(ackTimer);ackTimer=stampAck=null;canCombine=false
  const decode=decoder()
  data={...data,wire:wireVersion,deltas:1,readyGate:1,...(train&&data.type==='create'?{target:duelTarget()}:{})}
- unlock(false).catch(()=>{});play('click',.5)
+ unlock(false).catch(()=>{})
  const ticket=data.invite||(data.type==='resume'?remoteInvite:'')
  const dest=parseFriend(ticket)
  if(ticket&&(dedicated||!dest||dest.code!==data.code)){leave();notify(L('无效邀请，请向房主重新获取','Invalid invitation. Ask for a new one.'));return}
@@ -575,12 +578,13 @@ function receive(m){
   if(lastWeapon!==me.weapon){inspectAt=0;lastWeapon=me.weapon;trigger.reset();equipAt=received;aim=0;stopReload?.();stopReload=null
    if(playing)play('gear',.32)}
   if(phase!==m.phase||m.round!==prev?.round){
+   play('roundReset')
    if(m.phase==='lobby')career.clear()
    if(m.phase==='play'||m.phase==='lobby')feedCursor=0
    phase=m.phase;playing=phase==='play';guard.duringMatch(playing)
    bag.close();$('settings').close();$('board')?.close()
    if(playing){
-    lookFilter.blocked=closeChords=0
+    lookFilter.blocked=closeChords=0;crouchWarned=false
     yaw=wrap(me.yaw);pitch=clamp(me.pitch,-maxPitch,maxPitch);shots.reset(me.weapon);clearMarkers();aim=hurt=debt=0;self=null;watch=false;spec=-1;seq=0;pending=[];killfeed=[];pickHistory=[];trigger.reset();wounded=0;pickupFocus.clear();selected=-1;otherSteps={};focusY=undefined;resetInput();until=0
     play('ring',.5)
    }else{stopReload?.();stopReload=null;if(document.pointerLockElement)document.exitPointerLock();resetInput()}
@@ -633,7 +637,7 @@ function receive(m){
  case 'probe':send({type:'echo',n:m.n});link.loop=m.loop||0;link.step95=m.step95||0;diagnostics?.network?.(0,m.loop);break
  case 'inventory':{
   const text=bag.message(m.result)
-  if(m.result==='ok')play('gear',.35)
+  if(m.result==='ok'){if(!m.use)play('gear',.35)}
   else if(!bag.visible)notify(text)
   break
  }
@@ -644,7 +648,7 @@ function receive(m){
   pickHistory.unshift({at:performance.now(),text:describe(m.add)||lootLabel(m.t)})
   break
  case 'reload':stopReload?.();stopReload=play('load',.57,null,false,0,m.duration||reloadTime(m.i??me.weapon,me.bits),m.i??me.weapon);break
- case 'healing':play('heal',.5);break
+ case 'healing':break // Item audio follows the same state as the hands.
  case 'hit':{
   const now=performance.now()
   const delay=strikeDelayMs(m,swingSerial,swingContact,now,!!drill)
@@ -733,16 +737,14 @@ function returned(){focused=document.hasFocus();lookFilter.reset(performance.now
 window.addEventListener('focus',returned)
 window.addEventListener('pageshow',returned)
 document.addEventListener('visibilitychange',()=>document.hidden?faded():returned())
-// Keep a right drag owned by the game even if the final frame releases
-// pointer lock before the physical mouse button comes up. Do not trap history.
-let suppressUntil=0
-const interactiveText=e=>e.target?.closest?.('input,textarea,[contenteditable="true"]')
-const guardMouse=e=>!interactiveText(e)&&(playing||room||readyGate||page==='end'||captured()||performance.now()<suppressUntil)
+// The whole non-editable UI owns secondary buttons. This includes the
+// landing screen, native dialog backdrops and the frame after pointer unlock.
+const guardMouse=e=>!e.target?.isContentEditable&&!e.target?.closest?.('input,textarea')
 function ownMouse(e){
  if(e.cancelable)e.preventDefault()
  e.stopPropagation()
 }
-for(const kind of ['contextmenu','auxclick'])window.addEventListener(kind,e=>{
+window.addEventListener('auxclick',e=>{
  if(guardMouse(e))ownMouse(e)
 },true)
 window.addEventListener('pointercancel',suspend,true)
@@ -757,7 +759,6 @@ window.addEventListener('mousemove',e=>{
 window.addEventListener('mousedown',e=>{
  if(e.button!==0&&guardMouse(e)){
   ownMouse(e)
-  suppressUntil=performance.now()+1400
  }
  if(!playing||bag.visible||$('settings').open||drill&&e.target.closest('#practice'))return
  if(e.button!==0&&e.button!==2){e.preventDefault();return}
@@ -775,11 +776,13 @@ window.addEventListener('mouseup',e=>{
  if(e.button===0)mouse=false
  if(e.button===2)right=false
  if(e.button!==0&&guardMouse(e)){
-  suppressUntil=performance.now()+650
   ownMouse(e)
  }
 },true)
-const shortCrouch=e=>config.ctrl&&guard.enabled()&&e.ctrlKey&&!e.altKey&&!e.metaKey&&playing&&captured()&&!bag.visible&&!$('settings').open
+// A modifier carried into the tab from another window is not a crouch.
+// Require a real Control keydown in this capture before accepting chords.
+const shortCrouch=e=>config.ctrl&&!e.altKey&&!e.metaKey&&playing&&captured()&&!bag.visible&&!$('settings').open&&
+ (e.code==='ControlLeft'||e.code==='ControlRight'||e.ctrlKey&&(keys.ControlLeft||keys.ControlRight))
 const combatKeys=new Set([...gameKeys,'ShiftLeft','ShiftRight','Tab','Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])
 // Protected fullscreen owns shortcuts across in-game dialogs. The game
 // still requires pointer capture to issue movement and combat commands.
@@ -788,10 +791,17 @@ document.addEventListener('keydown',e=>{
  if(e.isComposing)return
  if(switching){guard.shortcut(e);return}
  const control=shortCrouch(e)&&(combatKeys.has(c)||c.startsWith('Control'))
- if(control&&c.startsWith('Control')){e.preventDefault();if(!controlsPaused())keys[c]=true;return}
+ if(playing&&!e.repeat&&c==='KeyW'&&(e.ctrlKey||e.metaKey)&&!e.altKey)closeChords++
+ if(control&&c.startsWith('Control')){
+  e.preventDefault()
+  if(!controlsPaused()&&!watch&&!e.repeat){
+   keys[c]=true
+   if(!guard.enabled()&&!crouchWarned){crouchWarned=true;notify(L('建议开启键位保护，避免 Ctrl + W 关闭页面','Enable keyboard lock to protect against Ctrl + W'))}
+  }
+  return
+ }
  if(!control&&guard.shortcut(e)){
   if(c==='Escape'&&!e.repeat)backInGame()
-  if(playing&&!e.repeat&&c==='KeyW'&&(e.ctrlKey||e.metaKey)&&!e.altKey)closeChords++
   return
  }
  if(playing&&!control&&modified(e)){
@@ -799,7 +809,6 @@ document.addEventListener('keydown',e=>{
    if(guard.enabled()&&c.startsWith('Control'))return
    suspend()
    if(combatKeys.has(c)||c==='F1')e.preventDefault()
-   if(!e.repeat&&c==='KeyW'&&(e.ctrlKey||e.metaKey)&&!e.altKey)closeChords++
    if(!e.repeat&&(e.ctrlKey||e.metaKey)&&(c==='ControlLeft'||c==='ControlRight'||c==='KeyW'))
     notify(L('蹲伏请用 ','Crouch with ')+label(config.crouch)+L('　·　Ctrl + W 会关闭页面',' · Ctrl + W closes the tab'))
   }
@@ -830,9 +839,9 @@ document.addEventListener('keydown',e=>{
  if(watch){if(c==='Tab')followNext(snapshot);else if(c==='KeyM')keys.KeyM=true;return}
  if(!captured())return
  if(wheel.active){
-  const i=['ArrowUp','ArrowDown'].indexOf(c)
+  const i=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(c)
   if(i!==-1)wheel.select(i)
-  else if(/^Digit[12]$/.test(c))wheel.select(Number(c[5])-1)
+  else if(/^Digit[1-4]$/.test(c))wheel.select(Number(c[5])-1)
   else if(['KeyW','KeyA','KeyS','KeyD'].includes(c))keys[c]=true
   return
  }
@@ -851,6 +860,7 @@ document.addEventListener('keydown',e=>{
  }
  if(c==='KeyF')gather()
  if(c==='KeyG')cycleLoot()
+ if(c==='Digit5'||c==='Digit6')send(me.heal?{type:'cancelUse',use:me.use}:{type:c==='Digit5'?'plate':'heavyPlate'})
  if(c==='KeyJ')send(me.heal?{type:'cancelUse',use:me.use}:{type:'wrap'})
  if(c==='KeyB'||c==='Tab'){bag.open(snapshot,me);return}
  if(c==='KeyH')send(me.heal?{type:'cancelUse',use:me.use}:{type:'heal'})
@@ -898,7 +908,8 @@ function hud(p,alive,t){
  }
  compass(p,z)
  vitals(p,watch,snapshot,who)
- html('kitHint',watch?'':'<kbd>B</kbd> '+L('背包','Pack')+'　'+snapshot.bag.length+'/'+bagCap+'　<kbd>V</kbd> '+L('补给轮盘','Quick kit'))
+ html('kitHint',watch?'':'<kbd>B</kbd> '+L('背包','Pack')+'　'+snapshot.bag.length+'/'+bagCap+'　<kbd>V</kbd> '+L('补给轮盘','Quick kit')+
+  '<div class="plateReserves"><span><kbd>5</kbd> '+L('小甲','Light')+'　'+snapshot.plates+'/4</span><span><kbd>6</kbd> '+L('大甲','Heavy')+'　'+snapshot.heavyPlates+'/2</span></div>')
  const route=school?floorGuide(p,z):null
  const target=route?(route.dir>0?'↑':'↓')+' '+route.goal+'F':''
  const floorNote=school?'<span class="floorInfo'+(route?.blocked?' sealed':'')+'">'+(levelOf(p.y)+1)+'F'+(target?'　'+target:'')+'</span>':''
@@ -929,10 +940,10 @@ function hud(p,alive,t){
   const bar=(name,left,max)=>'<div class="task">'+name+'　'+left.toFixed(1)+'<b style="width:'+clamp(100*(1-left/max),0,100)+'%"></b></div>'
   if(snapshot.search)tip=bar(L('搜寻中','Searching'),snapshot.search.left,searchTime)
   else if(p.load>0)tip=bar(L('换弹','Reloading'),p.load,reloadTime(w,p.bits))
-  else if(p.heal>0)tip=bar(L(...(useDisplay(p.use)?.title||['使用中','Using']))+(watch?'':L(' · H / 左键取消',' · H / LMB cancel')),p.heal,useDisplay(p.use)?.duration||4.8)
+  else if(p.heal>0)tip=bar(L(...(useDisplay(p.use)?.title||['使用中','Using']))+L(' · 左键取消',' · LMB cancel'),p.heal,useDisplay(p.use)?.duration||4.8)
   else if(best&&aim<.4&&!mouse)tip=nearby.slice(0,2).map(({l,add,d},j)=>'<div class="offer '+(j?'alt':'')+'"'+(gunFor(l.t)>=0?' data-gun':'')+'>'+
    (j?(add?'<kbd>G</kbd> ':''):add||l.t===5||canTrade(l)?'<kbd>F</kbd> '+(l.t===5?L('查看 ','Browse '):''):'')+lootLabel(l.t)+' <span>'+d.toFixed(1)+' m</span>'+
-   (j?'':'<small>'+(l.t===5?add?L('查看内容 · 长按 F 快速搜集','Browse contents · Hold F to collect'):L('查看内容，管理装备','Browse and manage kit'):add?(part(l.t)?L(...part(l.t).hint):isPlate(l.t)?L('拾取即装配 · 护甲 +','Instant armor +')+add.armor:describe(add,gunFor(l.t)>=0)):canTrade(l)?isSidearm(gunFor(l.t))?L('已携带副武器 · F 选择替换','Sidearm equipped · F to swap'):L('主武器已满 · F 选择替换','Rack full · F to swap'):L('已满','Full'))+'</small>')+'</div>').join('')
+   (j?'':'<small>'+(l.t===5?add?L('查看内容 · 长按 F 快速搜集','Browse contents · Hold F to collect'):L('查看内容，管理装备','Browse and manage kit'):add?(part(l.t)?L(...part(l.t).hint):isPlate(l.t)?plateHint(l.t):describe(add,gunFor(l.t)>=0)):canTrade(l)?isSidearm(gunFor(l.t))?L('已携带副武器 · F 选择替换','Sidearm equipped · F to swap'):L('主武器已满 · F 选择替换','Rack full · F to swap'):L('已满','Full'))+'</small>')+'</div>').join('')
   else if(w!==3&&!mags[w])tip=ammo[w]?'<kbd>R</kbd> '+L('换弹','Reload'):L('弹药耗尽 · 按 4 切换近战','Empty · Press 4 for melee')
  }
  html('pickup',tip)
@@ -977,7 +988,7 @@ function frame(now){
  state.previewMelee=career.previewMelee
  if(state.previewMelee!==null){
   state.weapon=3;state.frontend=career.heldPreview;state.fitting=null
-  state.inspect=state.frontend?null:{id:3,az:0,elev:.07,drag:false}
+  state.previewInspect=career.previewInspect;state.inspect=state.frontend?null:state.previewInspect
  }
  let cut=replay.active?replay.sample(now):null
  const duel=snapshot?.zone?.duel
@@ -1034,6 +1045,7 @@ function frame(now){
   advanceGun(remaining)
   const since=drill?0:clamp((now-received)*.001,0,.12)
   const players=drill?drill.players:motion.frame(now,snapshot)
+  for(const q of players)if(q.heal>0)usePose(q,since)
   let loc=watch?players.find(q=>q.id===p.id):predicted(self)
   if(!watch&&snapshot.time>0&&debt>0&&(drill?captured():socket?.readyState===1&&now-received<550))advance(loc,u,debt)
   const pace=watch?p.pace:Math.min(1,Math.hypot(loc.vx,loc.vz)/5.07)
@@ -1053,12 +1065,15 @@ function frame(now){
   wounded=Math.max(0,wounded-dt*.98);hurt*=Math.exp(-dt*3.5)
   focusY=focusY===undefined||Math.abs(focusY-loc.y)>1?loc.y:mix(focusY,loc.y,1-Math.exp(-dt*21))
   let reload=p.load?clamp(1-(p.load-since)/reloadTime(p.weapon,p.bits),0,1):0
-  let loading=Math.sin(Math.PI*(reload||clamp((p.heal-since)/(useDisplay(p.use)?.duration||4.8),0,1)))
+  const useDuration=p.heal>0?useDisplay(p.use)?.duration||0:0
+  const useProgress=useDuration?clamp(1-(p.heal-since)/useDuration,0,1):0
+  const loading=Math.sin(Math.PI*(reload||useProgress))
   if(u.fire||u.run||aiming||p.load||p.heal||p.drop||watch)inspectAt=0
   // Animate the local bolt on the very frame its last shot sounds. Reload
   // type, range simulation and spectator poses always use confirmed ammo.
   const rounds=watch?p.rounds:!drill&&!p.load&&p.weapon===trigger.weapon?trigger.remaining:snapshot.mags[p.weapon]
   state={play:true,inspectAt,emptyReload:p.load>0&&rounds===0,reduced:reduced.matches,bob,tilt:config.tilt,spectating:watch,rounds,layout:drill?loot:lootFor(snapshot.seed),look:p.look,locale:L,melee:drill?career.melee:p.melee??(watch?0:career.melee),
+   use:p.use||'',useProgress,useDuration,
    showParts:!drill&&!watch&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&aim<.24&&!p.drop&&p.weapon!==3&&snapshot.bag.length<bagCap,
    needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,bore,impulse,kick:0,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:clamp(1-(now-equipAt)/243,0,1),run:watch?(!p.ads&&!p.load&&!p.crouch&&!p.peek&&p.speed>.82):u.run&&!u.fire,reload,healing:p.heal>0}
   lastCombat=state

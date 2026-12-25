@@ -1,7 +1,7 @@
 // Shared pickup and ballistics rules. Network matches are authoritative on the room server.
 import {movementSpread} from './recoil.mjs'
 import {lootFor} from './distribution.mjs'
-import {suppliesKit,itemLabel,armorUnit,isPlate} from './support.mjs'
+import {suppliesKit,itemLabel,isPlate} from './support.mjs'
 import {guns,loot,dir,clamp,trace,eyeHeight,eyePoint} from './world.mjs'
 import {sightRate,slots,magazine,reserve,armorCap,medCap,bagCap,has,slotFull,firearms,gunFor,part,attachments,mask,newPack,primaries,quickSlots} from './loadout.mjs'
 export {reserve,armorCap,medCap,has}
@@ -29,7 +29,8 @@ export function autoMount(p,t,planned=[],incoming=-1){
 }
 export function supplies(p,l,key='',automatic=true){
  const t=l.t,g=gunFor(t),free=bagCap-(p.bag?.length||0)
- const add={ammo:guns.map(()=>0),med:0,armor:0,wraps:0,gun:-1,parts:[]}
+ const add={ammo:guns.map(()=>0),med:0,wraps:0,plates:0,heavyPlates:0,gun:-1,parts:[]}
+ const store=(a,qty)=>{add[a.key]=Math.max(0,Math.min(a.limit-(p[a.key]||0),qty))}
  const rounds=(i,n)=>{add.ammo[i]=Math.max(0,Math.min(reserve[i]-(p.ammo[i]||0),n||0))}
  if(g>=0){
   if(!has(p,g)){
@@ -39,10 +40,7 @@ export function supplies(p,l,key='',automatic=true){
   rounds(g,(g===10?6:guns[g].mag)*(add.gun===-1?1:2))
  }else if(t===2){
   for(let i=0;i<guns.length;i++)if(has(p,i))rounds(i,i===10?6:guns[i].mag)
- }else if(isPlate(t))add.armor=Math.max(0,Math.min(armorCap-(p.armor??0),armorUnit))
- else if(itemLabel(t)){
-  const a=itemLabel(t);add[a.key]=Math.min(a.limit-(p[a.key]||0),1)
- }
+ }else if(itemLabel(t))store(itemLabel(t),1)
  else if(part(t))add.parts.push(t)
  else if(t===5){
   const {rounds:bank,gun,parts=[],extra=[]}=l.contents
@@ -50,7 +48,7 @@ export function supplies(p,l,key='',automatic=true){
   for(let i=0;i<guns.length;i++){
    if(i===add.gun||has(p,i)&&(!key||key==='a'+i))rounds(i,bank[i])
   }
-  for(const a of suppliesKit)if(!key||key===a.key)add[a.key]=Math.min(a.limit-(p[a.key]||0),l.contents[a.key]||0)
+  for(const a of suppliesKit)if(!key||key===a.key)store(a,l.contents[a.key]||0)
   add.parts=key?parts.filter(t=>key==='p'+t).slice(0,1):parts.slice()
  }
  if(add.parts.length){
@@ -63,7 +61,7 @@ export function supplies(p,l,key='',automatic=true){
   })
   if(planned.length)add.mounted=planned
  }
- return (add.gun>=0||suppliesKit.some(a=>add[a.key])||add.armor||add.parts.length||add.ammo.some(Boolean))?add:null
+ return (add.gun>=0||suppliesKit.some(a=>add[a.key])||add.parts.length||add.ammo.some(Boolean))?add:null
 }
 export function transfer(p,l,add){
  if(add.gun>=0){
@@ -77,7 +75,6 @@ export function transfer(p,l,add){
   p.mags[add.gun]=l.t===5?0:magazine(add.gun,l.kit||0)
  }
  for(let [i,n] of add.ammo.entries())if(n)p.ammo[i]=(p.ammo[i]||0)+n
- p.armor=(p.armor??0)+add.armor
  for(const a of suppliesKit)p[a.key]=(p[a.key]||0)+(add[a.key]||0)
  const mounts=add.mounted?.slice()||[]
  for(const t of add.parts){
@@ -153,7 +150,7 @@ export function options(p,inventory,items,drops=[],prior=-1,loot=lootFor(invento
   const dx=l.x-eye.x,dz=l.z-eye.z,dy=l.y+.15-eye.y
   const d=Math.hypot(dx,dz),dot=(a*dx+b*dy+c*dz)/Math.max(.001,Math.hypot(dx,dy,dz))
   if(!all&&d>1.61&&dot<-.31)continue
-  const add=supplies(isPlate(l.t)?{...inventory,armor:p.armor??inventory.armor}:inventory,l)
+  const add=supplies(inventory,l)
   const boost=isPlate(l.t)&&d<2.24&&(p.armor??inventory.armor)===0&&p.pitch>-.55?1.38:0
   const rank=d*.56-dot*1.65-boost-(i===prior?.112:0)+(add?0:12)
   arr.push({i,l,add,d,rank})

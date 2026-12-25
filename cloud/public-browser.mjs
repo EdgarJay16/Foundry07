@@ -472,8 +472,9 @@ try{
    console.log('PASS right drag across victory and browser side buttons',flags.length)
   }
   await p.waitForTimeout(1450);await shot('victory')
+  if(!baseline)assert(await p.evaluate(()=>audioTest.musicStatus().victory&&audioTest.diagnostics().victories===1),'Victory score did not start once')
   await p.click('#again');await p.waitForSelector('#start')
-  if(!baseline)await p.waitForFunction(()=>{const s=audioTest.musicStatus();return s.base&&s.playing},null,{timeout:10000})
+  if(!baseline)await p.waitForFunction(()=>{const s=audioTest.musicStatus();return s.base&&s.playing&&!s.victory},null,{timeout:10000})
   console.log('PASS victory',count,'animations and rematch')
  }
  if(process.argv.includes('--defeat')){
@@ -486,6 +487,7 @@ try{
   await p.waitForTimeout(1050);await shot('fall')
   await p.waitForFunction(()=>document.body.dataset.shot!=='replay'&&[...document.querySelectorAll('#duelCard,.defeat')].some(e=>e.textContent.includes('YOU LOSE')),null,{timeout:6100})
   await p.waitForTimeout(620);await shot('defeat')
+  if(!baseline)assert(await p.evaluate(()=>!audioTest.musicStatus().victory&&audioTest.diagnostics().victories===0),'Unexpected victory cue on defeat')
   }catch(error){
    console.log('Replay failure',errors.slice(-5),await p.evaluate(()=>[document.body.dataset.shot,document.body.dataset.page,document.querySelector('#menu').textContent.slice(0,112),document.querySelector('#duelCard').textContent]))
    await shot('replay-failure')

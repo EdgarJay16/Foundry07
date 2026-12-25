@@ -52,7 +52,9 @@ async function main(){
   if(fixture){
    // Static fixture rows use the same indices on the referee and each client.
    // They are never exported in the game.
-   const extra=fs.readFileSync('tools/yard.mjs','utf8').split('\n').filter(l=>/^export const (station|bench)=/.test(l)).join('\n')
+   const extra=fs.readFileSync('tools/yard.mjs','utf8').split('\n')
+    .filter(l=>/^(?:export const (?:station|bench)|const (?:spawns|west))=/.test(l))
+    .map(l=>l.replace(/\bspawns\b/g,'laneSpawns').replace('anchors.map','spawns.map')).join('\n')
    await page.route('**/world.mjs',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync('public/world.mjs','utf8')+'\n'+extra}))
   }
   const boundaryStudy=bench&&process.argv.includes('--front')
@@ -85,11 +87,12 @@ async function main(){
    })
   }
   if(panels){
+   await page.route('**/base-stage.mjs',r=>r.fulfill({contentType:'text/javascript',body:"export async function createBaseStage(){return {activate(){},suspend(){},draw(){},stats:{panelTest:true,base:true},level:1}}"}))
    await page.route('**/render.mjs',r=>r.fulfill({contentType:'text/javascript',body:"window.setView=()=>{};export async function createRenderer(){return {draw(){},shot(){},muzzle(){},footing(){return 'stone'},stats:{panelTest:true},level:1}}"}))
   }
   if(panels||process.argv.includes('--silent')){
    log({audio:false})
-   await page.route('**/sound.mjs',r=>r.fulfill({contentType:'text/javascript',body:"export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play,postureSound=play"}))
+   await page.route('**/sound.mjs',r=>r.fulfill({contentType:'text/javascript',body:"export const unlock=async()=>{},play=()=>{},baseAudio=play,musicVolume=play,primeField=unlock,balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play,postureSound=play"}))
   }
   await page.goto(url+'/?test'+(process.env.GL?'&gl':'')+(bench?'&clean':''))
   if(!process.argv.includes('--before'))await page.evaluate(async()=>{window.readTestFrame=(await import('/wire.mjs')).decoder()})

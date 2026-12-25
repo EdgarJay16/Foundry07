@@ -46,6 +46,15 @@ assert.equal(readSensitivity('1.35'),1.35)
 for(const json of ['{}','null','{',JSON.stringify({...defaults,crouch:'KeyW'}),JSON.stringify({...defaults,right:'KeyC'})]){
  assert.deepEqual(preferences(json),defaults)
 }
+for(const ctrl of ['ControlLeft','ControlRight']){
+ const old={...defaults,ctrl:false}
+ delete old.shortCrouchVersion
+ assert(preferences(JSON.stringify(old)).ctrl)
+ const disabled=preferences(JSON.stringify({...defaults,ctrl:false}))
+ const chord={[ctrl]:true,ShiftLeft:true,KeyQ:true}
+ assert.deepEqual(stance(chord,defaults,false,false),{crouch:true,peek:-1,run:false})
+ assert.equal(stance(chord,disabled,false,false).crouch,false)
+}
 const legacy=preferences(JSON.stringify({sprint:'Shift',crouch:'KeyX',left:'KeyQ',right:'KeyI',ctrl:true}))
 assert.equal(legacy.crouch,'KeyX');assert.equal(legacy.right,'KeyI')
 assert.equal(new Set(actions.map(a=>legacy[a])).size,actions.length)

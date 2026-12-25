@@ -47,7 +47,7 @@ export function backpack(L,send,lock,resetInput){
   if(!has(s,selected)||selected===3)selected=p.weapon===3?gunSlots.find(g=>g!==3&&has(s,g))??3:p.weapon
   const i=selected,bits=mask(s,i),keys=quickSlots(s),owned=keys.filter(g=>has(s,g)&&g!==3)
   const near=vicinity(p,s,priority)
-  const stamp=[filter,near.map(q=>q.i+'-'+(q.l.rev||0)),s.owned,s.rack,s.mods,s.bag,s.mags,s.ammo,s.med,s.wraps,!!p.heal,!!p.load,p.weapon,p.melee,p.hp,p.armor,i].join('|')
+  const stamp=[filter,near.map(q=>q.i+'-'+(q.l.rev||0)),s.owned,s.rack,s.mods,s.bag,s.mags,s.ammo,...suppliesKit.map(a=>s[a.key]),!!p.heal,!!p.load,p.weapon,p.melee,p.hp,p.armor,i].join('|')
   // A refreshed snapshot must not replace the element holding pointer capture.
   if(gunDrag){
    if(gunDrag.signature===gunSignature(s,gunDrag.i))return
@@ -81,8 +81,9 @@ export function backpack(L,send,lock,resetInput){
   stat(L('水平后坐','Horizontal recoil'),Math.round(horizontal*100)+'%')
  ].join('')
   const supply=(a,j)=>{
-   const n=s[a.key],disabled=p[a.stat]>=a.cap||p.heal||p.load
-   return '<div class="bagItem doseItem '+(n?'stock':'')+'"><span class="supplyIcon">'+supplyIcon(j)+'</span><div><b>'+L(...a.title)+'　× '+n+'</b><small>+'+a.value+'　 /　'+a.duration+' s</small></div>'+action(L('使用','Use'),'use'+a.type,0,'fit',!n||disabled)+action(L('丢弃','Drop'),a.type,0,'discard',!n)+'</div>'
+   const n=s[a.key]||0,busy=p.heal||p.load||s.search,full=p[a.stat]>=a.cap
+   const title=!n?L('未携带','Empty'):full?L('已满','Full'):a.stat==='armor'?L('打甲','Equip'):L('使用','Use')
+   return '<div class="bagItem doseItem '+(n?'stock':'')+'"><span class="supplyIcon">'+supplyIcon(j)+'</span><div><b>'+L(...a.title)+'　'+n+'/'+a.limit+'</b><small>+'+a.value+'　 /　'+a.duration+' s</small></div>'+action(title,'use'+a.type,0,'fit',!n||full||busy)+action(L('丢弃','Drop'),a.type,0,'discard',!n||busy)+'</div>'
   }
   const main=i===3?'<section><h3>'+L('武器','WEAPONS')+'　0 / 2</h3><div class="bagRack">'+action('<div><kbd>4</kbd>　'+(p.melee?meleeTitle(L,p.melee):guns[3].name)+'</div>'+(p.melee?meleeIcon(p.melee):preview(3)),'select',3,'selected')+'</div>'+weaponView(L,3,0,null,false,p.melee)+'<p>'+L('靠近地面的武器，按 F 拾取。','Press F to take a weapon nearby.')+'</p></section>':'<section><h3>'+L('武器','WEAPONS')+'　'+owned.filter(g=>primaries.includes(g)).length+' / 2</h3><div class="bagRack">'+weapons+'</div>'+weaponView(L,i,bits)+'<div class="bagStats">'+spec+'</div>'+
    (attachments.some(a=>a.allow.includes(i))?'<div class="mounts">'+mounts+'</div>':'<p>'+L('左轮采用固定机械瞄具，不能安装配件。','The revolver has fixed sights and takes no attachments.')+'</p>')+

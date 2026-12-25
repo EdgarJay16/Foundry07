@@ -3,6 +3,8 @@ import {GunMotion} from './gun-motion.mjs'
 import {Inspection,magazineCycle,presentAction} from './weapon-actions.mjs'
 import {selectMelee,meleeId,offhand,wield,carryMelee,alignGrip} from './melee.mjs'
 import {WeaponRecoil} from './recoil.mjs'
+import {impulse,flinch,createFall,looseArm} from './reaction.mjs'
+import {aidMotion} from './aid-motion.mjs'
 import {canopy} from './canopy.mjs'
 import {mounts,walnut} from './furniture.mjs'
 import * as T from 'three/webgpu'
@@ -366,6 +368,52 @@ function gloveFlex(model,side,guard,flex,wrap,brace,rack,hold,wheel,single){
  }
 }
 const wristYaw=turn(0,.56,0)
+// The exterior glove is skinned in a rifle grip. Rotate the individual
+// phalanges around their authored axes when the showroom camera can orbit
+// a bare hilt. The support thumb opposes the fingers at the sword's pommel.
+const hiltPose={
+ ThumbR0:[-.056,-.169,.172],ThumbR1:[-.081,.307,.052],
+ IndexR0:[-.221,.092,-.015],IndexR1:[-.046,.307,-.043],IndexR2:[-.213,.454,-.022],
+ MiddleR0:[.016,.016,.013],MiddleR1:[-.145,.043,-.033],MiddleR2:[-.149,-.115,.013],
+ RingR0:[.024,-.027,-.026],RingR1:[-.077,.071,.002],RingR2:[-.065,-.151,-.086],
+ LittleR0:[.045,-.108,-.077],LittleR1:[.017,.147,-.006],LittleR2:[-.013,-.183,-.013]
+}
+const pommelPose={
+ ThumbL0:[-.188,-.033,.123],ThumbL1:[.061,-.116,.156],
+ IndexL0:[.036,-.077,.195],IndexL1:[.04,-.043,.124],IndexL2:[.026,.013,.226],
+ MiddleL0:[.016,-.051,.093],MiddleL1:[0,-.068,.119],MiddleL2:[0,-.021,.286],
+ RingL0:[-.03,-.072,.041],RingL1:[0,-.06,.105],RingL2:[0,-.104,.437],
+ LittleL0:[-.11,-.11,.004],LittleL1:[-.012,-.088,.094],LittleL2:[0,-.105,.511]
+}
+const hangingPose={
+ ThumbL0:[-.105,-.193,-.379],ThumbL1:[.164,-.076,-.182],
+ IndexL0:[.058,.076,-.936],IndexL1:[.025,.027,-.211],IndexL2:[0,.09,-.181],
+ MiddleL0:[.015,.017,-.835],MiddleL1:[0,.014,-.146],MiddleL2:[0,.023,-.144],
+ RingL0:[-.017,-.058,-.767],RingL1:[0,-.064,-.026],RingL2:[0,-.063,-.096],
+ LittleL0:[-.067,-.174,-.759],LittleL1:[-.018,-.091,.054],LittleL2:[0,-.111,-.037]
+}
+function palmCast(model){
+ const compile=values=>Object.entries(values).map(([key,angles])=>{
+  const {local,rot}=model.rest[key]
+  const offset=rot.clone().invert().multiply(turn(...angles)).multiply(rot)
+  return [model.bones[key],local,local.clone().multiply(offset)]
+ })
+ const right=compile(hiltPose),free=compile(hangingPose)
+ const guard=free.map(([bone,base,pose])=>[bone,base,pose.clone().slerp(base,.54)])
+ const poses=[[...right,...free],[...right,...compile(pommelPose)],[...right,...guard]]
+ let applied=false
+ return {
+  show(hand){
+   for(const [bone,,angle] of poses[hand.show?+hand.both:2])bone.quaternion.copy(angle)
+   applied=true
+  },
+  clear(){
+   if(!applied)return
+   for(const [bone,angle] of poses[0])bone.quaternion.copy(angle)
+   applied=false
+  }
+ }
+}
 const closedWrist=V(.058,-.033,.115).applyQuaternion(wristYaw)
 const targets=new WeakMap()
 const freePalm=V(-.226,-.248,-.373),freeWrist=turn(1.05,.166,-1.204)
@@ -463,7 +511,10 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
   p.y-=.027*Math.sin(take*Math.PI)+.028*Math.sin(rack*Math.PI)
   p.x-=.034*Math.sin(take*Math.PI)
   wrapRail*=1-release;brace*=1-release
- }else if(id===3){p.copy(closedWrist);rotate.copy(wristYaw)}
+ }else if(id===3){
+  if(!fp){p.copy(motion.hand.seat);rotate.copy(motion.hand.mount)}
+  else{p.copy(closedWrist);rotate.copy(wristYaw)}
+ }
  else if(motion.cycle){
   const twist=turn(0,0,.877*motion.lift)
   const handle=V(.079,-.043,.096+motion.travel).applyQuaternion(twist)
@@ -475,7 +526,7 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
   rotate.slerp(grasp,motion.cycle)
  }
  const guard=left&&id===3&&motion.hand
- const grip=fp&&!left&&id===3?motion.hand:null
+ const grip=!left&&id===3&&(fp||!motion.hand.show)?motion.hand:null
  const dest=grip?grip.wrist:guard?guard.position.clone():gun.localToWorld(p)
  const orientation=guard?guard.rotation:gun.getWorldQuaternion(Q()).multiply(rotate)
  if(fp){
@@ -490,14 +541,15 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
   model.orient('Clavicle'+side,turn(-.041*reach,(left?-.387:.711)*reach,0))
   const pole=model.root.localToWorld(grip?V(.637,-.366,.052):V(s*.411,-.516,.008))
   model.chain(['Humerus'+side,'Radius'+side,'Palm'+side],dest,pole,orientation,grip)
- }else model.arms.grasp(side,dest,orientation)
+ }else model.arms.grasp(side,dest,orientation,guard?.show&&!guard.both,grip||(guard&&!guard.show?guard:null))
  if(fp)gloveFlex(model,side,id===3,id===3?motion.hand.guard:flex,wrapRail,brace,rack,hold,
                   motion.wheel&&!motion.touch?take:0,motion.single?take*(1-smooth(.547,.634,pull)):0)
  if(!left)curlIndex(model,id===3,flex)
  else if(!fp)for(let f of ['Middle','Ring','Little','Index'])model.bend(f+'L1',turn(-.16*Math.sin(take*Math.PI)-.11*rack,.04*rack,0))
 }
-export function firstPerson(scene,asset,weapons){
+export function firstPerson(scene,asset,weapons,kit){
  const model=rig(asset),mechanics=weapons.map(equip)
+ const aid=aidMotion(model,kit,true)
  scene.add(model.root)
  const carry=new GunMotion(),inspection=new Inspection(),hand=offhand()
  let back=false,pending=-1
@@ -505,9 +557,10 @@ export function firstPerson(scene,asset,weapons){
  const parts=weapons.map(mounts)
  function shot(id=weapon){press=1;pending=id;elapsed=0;if(id===3)back=!back}
  function update(state,dt,t,gun){
+  aid?.release()
   const {weapon:id,ads,play,loading,impulse}=state
   model.root.visible=play&&!state.loc?.drop&&!state.replay
-  if(!model.root.visible){if(owner!==-1){carry.clear();inspection.reset()}owner=weapon=pending=-1;return}
+  if(!model.root.visible){if(owner!==-1){carry.clear();inspection.reset();aid?.clear()}owner=weapon=pending=-1;return}
   if(owner!==state.id||weapon!==id){
    owner=state.id;weapon=id
    tuck=0;inspection.reset()
@@ -534,8 +587,10 @@ export function firstPerson(scene,asset,weapons){
    const skin=meleeId(state.melee??state.loc.melee)
    wield(gun,skin,age,!back,state,pose,tuck,inspect,hand)
    motion.hand=hand
+   aid?.lower(state,gun)
    model.mixer.update(dt)
    for(let side of sides)reach(model,side,gun,id,0,motion,true,press)
+   aid?.pose()
    gun.updateMatrixWorld(true)
    return
   }
@@ -561,9 +616,11 @@ export function firstPerson(scene,asset,weapons){
    }
    gun.rotateZ(impulse.roll*release)
   }
+  aid?.lower(state,gun)
   gun.updateMatrixWorld(true)
   model.mixer.update(dt)
   for(let side of sides)reach(model,side,gun,id,p,motion,true,press)
+  aid?.pose()
  }
  return {update,shot}
 }
@@ -601,7 +658,8 @@ function operatorArms(model){
   }
   const up=segment(upper,elbow.clone().sub(shoulder)),down=segment(lower,wrist.clone().sub(elbow))
   const anchor=()=>root.worldToLocal(bones[upper].parent.localToWorld(rest[upper].offset.clone()))
-  parts[side]={upper,lower,hand,s,up,down,palm,anchor}
+  const axis=rest['Middle'+side+'0'].pos.clone().sub(wrist).normalize()
+  parts[side]={upper,lower,hand,s,up,down,palm,anchor,axis}
  }
  let active=false
  const local=new T.Matrix4()
@@ -637,15 +695,15 @@ function operatorArms(model){
    up(a,b,true);down(b,c,true);place(hand,c,palm)
   }
  }
- function clearance(gun,id){
+ function clearance(gun){
   // Pitch and crouch can put the trigger almost inside the shoulder. Keep
   // the receiver clear of the chest before solving both hands against it.
-  const wrist=(id===3?closedWrist:palm.R).clone()
+  const wrist=palm.R.clone()
   wrist.applyQuaternion(gun.quaternion).add(gun.position).sub(parts.R.anchor())
   const z=Math.sqrt(Math.max(.0036,.204**2-wrist.x*wrist.x-wrist.y*wrist.y))
   gun.position.z-=Math.max(0,wrist.z+z)
  }
- function grasp(side,world,rotation){
+ function grasp(side,world,rotation,resting=false,hilt=null){
   active=true
   const {anchor,s,up,down,hand}=parts[side]
   const a=anchor(),c=root.worldToLocal(world)
@@ -660,7 +718,7 @@ function operatorArms(model){
   a.addScaledVector(aim,extend)
   const length=clamp(span-extend,.041,.6349)
   const d=(.329**2-.306**2+length*length)/(2*length)
-  const lateral=V(s*(.121+.29*support),-.347+.1*support,.067)
+  const lateral=resting?V(-.096,-.196,.273):V(s*(.121+.29*support),-.347+.1*support,.067)
   lateral.addScaledVector(aim,-lateral.dot(aim))
   if(lateral.lengthSq()<1e-9)lateral.crossVectors(aim,X)
   const b=a.clone().addScaledVector(aim,d).addScaledVector(lateral.normalize(),Math.sqrt(Math.max(0,.329**2-d*d)))
@@ -668,11 +726,37 @@ function operatorArms(model){
   up(a,b);down(b,c)
   // The grip target describes the prop's orientation. As in the view
   // rig's orient(), the authored palm axes must be applied afterwards.
-  place(hand,c,root.getWorldQuaternion(Q()).invert().multiply(rotation).multiply(rest[hand].rot))
+  const local=root.getWorldQuaternion(Q()).invert().multiply(rotation)
+  if(hilt){
+   // Constrain the back of the hand against the solved forearm instead
+   // of forcing the wrist to reverse during the crossing strike.
+   const axis=parts[side].axis.clone().applyQuaternion(local)
+   const correction=Q().setFromUnitVectors(axis,c.clone().sub(b).normalize())
+   const limit=s>0?.327:.379
+   if(correction.w<Math.cos(limit*.5))local.premultiply(correction.rotateTowards(Q(),limit))
+   if(s>0){
+    const gun=hilt.prop
+    gun.quaternion.copy(local).multiply(hilt.mount.clone().invert())
+    gun.position.copy(c).sub(hilt.seat.clone().applyQuaternion(gun.quaternion))
+    gun.updateWorldMatrix(false,false)
+   }
+  }
+  place(hand,c,local.multiply(rest[hand].rot))
  }
- return {neutral,release,clearance,grasp}
+ function relax(side,c,pole,ground,palm0,release){
+  active=true
+  const {anchor,hand,up,down}=parts[side]
+  const a=anchor(),b=looseArm(a,c,pole,ground,release)
+  up(a,b);down(b,c)
+  const grip=rest['Middle'+side+'2'].pos.clone().sub(rest[hand].pos).normalize()
+  const axis=c.clone().sub(b).normalize()
+  axis.y=Math.max(-.11,axis.y)
+  const palm=Q().setFromUnitVectors(grip,axis.normalize()).multiply(rest[hand].rot)
+  place(hand,c,palm0.clone().slerp(palm,release))
+ }
+ return {neutral,release,clearance,grasp,relax}
 }
-export function actor(scene,asset,weapons,index,cloth,cullBody=false){
+export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
  const model=rig(asset),{root,bones,rest,mixer}=model
  // Unlike an animated bind-pose AABB, this envelope contains crouching,
  // leaning and fallen bodies. Transform it into each mesh's bind space once.
@@ -683,6 +767,7 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
   o.frustumCulled=true
  })
  model.arms=operatorArms(model)
+ const aid=aidMotion(model,kit,false)
  const wing=cloth?canopy(cloth):null
  if(wing){wing.visible=false;root.add(wing)}
  const driven=['Spine','Chest','Neck','Head','Harness'].map(k=>bones[k])
@@ -699,11 +784,12 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
  const hand=offhand()
  let back=false
  scene.add(root)
- let gait=0,shot=0,hurt=0,stagger=0,vel=0,fall=0,dead=false,travel=0,last=null,face=0
+ let gait=0,shot=0,fall=0,dead=false,travel=0,last=null
+ let impact=null,age=0,body=null
  const response=new WeaponRecoil(()=>shotSide)
  let shotSide=.5
  const onImpact=(hit={})=>{
-  hurt=hit.head?1.07:.95;vel=hit.kill?3.4:hit.head?3:2.6
+  impact=hit;age=0
  }
  const onShot=m=>{
   shot=1;elapsed=0
@@ -716,19 +802,22 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
  function hide(){
   root.visible=false;last=null;flying=false
   if(response.weapon!==-1)response.reset()
-  model.arms.release()
-  shot=hurt=vel=stagger=landing=turnLag=gait=descent=compression=0
+  model.arms.release();aid?.clear()
+  if(model.contact)model.contact.visible=false
+  shot=landing=turnLag=gait=descent=compression=0
   elapsed=10
  }
  function update(state,dt,t,culled=false){
   const q=state.players?.find(p=>p.id===index)
-  if(!q||!state.play){hide();fall=0;dead=false;return}
-  if(q.hp>0){fall=0;dead=false}
-  else if(!dead){
-   dead=true;fall=0
-   face=Math.sign(Math.sin(index*12.11+(q.yaw||0)))||1
+  if(!q||!state.play){hide();fall=0;dead=false;body=impact=null;return}
+  if(impact&&((age+=dt)>.52||state.replay?.victim===index&&q.hp>0))impact=null
+  if(q.hp>0){
+   if(dead){hide();dead=false;body=impact=null;fall=0;travel=0}
+  }else{
+   dead=true
+   // The replay already expresses fall in recorded seconds, including 0.44x.
+   fall=state.replay?.victim===index?state.replay.fall:Math.min(5,fall+dt)
   }
-  if(dead)fall=state.replay?.victim===index?state.replay.fall:Math.min(5,fall+dt)
   if(state.id===index||q.drop?.stage===1){hide();return}
   const range=distance(q,state.loc)
   root.visible=!culled&&range<91&&fall<4.2
@@ -743,6 +832,24 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
   dt=last!==null&&t>last?Math.min(.09,t-last):dt;last=t
   detail=state.portrait||q.fitting||state.replay?0:wardrobeLevel(detail,range,state)
   model.dress(q.look,index,detail)
+  const force=!body&&impact?impulse(impact,q):null
+  // Start from the last visible pose, even if a fatal packet cancelled a
+  // supply action or already cleared the loadout. Only synthesize a pose
+  // from the snapshot when there was no preceding visible frame.
+  if(!dead||(!body&&fresh))pose(q,state,dt,t,fresh,yaw,pitch,lean,force)
+  if(!dead)return
+  if(!body){
+   aid?.clear()
+   root.position.set(q.x,q.y,q.z)
+   body=createFall(model,q,force)
+   if(wing)wing.visible=false
+  }
+  if(held&&fall>=.085){root.remove(held);held=null}
+  root.position.set(q.x,q.y,q.z)
+  body(fall,fresh)
+ }
+ function pose(q,state,dt,t,fresh,yaw,pitch,lean,force){
+  aid?.release()
   // Integrate the short arc across +/- pi. Only the pelvis trails quick turns,
   // never the eyes. Keep turn momentum out of the menu's turntable.
   const delta=Math.atan2(Math.sin(yaw-heading),Math.cos(yaw-heading))
@@ -757,24 +864,25 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
   if(!q.vy||q.drop)descent=0
   flying=!!q.drop
   landing=Math.max(0,landing-dt*2.6)
-  const collapse=smooth(.03,.78,fall)
+  const injury=force&&!dead?flinch(age,force):0
   // The distance accumulator on the server drives a common left/right foot phase.
   const pace=clamp(q.pace||0,0,1.16)
   gait+=(pace-gait)*(1-Math.exp(-dt*17))
   travel=q.travel??travel+dt*pace*5
-  let theta=travel*2.56,footfall=Math.sin(theta),stride=gait*(1-collapse)
+  let theta=travel*2.56,footfall=Math.sin(theta),stride=gait
   const airborne=flying||Math.abs(q.vy||0)>.55
-  const recoil=shot,injury=hurt
-  shot*=Math.exp(-dt*13);hurt*=Math.exp(-dt*7)
-  vel+=(-49*stagger-11*vel)*Math.min(dt,.04)
-  stagger+=vel*Math.min(.04,dt)
-  const crouch=Math.max(q.crouch||0,compression*Math.sin(landing*Math.PI))*(1-collapse)
+  const recoil=shot
+  shot*=Math.exp(-dt*13)
+  const pushX=injury*(force?.x||0),pushZ=injury*(force?.z||0)
+  const shock=injury*(.5+.5*(force?.height||0))
+  const crouch=Math.max(q.crouch||0,compression*Math.sin(landing*Math.PI))
   const bob=.025*Math.cos(theta*2)*stride-.061*stride-.426*crouch
-  const sink=.677*collapse+.074*smooth(.4,.64,fall)-.027*Math.sin(fall*24)*Math.exp(-6*Math.max(fall-.51,0))*collapse
+  const sink=.031*Math.max(0,injury-shock*.62)
   root.position.set(q.x,q.y,q.z)
   root.quaternion.copy(turn(0,-heading,0))
   // PropertyMixer skips unchanged samples. Restore its last unmodified pose,
   // then save this frame's animation before adding aim, impact and lean.
+  if(q.weapon!==3||q.fitting||q.drop||dead)model.cast?.clear()
   for(let i=0;i<driven.length;i++)driven[i].quaternion.copy(authored[i])
   mixer.update(dt)
   for(let i=0;i<driven.length;i++)authored[i].copy(driven[i].quaternion)
@@ -785,37 +893,39 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
   const rise=Math.min(.245,dt*6.8),shift=Math.min(.48,dt*11)
   gaze+=clamp((pitch-gaze)*ease,-rise,rise)
   bank+=clamp((lean-bank)*ease,-shift,shift)
-  const angle=gaze*(1-collapse)*(flying?.42:1)
+  const focus=q.use&&q.heal>0?windowed(q.useProgress||0,.085,.309,.713,.941):0
+  const angle=gaze*(flying?.42:1)
   if(wing){
    wing.visible=q.drop?.stage===3
    wing.rotation.z=.042*Math.sin(t*2.1+index)
   }
-  const peek=bank*(1-collapse)
+  const peek=bank
   const studio=!!state.portrait||!!q.fitting
   const ready=studio&&q.readyPose&&!q.fitting
   const balance=ready?Math.sin(t*.763):0
-  const hips=V(.128*peek+.029*footfall*stride+.159*face*collapse,.9+bob-sink,
-   .106*collapse+.031*crouch-.072*angle)
+  const hips=V(.128*peek+.029*footfall*stride+.026*pushX,.9+bob-sink,
+   .026*pushZ+.031*crouch-.072*angle)
   if(ready)hips.set(.012+.007*balance,.879+.002*Math.cos(t*1.51),.021+.004*balance)
   else if(studio)hips.set(.012,.902,-.002)
   bones.Hips.position.copy(bones.Hips.parent.worldToLocal(root.localToWorld(hips)))
-  const side=face*collapse,lag=turnLag*(1-collapse)
-  model.bend('Hips',ready?turn(-.049,-.064,.014+.009*balance):studio?turn(.009,-.025,.009):turn(.036*stride,lag-.069*footfall*stride,-.042*peek-side))
-  bones.Spine.rotateZ(-.237*peek-.27*side)
-  bones.Spine.rotateX(angle*.145-.046*stride-.142*crouch-.092*collapse)
+  const lag=turnLag
+  model.bend('Hips',ready?turn(-.049,-.064,.014+.009*balance):studio?turn(.009,-.025,.009):turn(.036*stride,lag-.069*footfall*stride,-.042*peek-.035*pushX))
+  bones.Spine.rotateZ(-.237*peek-.054*pushX)
+  bones.Spine.rotateX(angle*.145-.046*stride-.142*crouch+.061*pushZ)
   // The bind axes of Neck and Head lean by different amounts. Applying local
   // yaw after roll used to compound across both links, steering the eyes away
   // from the barrel in a low lean. Solve a bounded sight pose in body space,
   // then convert each link through its actual parent and the GLB bind basis.
   const carry=q.fitting?.022:ready?.124+.016*balance:.131
-  const chest=turn(angle*.547-.079*stride-.13*crouch+stagger*.37-.072*collapse-(ready?.081+.012*Math.sin(t*1.56):0),
-   carry*(1-collapse)+.05*footfall*stride+.41*lag,
-   -.408*peek-.019*stride+.049*injury-1.574*side)
+  const chest=turn(angle*.547-.079*stride-.13*crouch+pushZ*.143-(ready?.081+.012*Math.sin(t*1.56):0),
+   carry+.05*footfall*stride+.41*lag+.113*shock*(force?.twist||0),
+   -.408*peek-.019*stride-.149*pushX)
   chest.multiply(rest.Chest.local.clone().invert().multiply(authored[1]))
   // A small independent scan over the shoulder. The standard sight-arc
   // limiter below still applies and a weapon inspection stays centred.
   const scan=ready?.153+.063*Math.sin(t*.486)+.031*Math.sin(t*.939):0
-  const view=turn(angle*.90+.032*injury-.092*collapse,scan,-.144*peek-1.75*side)
+  const nod=force?.head?.123:.052
+  const view=turn(angle*.90+nod*pushZ-.243*focus,scan,-.144*peek-nod*pushX-.046*focus)
   // Solve in the rib cage frame so turning the whole character never
   // becomes neck motion. Keep the last safe pose across skipped samples.
   if(fresh||studio||dead)torsoPose.copy(chest)
@@ -846,18 +956,19 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
    // Foot travelling opposite the actual displacement is in its support
    // phase. Lateral steps widen the stance and retain toe clearance.
    const across=q.lateral||0,forward=q.forward??1,wide=Math.abs(across)
-   let p=V(s*(.143+(.032+wide*.051)*stride+.05*crouch)-u*.128*stride*across+collapse*(s*.143-.24*face),
-    .109+raise,.015+u*.302*stride*forward+.13*s*(1-stride)+.062*s*wide*stride-.472*collapse)
+   let p=V(s*(.143+(.032+wide*.051)*stride+.05*crouch)-u*.128*stride*across,
+    .109+raise,.015+u*.302*stride*forward+.13*s*(1-stride)+.062*s*wide*stride)
    let world=root.localToWorld(p),f=floor(world.x,world.z,q.y+.01)
    if(!airborne)world.y+=clamp(f-q.y,-.164,.22)
-   const pole=root.localToWorld(V(s*(.173+.18*collapse+.092*crouch),.49-.24*collapse,-.57))
+   const pole=root.localToWorld(V(s*(.173+.092*crouch),.49,-.57))
    const pitch=(-u*.19*stride*forward+.21*raise)*smooth(0,.062,raise)
-   const rot=root.quaternion.clone().multiply(turn(pitch,-.087*s-.152*across*stride,s*.94*collapse))
+   const rot=root.quaternion.clone().multiply(turn(pitch,-.087*s-.152*across*stride))
    model.chain(['Thigh'+side,'Calf'+side,'Boot'+side],world,pole,rot)
   }
   let id=q.weapon??3,gun=arms[id]
   const next=q.drop||q.fitting?null:gun
   if(next!==held){if(held)root.remove(held);held=next;if(held)root.add(held)}
+  if(q.drop||q.fitting)aid?.clear()
   if(q.fitting){
    model.arms.neutral()
    return
@@ -879,19 +990,27 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false){
   const sprint=!q.ads&&!q.load&&q.speed>.82?stride*(1-recoil):0
   let lower=Math.sin(Math.PI*progress),tilt=angle+(kick?kick.pitch*.83:0)-.337*lower-.187*(q.ads?0:stride)-.102*sprint
   gun.position.copy(gunPivot)
-  gun.position.y+=bob+(q.ads?.087:0)+.205*Math.sin(tilt)-lower*.118-sink-collapse*.443
+  gun.position.y+=bob+(q.ads?.087:0)+.205*Math.sin(tilt)-lower*.118-sink+.027*pushZ
   gun.position.z+=(kick?.z||0)*.74-.026*crouch+.132*lower+.098*Math.abs(tilt)
   gun.position.y-=.042*peek*peek
-  gun.position.x+=.274*peek+.017*footfall*stride+.46*face*collapse
+  gun.position.x+=.274*peek+.017*footfall*stride+.045*pushX
   if(state.portrait){gun.position.y-=.098;gun.position.z-=.004;tilt=-.412+.011*Math.sin(t*1.9)}
-  gun.quaternion.copy(turn(tilt,-.082*stride+.28*lower+.16*sprint,-.16*peek-.6*lower-.18*injury-side*1.51+(kick?.roll||0)*.62))
+  gun.quaternion.copy(turn(tilt,-.082*stride+.28*lower+.16*sprint,-.16*peek-.6*lower-.071*pushX+(kick?.roll||0)*.62))
   if(id===3)carryMelee(gun,meleeId(q.melee),elapsed,!back,!!state.portrait,tilt,hand,root)
-  if(!dead)model.arms.clearance(gun,id)
+  const wristY=gun.position.y
+  aid?.lower(q,gun)
+  if(id===3&&!state.portrait)hand.wrist.y+=gun.position.y-wristY
+  if(!dead&&id!==3)model.arms.clearance(gun)
   gun.updateWorldMatrix(true,false)
   let motion=animate[id](id,progress,recoil,elapsed,q.rounds)
   if(id===3)motion.hand=hand
   elapsed+=dt
   for(let side of sides)reach(model,side,gun,id,progress,motion,false,recoil)
+  if(id===3){
+   if(gun.visible)(model.cast??=palmCast(model)).show(hand)
+   else model.cast?.clear()
+  }
+  aid?.pose()
  }
  return {update,onShot,onImpact,root}
 }

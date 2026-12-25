@@ -1,5 +1,5 @@
 // Use physical keys so IME mode and keyboard layout do not change the controls.
-export const defaults=Object.freeze({sprint:'Shift',crouch:'KeyC',left:'KeyQ',right:'KeyE',scope:'KeyX',inspect:'KeyI',toggle:false,ctrl:false,tilt:.07})
+export const defaults=Object.freeze({sprint:'Shift',crouch:'KeyC',left:'KeyQ',right:'KeyE',scope:'KeyX',inspect:'KeyI',toggle:false,ctrl:true,shortCrouchVersion:1,tilt:.07})
 export const bindings=['Shift','KeyC','KeyQ','KeyE','KeyZ','KeyX','KeyT','KeyY','KeyU','KeyI','KeyO','KeyP','KeyK','KeyL','KeyN']
 export const actions=['sprint','crouch','left','right','scope','inspect']
 export const label=code=>code.replace(/^Key/,'')
@@ -12,7 +12,7 @@ export function preferences(json){
     v[a]=[defaults[a],...bindings].find(k=>!actions.some(b=>v[b]===k))
    }
    if(!actions.every(a=>bindings.includes(v[a]))||new Set(actions.map(a=>v[a])).size!==actions.length)return {...defaults}
-   return {...Object.fromEntries(actions.map(a=>[a,v[a]])),toggle:v.toggle===true,ctrl:v.ctrl===true,tilt:[0,.07,.15].includes(v.tilt)?v.tilt:.07}
+   return {...Object.fromEntries(actions.map(a=>[a,v[a]])),toggle:v.toggle===true,ctrl:v.shortCrouchVersion!==1||v.ctrl!==false,shortCrouchVersion:1,tilt:[0,.07,.15].includes(v.tilt)?v.tilt:.07}
   }
  }catch{}
  return {...defaults}
@@ -255,11 +255,11 @@ export function setupBindings(d,L,get,save,guard,diagnostics){
   fields.innerHTML='<div class="keyGrid">'+actions.map((a,i)=>'<label>'+L(['冲刺','蹲伏','左探身','右探身','按键瞄准','检视武器'][i],['Sprint','Crouch','Lean left','Lean right','Hold to aim','Inspect weapon'][i])+
    '<select data-key="'+a+'">'+bindings.map(k=>'<option value="'+k+'" '+(c[a]===k?'selected':'')+'>'+label(k)+'</option>').join('')+'</select></label>').join('')+
    '<label>'+L('冲刺方式','Sprint mode')+'<select id="sprintMode"><option value="hold">'+L('按住','Hold')+'</option><option value="tap" '+(c.toggle?'selected':'')+'>'+L('切换','Toggle')+'</option></select></label>'+
-   '<label>'+L('Ctrl 按住短蹲','Hold Ctrl to crouch')+'<select id="quickCtrl"><option value="off">'+L('关闭','Off')+'</option><option value="on" '+(c.ctrl?'selected':'')+'>'+L('键位保护下启用','With keyboard lock')+'</option></select></label>'+
+   '<label>'+L('Ctrl 按住短蹲','Hold Ctrl to crouch')+'<select id="quickCtrl"><option value="off">'+L('关闭','Off')+'</option><option value="on" '+(c.ctrl?'selected':'')+'>'+L('按住启用','Enabled')+'</option></select></label>'+
    '<label>'+L('探身倾角','Camera tilt')+'<select id="tilt">'+[0,.07,.15].map((v,i)=>'<option value="'+v+'" '+(c.tilt===v?'selected':'')+'>'+L(['关闭','轻微','标准'][i],['Off','Low','Normal'][i])+'</option>').join('')+'</select></label></div>'+
    '<div class="keyTools"><button type="button" id="resetKeys">'+L('还原操作','Reset controls')+'</button><button type="button" id="safeScreen"></button></div>'+
    '<small id="shieldHint" role="status"></small>'+
-   '<small>'+L('Ctrl 短蹲需开启键位保护，避免 Ctrl + W 关闭网页。按住蹲伏时仍可用左右探身。','Enable keyboard lock before using Ctrl. Ctrl + W can close the tab. Lean while crouched.')+'</small>'+
+   '<small>'+L('Ctrl 或蹲伏键可配合左右探身。建议开启键位保护，避免 Ctrl + W 被浏览器用于关闭页面。','Hold Ctrl or your crouch key to crouch and lean. Enable keyboard lock to protect against Ctrl + W closing the tab.')+'</small>'+
    '<small>'+L('重复选键会互换。系统保留键仍由浏览器或系统处理。','Duplicate keys swap. System shortcuts may still take priority.')+'</small>'+
    (diagnostics?'<small id="inputStats">'+diagnostics+'</small>':'')
   fields.querySelector('#resetKeys').onclick=()=>{save({...defaults});draw()}

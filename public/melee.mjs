@@ -148,37 +148,66 @@ export function wield(gun,skin,elapsed,back,state,pose,tuck,inspect,hand){
 }
 // Shoulder-space counterpart. The free arm balances the torso independently;
 // no inverse reach target is ever attached to the far end of a swinging blade.
+// The exterior glove wraps around the long axis of the handle, not the
+// weapon's presentation plane. Turn a pan and a blade independently.
+const handles=[
+ [.144,1.166,-.477,-.05,-.594,-.154,.71],
+ [.076,1.208,-.449,-.409,-.244,-.529,.786],
+ [.161,1.148,-.457,.03,.415,-.17,-.27],
+ [.151,1.151,-.465,.04,.229,-.15,-.05]
+]
 export function carryMelee(gun,skin,age,back,portrait,tilt,hand,body){
  const far=!portrait
  selectMelee(gun,skin,far)
  const [,x,y,z,a,b,c]=actionSample(skin,age,back)
+ hand.show=portrait
+ hand.both=portrait&&skin===1
+ hand.prop=gun
  if(portrait){
-  gun.position.set(.119,1.173,-.371)
-  gun.quaternion.copy(orient((skin===1?-.413:-.54)+tilt*.026,.44,skin===2?.31:.132))
+  const [px,py,pz,rx,ry,rz,twist]=handles[skin]
+  gun.position.set(px,py,pz)
+  gun.quaternion.copy(orient(rx+tilt*.026,ry,rz))
+  hand.mount.copy(orient(skin===1?.03:.073,twist,.041))
  }else{
+  // The third-person trajectory describes the wrist. The hilt follows it
+  // once the elbow has been solved, including at maximum reach.
   gun.position.x+=.09+x*.85;gun.position.z+=z*.78
   gun.position.y+=-.094+y*.7
-  gun.quaternion.multiply(orient((skin===1?-.98:-.79)+a*.74,.26+b*.76,.09+c))
+  hand.wrist.copy(gun.position)
+  hand.wrist.x+=.036+x*.25
+  hand.wrist.y-=.133+.07*a
+  hand.wrist.z-=.051-.19*z
+  body.localToWorld(hand.wrist)
+  gun.quaternion.multiply(orient((skin===1?-.361:-.274)+a*.57,.181+b*.69,.017-.72*b+.34*c))
+  hand.mount.copy(orient(.18,.086,.01))
  }
- hand.position.copy(gun.position)
- hand.position.x-=.40+x*.91;hand.position.y+=.011-y*.77;hand.position.z-=.013+z*.67
- hand.rotation.copy(body.quaternion).multiply(orient(.653+.35*tilt,.347,-1.202))
- if(portrait&&skin===1){
+ hand.seat.set(.06,-.008,.113).applyQuaternion(hand.mount)
+ hand.seat.x-=.004
+ hand.seat.z-=skin===1?.006:.004
+ hand.seat.y-=skin===1?.025:.031
+ if(!portrait){
+  hand.position.copy(gun.position)
+  hand.position.x-=.462+x*.91;hand.position.y+=-.117-y*.77-.085*a;hand.position.z-=.013+z*.67
+  hand.rotation.copy(body.quaternion).multiply(orient(.343+.35*tilt,.655,-.476))
+ }else if(skin===1){
   // The secondary palm closes around the unoccupied end of the wrap.
   // Its target is computed in handle space so idle breathing cannot slip.
-  const wrap=orient(1.57,1.047,-.057)
-  hand.position.set(-.108,-.052,.08).applyQuaternion(wrap)
+  const wrap=orient(1.31,.825,-.366)
+  hand.position.set(-.108,-.03,.082).applyQuaternion(wrap)
+  hand.position.x-=.004
   hand.position.y-=.158
+  hand.position.z-=.019
   hand.position.applyQuaternion(gun.quaternion).add(gun.position)
   hand.rotation.copy(body.quaternion).multiply(gun.quaternion).multiply(wrap)
- }else if(portrait){
-  hand.position.set(-.141,1.106,-.263)
-  hand.rotation.copy(body.quaternion).multiply(orient(.932,.248,.108))
+ }else{
+  hand.position.set(-.303,.768,-.138)
+  hand.rotation.copy(body.quaternion).multiply(orient(-1.12,.965,-.488))
  }
  body.localToWorld(hand.position)
  if(skin===3)compress(gun,far,age)
 }
 
 export function offhand(){
- return {position:new T.Vector3(),rotation:new T.Quaternion(),wrist:new T.Vector3()}
+ return {position:new T.Vector3(),rotation:new T.Quaternion(),wrist:new T.Vector3(),
+  seat:new T.Vector3(),mount:new T.Quaternion()}
 }

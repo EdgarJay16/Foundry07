@@ -8,7 +8,10 @@ module.exports=async(page,log,capture,wait,sleep)=>{
   window.outgoing=[]
   pipe.send=function(raw){
    const m=JSON.parse(raw)
-   if(m.type!=='echo'&&m.type!=='ping')outgoing.push(m)
+   // The transport omits neutral fields. Sample the server's effective
+   // command without adding bytes to the packet or changing game input.
+   if(m.type==='input')outgoing.push({x:0,z:0,peek:0,run:false,crouch:false,fire:false,ads:false,gather:false,...m})
+   else if(m.type!=='echo'&&m.type!=='ping')outgoing.push(m)
    // Imitate an older client transmitting both run and lean. Keep the
    // captured packet unchanged so both sides' priorities can be checked.
    if(window.legacy&&m.type==='input'&&m.peek&&m.crouch)raw=JSON.stringify({...m,run:true})

@@ -1,5 +1,6 @@
 """Check the audio actually written to disk, including the loop wrap sample."""
 from field_recording import OUT, BEDS, SHOTS, DURATIONS, RATE, variations, db
+from mix_session import EXTRA, SURFACES, count as session_count
 import wave
 import numpy as np
 
@@ -33,7 +34,7 @@ def distinguish(families):
             total+=1
     return total
 
-steps=['stone','metal','tile','splash']
+steps=list(SURFACES)
 features={}
 count=0
 for key,length in BEDS:
@@ -44,9 +45,9 @@ for key,length in BEDS:
     assert seam<3 and quiet>-39, (key,seam,quiet)
     print(f'{key:10s} wrap {seam:.2f} x RMS difference, quietest 10ms {quiet:.2f} dB')
     count+=1
-for key,length in DURATIONS.items():
+for key,length in {**DURATIONS,**EXTRA}.items():
     takes=[]
-    for i in range(variations(key)):
+    for i in range(session_count(key)):
         x=read(key+str(i))
         assert x.shape==(round(RATE*length),1)
         assert -26<db(x)<-14 and .35<np.max(abs(x))<.93, key
@@ -59,5 +60,20 @@ for key,length in DURATIONS.items():
         features[key]=[fingerprint(x) for x in takes]
         assert all(db(x[-1440:])<-39 for x in takes),key
 assert len(list(OUT.glob('*.wav')))==count
+# The atlas must not leak adjacent ticks, and the brief score ends in silence.
+root_clips={p.stem for p in OUT.parent.glob('*.wav')}
+assert root_clips=={'click','win','victory','ring','loss','hit'}
+for name in sorted(root_clips):
+    x=read('../'+name)
+    assert x.shape[1]==(2 if name=='victory' else 1)
+    assert np.max(np.abs(x))<.95 and -30<db(x)<-12,name
+    assert not x[0].any() and not x[-1].any(),name
+    if name=='click':
+        taps=x.reshape(5,7680)
+        assert all(db(t)>-26 and t[0]==t[-1]==0 for t in taps)
+        assert abs(np.corrcoef(taps)-np.eye(5)).max()<.86
+    if name=='victory':
+        assert RATE*8<len(x)<RATE*12 and db(x[:,0]-x[:,1])>-42
+print('Five UI slices, combat notifications and stereo victory score passed')
 print(count,'field assets passed')
 print(distinguish(SHOTS),'reports,',distinguish(steps),'steps classified by held-out take')

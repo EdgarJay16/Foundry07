@@ -11,10 +11,12 @@ assert(/^[\w-]+$/.test(tag))
 const base='review/polish/'+tag
 const log=data=>{console.log(JSON.stringify(data));fs.appendFileSync(base+'.jsonl',JSON.stringify({...data,at:new Date().toISOString()})+'\n')}
 function extract(){
- const fd=fs.openSync(process.cwd()+'.html','r')
+ const file=process.argv.find(v=>v.startsWith('--html='))?.slice(7)||process.cwd()+'.html'
+ const fd=fs.openSync(file,'r')
  try{
   const read=(at,n)=>{const buf=Buffer.alloc(n);assert.equal(fs.readSync(fd,buf,0,n,at),n);return buf}
-  const size=fs.fstatSync(fd).size,head=read(0,180000).toString('utf8').split('<script>')[0]
+  const size=fs.fstatSync(fd).size,prefix=read(0,512000).toString('utf8').split('<script type="application/octet-stream"')[0]
+  const head=prefix.slice(0,prefix.lastIndexOf('<script>'))
   const last=read(size-4200000,4200000).toString('utf8')
   const rack=['rack.png','sectors.jpg','fittings.png'].map(name=>{
    const target='<script type="application/octet-stream" data-asset="'+name+'"'
@@ -32,8 +34,9 @@ function extract(){
   const tail=last.split(start)[1]
   const modules=JSON.parse(tail.slice(0,tail.indexOf('</script>')))
   assert(modules['controls.mjs']&&modules['portable-core.mjs'])
+  modules['base-stage.mjs']="export async function createBaseStage(){return {activate(){},suspend(){},draw(state){window.view=state},level:1,stats:{base:true}}}"
   modules['render.mjs']="export async function createRenderer(){return {draw(state){window.view=state},muzzle(){},shot(){},footing(){return 'stone'},level:1,stats:{}}}"
-  modules['sound.mjs']="export const unlock=async()=>{},play=()=>{},balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play,postureSound=play"
+  modules['sound.mjs']="export const unlock=async()=>{},play=()=>{},baseAudio=play,musicVolume=play,primeField=unlock,balance=play,volume=play,listen=play,step=play,nearMiss=play,confirmedHit=play,postureSound=play"
   for(const name in modules)if(name.startsWith('vendor/'))delete modules[name]
   return head+rack+start+JSON.stringify(modules).replaceAll('<','\\u003c')+tail.slice(tail.indexOf('</script>'))
  }finally{fs.closeSync(fd)}
@@ -64,7 +67,7 @@ async function run(){
    let full=null
    const change=el=>{full=el;document.dispatchEvent(new Event('fullscreenchange'))}
    Object.defineProperties(document,{fullscreenEnabled:{value:true},fullscreenElement:{get:()=>full}})
-   document.documentElement.requestFullscreen=async()=>change(document.documentElement)
+   Element.prototype.requestFullscreen=async function(){change(this)}
    document.exitFullscreen=async()=>change(null)
    Object.defineProperty(navigator,'keyboard',{value:{
     lock:async list=>{if(!list.includes('Escape'))throw Error('missing Escape')},unlock(){}
@@ -114,7 +117,12 @@ async function run(){
   await page.keyboard.press('F1');await page.click('#leaveMatch')
   await wait(()=>document.body.dataset.page==='home')
   assert(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))))
-  if(shield)assert(!await on())
+  if(shield){
+   assert(await on(),'keyboard protection should survive the return to base')
+   await page.click('#quickShield',{timeout:3500})
+   await wait(()=>!document.fullscreenElement&&document.getElementById('quickShield').dataset.state!=='on')
+   log({test:'kept keyboard lock in base, released on explicit opt-out',pass:true})
+  }
   assert.deepEqual(errors,[])
   log({test:'packed inputs and leave, no renderer/audio/signaling',pass:true,errors:0})
  }finally{await b?.close();budget.stopMonitor()}

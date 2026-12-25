@@ -1,7 +1,7 @@
 // Geometry-independent mixing calculations. Distances and heights are in metres.
 const sat=x=>Math.max(0,Math.min(1,x))
 export const reports=['rifle','smg','pistol','blade','carbine','scatter','single','belt','pdw','heavy','twin','revolver']
-export const strides=['metal','stone','splash','tile']
+export const strides=['metal','stone','splash','tile','grate','roof']
 export const velocity=[770,410,352,0,694,389,886,728,463,748,376,424]
 export const suppressedPitch=[.91,1.065,1.14,1,.985,1,.77,.85,1.17,.815,1,1]
 export const reloadPitch=[.93,1.12,1.21,1,1.03,.856,.88,.786,1.154,.851,.93,1.055]
@@ -49,6 +49,27 @@ export function transmission(ear,source,kind,school,trace){
  const filter=Math.max(515,Math.min(cutoff,18200*Math.exp(-walls*2.22)))
  const gain=Math.exp(-walls*(step?.93:report?.62:.76))
  return {meters:d,walls,filter,gain,delay:Math.min(.48,d/(school?343:341))}
+}
+// Resolve at heel contact, never per rendered frame. Use the same footprint
+// as movement, so a boot straddling a stair edge hears the supporting tread.
+export function tread(p,contacts,train,school,practice,wet){
+ if(practice)return 'stone'
+ if(school)return 'tile'
+ let support,best=.185
+ contacts(p.x,p.z,.3601,b=>{
+  const d=Math.abs(b.hi-p.y)
+  if(d<best){support=b;best=d}
+ })
+ if(train)return support?.tag==='step'?'grate':p.y>=3.1?'roof':'metal'
+ if(support){
+  if(support.mat==='grate'||support.tag==='bridge'||support.tag==='step')return 'grate'
+  if(support.tag==='cargo'||support.tag==='roof')return 'roof'
+  if(['iron','panel','steel','rust','plate'].includes(support.mat)||support.tag==='car')return 'metal'
+  if(support.mat==='crete'||support.mat==='concrete')return 'stone'
+ }
+ if(p.y<-.28)return 'stone'
+ if(p.y>.17)return 'metal'
+ return wet?.[4*(Math.floor(4*(p.x+150))+1200*Math.floor(4*(p.z+100)))+3]>135?'splash':'stone'
 }
 export function stepMix(surface,q,local,phase,landing=false){
  const key=strides.includes(surface)?surface:'stone'

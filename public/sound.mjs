@@ -10,13 +10,13 @@ let amb=setting(localStorage.f07amb,.87),fxLevel=setting(localStorage.f07fx,.85)
 let waking=false,retryWake=0,repairAt=0,repairing=false
 const bank=new Map(),beds=new Map(),lastClip=new Map(),active=new Set(),bags=new Map(),emitters=new Set()
 const layers=['draught',school?'atrium':train?'rolling':'surf','roomtone','duct','vapor','buzz']
-const uiEvents=['click','win','loss','ring','hit']
+const uiEvents=['click','win','loss','ring','victory','hit']
 const environment=['wren','groan','drip']
 const firearms=[...reports.filter(key=>key!=='blade'),'quiet']
 const library={}
 for(const key of strides)library[key]=6
 for(const key of [...firearms,'gear','drip','bolt','release','seat','case','feed','strip','cycle'])library[key]=4
-for(const key of ['crack','groan','thud','rustle','heal','kit','plate','kill','blade','katana','pan','hammer','passby','husk','wren'])library[key]=2
+for(const key of ['crack','groan','thud','rustle','heal','kit','plate','kill','blade','katana','pan','hammer','passby','husk','wren','landing','headshot','shield','seatSide','seatShell','seatLoader','boltLid','boltHinge','cycleManual','cyclePump','vest','insert','wrap','tape'])library[key]=2
 export const audioCount=layers.length+uiEvents.length+Object.values(library).reduce((sum,n)=>sum+n,0)
 let fixtures,floorLights,vents,steelwork,soundStage
 function positionSources(){
@@ -30,7 +30,7 @@ function positionSources(){
  steelwork=[...industry.cranes.map(({x,z})=>({x,y:10,z})),...industry.hoppers.map(({x,z})=>({x,y:7,z}))]
 }
 positionSources()
-const status={loads:0,failed:[],resumes:0,interruptions:0,starts:0,crossfades:0,culled:0,peakVoices:0,sharedPaths:0,peakPaths:0,tests:0,occluded:0,lightPans:0,restarts:0,remoteCues:0,postureCues:0}
+const status={loads:0,failed:[],resumes:0,interruptions:0,starts:0,crossfades:0,culled:0,peakVoices:0,sharedPaths:0,peakPaths:0,tests:0,occluded:0,lightPans:0,restarts:0,remoteCues:0,postureCues:0,uiClicks:0,useCues:0,victories:0}
 let ambienceTrim,raised=false,braced=false,lastFabric=-1
 const random=(a,b)=>a+Math.random()*(b-a)
 const targets=new WeakMap()
@@ -290,21 +290,57 @@ function fadeScore(){
  set(musicBus.gain,0,.063)
  stopMusic=setTimeout(()=>{if(!atBase||document.hidden||!scoreLevel)track.pause()},500)
 }
+let finale,pendingFinale
+function stopFinale(){
+ pendingFinale=null
+ if(!finale)return
+ const {source,level}=finale
+ finale=null
+ set(level.gain,0,.026)
+ source.stop(context.currentTime+.14)
+}
+function victoryTheme(){
+ if(!scoreLevel||atBase||document.hidden||!context||finale)return
+ const clip=bank.get('victory')
+ if(!clip){
+  // A forfeit can end a room before decoding finishes. Do not replay
+  // a stale victory after a rematch, a return to base or a slow load.
+  if(fieldTask&&!pendingFinale){
+   const request=pendingFinale={until:context.currentTime+1.25}
+   fieldTask.then(()=>{
+    if(pendingFinale!==request)return
+    pendingFinale=null
+    if(bank.has('victory')&&context.currentTime<request.until)victoryTheme()
+   }).catch(()=>{})
+  }
+  return
+ }
+ const level=gain(master,scoreLevel*.88),source=context.createBufferSource()
+ source.buffer=clip;source.connect(level)
+ source.onended=()=>{
+  if(finale?.source===source)finale=null
+  source.disconnect();level.disconnect()
+ }
+ finale={source,level}
+ source.start(context.currentTime+.125)
+ status.victories++
+}
 export function musicVolume(value){
  localStorage.f07score=scoreLevel=setting(value,.42)
+ if(finale)set(finale.level.gain,scoreLevel*.88,.048)
  if(scoreLevel)playScore()
  else fadeScore()
 }
 export function baseAudio(active){
  if(atBase===active)return
  atBase=active;lastMix=-1
- if(active)playScore()
+ if(active){stopFinale();clearUses();playScore()}
  else{fadeScore();primeField()}
 }
 export function musicStatus(){
- return {base:atBase,playing:!!track&&!track.paused,level:scoreLevel,position:track?.currentTime||0}
+ return {base:atBase,victory:!!finale,playing:!!track&&!track.paused,level:scoreLevel,position:track?.currentTime||0}
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)fadeScore();else playScore()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){fadeScore();stopFinale();clearUses()}else playScore()})
 window.addEventListener('online',()=>{if(track?.error)track.load();playScore()})
 function scheduleWake(after){
  if(document.hidden||retryWake||(navigator.userActivation&&!navigator.userActivation.hasBeenActive))return
@@ -351,7 +387,7 @@ function changeStage(){
  positionSources()
  if(!context)return
  lastMix=-1
- remote.clear();setRoom()
+ remote.clear();clearUses();stopFinale();setRoom()
  if(bed){
   beds.delete(old)
   set(bed.g.gain,0,.055)
@@ -375,8 +411,10 @@ export function listen(p,a,b,players,viewer=p.id){
    l.upX.value=-Math.sin(a)*y;l.upY.value=Math.cos(b);l.upZ.value=Math.cos(a)*y
   }
  }
- if(players)remoteActions(players,viewer)
- else if(players!==null&&remote.size)remote.clear()
+ if(players){
+  remoteActions(players,viewer)
+  supplyAudio(players,viewer)
+ }else if(players!==null){remote.clear();clearUses()}
  if(t-lastMix<.103)return
  lastMix=t
  if(status.failed.length&&!repairing&&t>=repairAt)recover()
@@ -454,7 +492,7 @@ function pick(key){
   if(clip){lastClip.set(key,i);return clip}
  }
 }
-function voice(key,level,pos,delay,rate,panLocal=0,priority=false){
+function voice(key,level,pos,delay,rate,panLocal=0,priority=false,slice=0){
  const clip=pick(key);if(!clip)return
  const weapon=profile(key),foot=strides.includes(key)
  const dist=head&&pos?distance(pos,head):0
@@ -495,7 +533,10 @@ function voice(key,level,pos,delay,rate,panLocal=0,priority=false){
  active.add(source)
  status.peakVoices=Math.max(active.size,status.peakVoices)
  source.onended=()=>{active.delete(source);for(let n of parts)n.disconnect();path?.release()}
- source.start(at)
+ if(key==='click'){
+  source.start(at,.16*slice,.16)
+  status.uiClicks++
+ }else source.start(at)
  // Keep the onset of each report even during a full-room burst. Under load,
  // shorten only the diffuse part of distant tails with a smooth fade.
  if(pos&&weapon&&dist>14&&active.size>33&&clip.duration>.33){
@@ -510,6 +551,9 @@ function cueSheet(i){
  const scale=reloadPitch[i]||1
  const events=[],pistol=i===2,belt=i===7,manual=i===6
  function at(time,key,volume,pan,pitch=1){
+  if(key==='seat')key=({2:'seatSide',5:'seatShell',10:'seatShell',11:'seatLoader'})[i]||key
+  if(key==='bolt')key=({7:'boltLid',10:'boltHinge'})[i]||key
+  if(key==='cycle')key=({5:'cyclePump',6:'cycleManual'})[i]||key
   events.push({time,key,volume,pan,rate:scale*pitch})
  }
  if(i===11){
@@ -617,8 +661,74 @@ function remoteActions(players,viewer){
   cursor.phase=phase;cursor.at=now
  }
 }
+// Cues follow the server-owned action rather than starting a long
+// uninterruptible sample. A rewind or repeated snapshot cannot double-tap.
+const useSheets={
+ plate:[[.14,'vest',.33],[.335,'plate',.239],[.483,'insert',.4],[.77,'gear',.22]],
+ heavyPlate:[[.135,'vest',.39],[.281,'gear',.24],[.39,'plate',.32],[.547,'insert',.47],[.76,'rustle',.315]],
+ wrap:[[.132,'wrap',.31],[.39,'rustle',.21],[.555,'tape',.32],[.78,'gear',.137]],
+ heal:[[.119,'wrap',.31],[.252,'heal',.265],[.497,'rustle',.24],[.655,'tape',.356],[.792,'kit',.205]]
+}
+const using=new Map()
+function stopUse(id,state){
+ for(const stop of state.voices)stop()
+ using.delete(id)
+}
+function clearUses(){for(const [id,state] of using)stopUse(id,state)}
+function supplyAudio(players,viewer){
+ for(const [id,s] of using){
+  const q=players.find(p=>p.id===id)
+  if(!q?.hp||!q.heal||q.use!==s.use||q.useProgress+.23<s.progress)stopUse(id,s)
+ }
+ if(document.hidden)return
+ for(const q of players){
+  if(!q.hp||!q.heal||!(q.useDuration>0))continue
+  const sheet=useSheets[q.use]
+  if(!Array.isArray(sheet))continue
+  let s=using.get(q.id)
+  if(!s)using.set(q.id,s={use:q.use,progress:0,voices:[]})
+  const p=q.useProgress
+  if(!(p>s.progress))continue
+  const local=q.id===viewer
+  if(local||distance(q,head)<13){
+   for(const [at,key,level] of sheet){
+    if(at<=s.progress||at>p||(p-at)*q.useDuration>.17)continue
+    const stop=voice(key,local?level:level*.69,local?null:q,0,q.use==='heavyPlate'?.86:1,at<.4?-.085:.05,local)
+    if(stop){s.voices.push(stop);status.useCues++}
+   }
+  }
+  s.progress=p
+ }
+}
+// Delegate once so rebuilt menus, dialogs and the inventory share the same
+// response. Combat mouse-down and browser text editing never enter this path.
+function uiCue(slice){
+ if(document.hidden||!fxLevel||typeof AudioContext==='undefined')return
+ const at=performance.now()
+ const tap=()=>{
+  if(context?.state==='running'&&performance.now()-at<300&&!document.hidden)
+   voice('click',slice===2?.45:.32,null,0,random(.976,1.027),0,true,slice)
+ }
+ if(bank.has('click')&&context?.state==='running')tap()
+ else Promise.resolve(unlock(false)).then(tap).catch(()=>{})
+}
+document.addEventListener('click',e=>{
+ if(e.button!==0)return
+ const el=e.target?.closest?.('button,[role=button],[role=tab],summary')
+ if(!el||el.disabled||el.getAttribute('aria-disabled')==='true')return
+ const slice=el.matches('#start,#create,#submit,#again,#join,[type=submit],[data-buy],[data-equip]')?2:
+  el.matches('#done,#back,#leave,[data-close],[data-back],.close,[formmethod=dialog]')?3:
+  el.matches('[data-map],[data-target],[data-setting-page],[role=tab],[data-tab]')?1:
+  el.matches('[aria-pressed],#quickShield,#safeScreen')?4:0
+ uiCue(slice)
+},true)
+document.addEventListener('change',e=>{
+ if(e.target?.matches?.('select,input[type=checkbox],input[type=radio]'))uiCue(4)
+},true)
 export function play(key,level=1,pos=null,loop=false,delay=0,rate=1,weapon=0){
  if(!context||context.state==='closed'||loop)return
+ if(key==='roundReset'){stopFinale();clearUses();return}
+ if(key==='win')victoryTheme()
  if(key==='load')return reload(level,pos,delay,rate,weapon)
  if(key==='bolt')key='single'
  const firing=profile(key),manual=key==='single'||(key==='quiet'&&weapon===6)
@@ -633,9 +743,10 @@ export function play(key,level=1,pos=null,loop=false,delay=0,rate=1,weapon=0){
  param.setTargetAtTime(key==='quiet'?.93:manual||key==='twin'||key==='scatter'?.74:.82,at,.009)
  param.setTargetAtTime(1,at+.064,.108)
  if(manual){
-  parts.push(voice('cycle',.33,null,delay+.283,.93,.18))
+  parts.push(voice('cycleManual',.33,null,delay+.283,.93,.18))
   parts.push(voice('bolt',.39,null,delay+.548,.856,.16))
  }
+ if(key==='scatter')parts.push(voice('cyclePump',.235*level,null,delay+.214,.98,-.07))
  if(key==='revolver')parts.push(voice('release',.148*level,null,delay+.108,1.115,-.047))
  if(key==='belt'&&Math.random()<.32)parts.push(voice('feed',.085*level,null,delay+.023,1.105,-.18))
  const when=delay+random(.302,.487)+(manual?.401:key==='scatter'?.197:0)
@@ -654,10 +765,13 @@ export function confirmedHit(m,delay=0){
  const stop=voice(m.kill?'kill':'hit',m.kill?.57:stack*(m.head?.47:.37),
   null,delay,m.head?1.19:m.kill?.94:1.04-.12*weight,0,true)
  if(!stop)return
- if(m.shield)voice('crack',.43,null,delay+.009,1.08,.071,true)
+ if(m.shield){
+  voice('shield',.23,null,delay,.97,-.046,true)
+  voice('crack',.41,null,delay+.012,1.08,.071,true)
+ }
  if(active.size<48){
   voice('thud',(.129+weight*.167)*stack,null,delay+.003,m.kill?.81:.926,0)
-  if(m.head)voice('case',.115,null,delay+.016,1.183,.092)
+  if(m.head)voice('headshot',.205,null,delay+.016,1.04,.052)
  }
  return stop
 }
@@ -675,16 +789,16 @@ export function postureSound(aim,crouch,muted=false){
 }
 export function step(surface,q,local,phase,landing=false){
  if(!context||context.state==='closed'||!q)return
- const {key,level,pitch,pan,kit,kitDelay}=stepMix(train?'metal':surface,q,local,phase,landing)
+ const {key,level,pitch,pan,kit,kitDelay}=stepMix(surface,q,local,phase,landing)
  const pos=local?null:q
  const distanceToHead=local?0:distance(q,head)
  if(distanceToHead>52)return
- voice(key,level,pos,0,pitch*(train&&q.y<1.6?.846:1),pan,local||distanceToHead<12)
+ voice(key,level,pos,0,pitch*(train&&key==='metal'?.953:1),pan,local||distanceToHead<12)
  // Side plants scrape the sole on a hard change of direction. Keep a
  // remote plant at the actor's feet instead of adding screen-space pan.
  if(!landing&&distanceToHead<13&&Math.abs(q.lateral||0)>.56&&q.speed>.24&&active.size<30)
   voice('rustle',level*.263,pos,.046,1.37,pan*.58)
- if(landing)voice('thud',level*(key==='splash'?.38:.66),pos,.014,.81,-pan*.34)
+ if(landing)voice('landing',level*(key==='splash'?.38:.66),pos,.014,.81,-pan*.34)
  if(local&&!landing&&active.size<24&&q.speed>.48){
   // Only the closest shoe's release is distinct. Avoid a second
   // directional transient that could masquerade as another player.

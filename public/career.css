@@ -1,5 +1,5 @@
 /* Account dock, party and operator locker. All selectors stay out of the HUD. */
-:is(#career,#careerOpen,#socialOpen,#partyRoster,#partyNotice){
+:is(#career,#careerOpen,#careerWallet,#socialOpen,#partyRoster,#partyNotice){
  --cr-ink:var(--amber,#ffc151);--cr-bg:#1a2329;--cr-text:#f3f5f2;
  --cr-muted:#a8b7bd;--cr-line:#bdced529;--cr-active:#f7bd56;--cr-surface:#899da712;
  --cr-online:#87d8b0
@@ -8,6 +8,34 @@
  width:1.15em;height:1.15em;flex:none;stroke-width:1.8
 }
 #careerTools{display:flex;align-items:center;gap:.5rem;min-width:0}
+#bar #careerWallet{
+ display:inline-flex;align-items:center;justify-content:center;gap:.38rem;white-space:nowrap;flex:none;
+ height:2.5rem;min-height:0;padding:0 .72rem 0 .54rem;color:var(--cr-ink);
+ border:1px solid transparent;background:transparent;
+ transition:background-color .18s,border-color .18s
+}
+#bar #careerWallet[hidden]{display:none}
+#bar #careerWallet .cr-icon{width:1.27rem;height:1.27rem;stroke-width:1.95}
+#bar #careerWallet b{font:700 1rem/1 Consolas,monospace;letter-spacing:.015em;font-variant-numeric:tabular-nums}
+#bar #careerWallet span{font-size:.79rem;font-weight:600;letter-spacing:.025em;color:#e0e7e9}
+#bar #careerWallet[data-source=practice],#bar #careerWallet[data-source=practice] span{color:#bbc8d0}
+#bar #careerWallet:hover,#bar #careerWallet:focus-visible{border-color:#ffc15d73;background-color:#ffad3612;color:var(--cr-ink)}
+#bar #careerWallet:hover .cr-icon{filter:drop-shadow(0 0 .4rem #ffc15d66)}
+#bar #careerWallet:active{background-color:#ffad3628}
+@media(max-width:1250px){
+ #bar #careerWallet{gap:.28rem;padding:0 .42rem}
+ #bar #careerWallet[data-source=account] span{display:none}
+}
+@media(max-width:680px){
+ #bar #careerTools{gap:.25rem}
+ #bar #careerWallet{padding-inline:.23rem}
+ #bar #careerWallet b{font-size:.88rem}
+ #bar #careerWallet .cr-icon{width:1rem;height:1rem}
+ #bar #careerWallet span{font-size:.73rem}
+}
+@media(max-width:410px){
+ #bar #careerWallet[data-source=practice] .cr-icon,#bar #careerOpen b+span{display:none}
+}
 #name[data-account]{cursor:pointer}
 #fitPanel .lineTitle:has(#meleeOpen){display:flex;align-items:center;justify-content:space-between}
 #meleeOpen{font-size:.85rem;color:#ffbd54;letter-spacing:.05em;background:#151c26a6;border:1px solid #ffc65d61;padding:.38rem .8rem}
@@ -134,7 +162,6 @@
 #career .cr-ledger>div{display:grid;grid-template-columns:1fr 1.9fr 1fr .9fr;padding:.76rem .25rem;border-bottom:1px solid var(--cr-line);align-items:center}
 #career .cr-ledger span{text-align:right}
 #career .cr-ledger span:last-child{color:var(--cr-active)}
-#career[data-tab="melee"]{width:min(29rem,92vw)}
 #career .cr-armory button[data-act=selectMelee]{
  width:100%;justify-content:flex-start;gap:.92rem;text-align:left;min-height:clamp(3.1rem,7.7vh,5rem);
  padding:.35rem .9rem;margin-bottom:.35rem;background:var(--cr-surface)
@@ -150,7 +177,60 @@
 body:has(#career.cr-store[open]) :is(#bar,#foot,#menu,#fitStage){visibility:hidden}
 @media(min-width:900px) and (min-aspect-ratio:4/3){
  #career.cr-store{margin-left:4vw;width:min(51vw,48rem)}
- #career[data-tab="melee"]{width:min(35vw,29rem)}
+}
+/* Keep the turntable in the native dialog. The model itself is rendered
+   by the hangar camera behind it, fitted to the transparent region. */
+#career.cr-store[data-tab=melee][open]{
+ display:grid;grid-template-columns:clamp(19rem,35vw,28rem) 1fr;align-items:center;
+ width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;box-sizing:border-box;
+ border:0;background:none;box-shadow:none;padding:0 0 0 3vw;margin:0;
+ overflow:hidden;scrollbar-gutter:auto;animation:none
+}
+#career[data-tab=melee]:before{display:none}
+#career[data-tab=melee]::backdrop{background:linear-gradient(90deg,#080e1488,#080e1400 42%)}
+#career .cr-collection{
+ position:relative;max-height:94dvh;box-sizing:border-box;overflow:auto;scrollbar-width:thin;
+ border:1px solid #c2d6df30;box-shadow:0 1.7rem 5rem #0007;
+ background:radial-gradient(100% 100% at 0% 0%,#2a373f77,transparent 70%),linear-gradient(125deg,#182126fa,#0d1419fb 88%);
+ padding:clamp(.9rem,2vw,1.6rem)
+}
+#career .cr-collection:before{content:"";position:absolute;left:1.6rem;top:0;width:4rem;height:3px;background:var(--cr-active)}
+#career .cr-orbit{min-width:0;height:100%;display:flex;flex-flow:column;align-items:center;justify-content:center;user-select:none}
+#career .cr-inspect{
+ flex:1;min-height:0;width:100%;cursor:grab;touch-action:none;-webkit-touch-callout:none
+}
+#career .cr-inspect:active{cursor:grabbing}
+#career .cr-inspect:focus-visible{outline:1px solid #f4c0667a;outline-offset:-1rem}
+#career .cr-dial{
+ display:flex;align-items:center;gap:.26rem;padding:.32rem;margin:0 0 3.5vh;
+ background:linear-gradient(95deg,#101920bd,#0d1319d9);border:1px solid #c9e7f326;
+ box-shadow:0 8px 24px #0004;color:#c9d7dc;font-size:.87rem
+}
+#career .cr-dragHint{padding:0 .88rem 0 .6rem;white-space:nowrap}
+#career .cr-dial button{padding:.43rem .85rem;font-size:.88rem}
+#career .cr-dial button:is([data-view=in],[data-view=out]){padding:0;min-width:2.15rem;font-size:1.3rem;font-weight:450}
+#career .cr-zoom{min-width:3.6em;text-align:center;font:700 .92rem/1 Consolas,monospace;color:#fff}
+#career .cr-dial button[aria-pressed=true]{color:var(--cr-active)}
+@media(max-width:980px),(max-height:535px){
+ #career.cr-store[data-tab=melee][open]{grid-template-columns:min(43vw,23rem) 1fr;padding-left:1.6vw}
+ #career .cr-collection{padding:.92rem}
+ #career .cr-dragHint{display:none}
+ #career .cr-dial{margin-bottom:2vh}
+}
+@media(max-width:680px) and (orientation:portrait){
+ #career.cr-store[data-tab=melee][open]{grid-template-columns:100%;grid-template-rows:46dvh 54dvh;padding:0}
+ #career .cr-orbit{grid-row:1}
+ #career .cr-collection{grid-row:2;height:100%;max-height:54dvh;padding:.72rem 1rem}
+ #career .cr-collection .cr-title{margin-bottom:.42rem}
+ #career .cr-collection .cr-cost{margin-bottom:.42rem;padding-bottom:.42rem}
+ #career .cr-collection .cr-armory button[data-act=selectMelee]{min-height:2.72rem;padding:.24rem .62rem;margin-bottom:.23rem}
+ #career .cr-collection .cr-outline{height:2.5rem}
+ #career .cr-dial{margin-bottom:.48rem}
+ #career[data-tab=melee]::backdrop{background:linear-gradient(#050a0f1c,#050a0f57)}
+}
+@media(max-width:720px){
+ #career .cr-dial button{padding:.32rem .5rem}
+ #career .cr-dial{gap:.12rem}
 }
 #career .cr-search{padding-bottom:.86rem;border-bottom:1px solid var(--cr-line);margin-bottom:.95rem}
 #career .cr-search>div{display:flex;flex-direction:column;align-items:flex-end;min-width:max-content}

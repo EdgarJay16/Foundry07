@@ -3,7 +3,7 @@
 import {entries,supplies,options} from './arsenal.mjs'
 import {guns} from './world.mjs'
 import {part,gunFor,atlasRow,primaries,firearms,slotFull,isSidearm,quickSlots,has,mountPlan,magazine} from './loadout.mjs'
-import {itemLabel,suppliesKit,isPlate,armorUnit} from './support.mjs'
+import {itemLabel,suppliesKit} from './support.mjs'
 import {supplyIcon} from './wheel.mjs'
 
 export const preview=i=>'<i class="preview" style="--row:'+i+'" aria-hidden="true"></i>'
@@ -68,10 +68,10 @@ export function fieldList(L,s,near,selected,filter){
     const auto=take?.mounted?.find(m=>m.t===mod.id)
     detail=auto?L('自动装配 · ','Auto-fit · ')+guns[auto.i].name:can?L('适配 ','Fits ')+guns[selected].name+L(' · 拖放装配',' · drag to fit'):L(...mod.hint)
     if(auto||can)cls+=' matched'
-   }else if(aid||isPlate(l.t)){
-    label=aid?L(...aid.title):L('护甲板','Armor plate')
-    icon=aid?supplyMark(aid):'<span class="supplyIcon">'+supplyIcon(2)+'</span>'
-    detail=aid?'+'+aid.value+' · '+aid.duration+' s':L('即时护甲 +','Instant armor +')+(take?.armor||armorUnit)
+   }else if(aid){
+    label=L(...aid.title)
+    icon=supplyMark(aid)
+    detail='+'+aid.value+' · '+aid.duration+' s · '+(s[aid.key]||0)+'/'+aid.limit
    }else{
     label=(r.ammo>=0?guns[r.ammo].name+' ':'')+L('弹药','Ammo')
     icon=ammoIcon;detail=r.ammo>=0&&!has(s,r.ammo)?L('需要对应枪械','Gun required'):L('补充备弹','Reserve rounds')

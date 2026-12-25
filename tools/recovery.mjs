@@ -69,12 +69,30 @@ try{
    c.send({type:'take',i:station[c.s.id][0]})
   }
   if(!school){
-   await until(()=>b.p.armor===75&&b.p.weapon===2&&a.p.weapon===2)
+   await until(()=>b.s.heavyPlates===1&&b.p.weapon===2&&a.p.weapon===2)
    assert(!b.p.use&&!b.p.heal)
+   assert.equal(b.p.armor,50)
+   b.send({type:'heavyPlate'});await until(()=>b.p.use==='heavyPlate'&&a.s.players[1].use==='heavyPlate')
+   assert(b.p.heal>2&&b.s.heavyPlates===1)
+   assert.equal(a.s.players[1].heavyPlates,undefined)
+   b.send({type:'cancelUse',use:'plate'});await sleep(175)
+   assert.equal(b.p.use,'heavyPlate')
+   b.send({type:'cancelUse',use:'heavyPlate'});await until(()=>!b.p.heal)
+   assert.equal(b.s.heavyPlates,1);assert.equal(b.p.armor,50)
+   d.send({type:'heavyPlate'})
+   await until(()=>d.p.use==='heavyPlate')
+   d.ws.close();await until(()=>!a.s.players[2].online)
+   const resumed=seats[2]=await join(code,d.joined.token)
+   assert.equal(resumed.s.heavyPlates,1)
+   assert.equal(resumed.p.use,'heavyPlate')
+   resumed.send({type:'cancelUse',use:'heavyPlate'})
+   await until(()=>!resumed.p.heal)
+   assert.equal(resumed.s.heavyPlates,1);assert.equal(resumed.p.armor,50)
+   b.send({type:'heavyPlate'});await until(()=>b.p.armor===100&&b.s.heavyPlates===0)
    a.input={fire:true,ads:true,yaw:Math.PI/2,pitch:-.01}
    await until(()=>b.p.hp<100);a.input={}
    await until(()=>!b.p.use)
-   assert(b.p.armor<75&&b.p.armor>=0)
+   assert(b.p.armor<100&&b.p.armor>=0)
    savedArmor=b.p.armor
    await sleep(430)
    b.send({type:'take',i:station[1][1]});await until(()=>b.s.med>0)

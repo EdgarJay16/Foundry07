@@ -6,7 +6,7 @@ import {lootFor} from './public/distribution.mjs'
 import {encodeSnapshot,wireVersion} from './public/wire.mjs'
 import {normalizeLook} from './public/outfit.mjs'
 import {flightPlan,advance} from './public/deploy.mjs'
-import {spawnArmor,isPlate,interrupt,beginUse,advanceUse,itemAction,suppliesKit} from './public/support.mjs'
+import {spawnArmor,isPlate,armorUnit,interrupt,beginUse,advanceUse,itemAction,itemLabel,suppliesKit} from './public/support.mjs'
 import {reloadTime,part,mask,capacity,fit,mountPlan,discard,freshLoadout,armorCap,attachments,gunFor,primaries,firearms,isSidearm,quickSlots,slots} from './public/loadout.mjs'
 import http from 'node:http'
 import {createReadStream,statSync} from 'node:fs'
@@ -253,14 +253,14 @@ function inventory(r,p,m){
  const item=itemAction(m.type)
  if(item){
   const result=beginUse(p,item)
-  if(result==='ok')send(p.ws,{event:'healing',kind:item.type})
+  if(result==='ok')send(p.ws,{event:'healing',kind:item.type,use:item.type,duration:item.duration})
   return result
  }
  if(m.type==='loot'){
   if(m.round!==r.round||!Number.isInteger(m.i)||m.i<0||!r.items[m.i])return 'changed'
   const l=itemAt(r,m.i)
   if(!inReach(p,l)||m.rev!==(l.rev||0))return 'changed'
-  if(typeof m.key!=='string'||m.key.length>9||l.t!==5&&m.key)return 'changed'
+  if(typeof m.key!=='string'||m.key.length>11||l.t!==5&&m.key)return 'changed'
   if(m.mount!==undefined){
    const t=l.t===5?Number(m.key.slice(1)):l.t,a=part(t)
    if(!a||l.t===5&&m.key!=='p'+t||!a.allow.includes(m.mount)||!has(p,m.mount))return 'changed'
@@ -274,7 +274,7 @@ function inventory(r,p,m){
    p.inventoryNext=r.time+.09
    return 'ok'
   }
-  if(isPlate(l.t)&&p.armor>=armorCap)return 'reserve'
+  if(isPlate(l.t)&&p[itemLabel(l.t).key]>=itemLabel(l.t).limit)return 'reserve'
   let add=supplies(p,l,m.key)
   if(!add&&firearms.includes(m.swap)&&has(p,m.swap)){
    // Validate every precondition before detaching a weapon. The old gun,
@@ -399,7 +399,10 @@ function supplyGoal(r,p){
    if(p.weapon===3)weight=isSidearm(g)?3:0
    else if(!isSidearm(g)&&primaries.filter(i=>has(p,i)).length<2)weight=isSidearm(p.weapon)?-4:3
   }else if(p.weapon!==3){
-   if(isPlate(l.t)&&p.armor<armorCap)weight=p.armor<50?-3:1
+   if(isPlate(l.t)){
+    const plate=itemLabel(l.t)
+    if(p[plate.key]<plate.limit&&p.armor<armorCap&&!p.plates&&!p.heavyPlates)weight=p.armor<spawnArmor?-3:1
+   }
    else if((l.t===4||l.t===16)&&!p.med&&!p.wraps)weight=p.hp<75?-3:2
    else if(l.t===2&&p.ammo[p.weapon]<guns[p.weapon].mag)weight=-1
    else if(a&&a.allow.includes(p.weapon)&&!(mask(p)&slots[a.slot])&&!p.bag.includes(l.t))weight=1
@@ -539,18 +542,24 @@ function brain(r,p){
   if((!prey||p.weapon===3)&&t>=p.lootNext&&!p.heal&&!p.load){
    let found=options(p,p,r.items,r.drops,-1,r.loot,true).find(k=>{
     const i=gunFor(k.l.t)
-    if(k.l.t===3&&(p.weapon===3||peril))return false
+    if(isPlate(k.l.t)&&(p.weapon===3||peril))return false
     return k.add&&(i<0||!has(p,i)||p.ammo[i]<guns[i].mag)&&(!part(k.l.t)||!p.bag.includes(k.l.t))
    })
    if(found){
     interact(r,p,found.i)
     p.lootNext=t+.55
-    if(found.add.gun>=0||found.l.t===3)p.next=t+.27
+    if(found.add.gun>=0||isPlate(found.l.t))p.next=t+.27
    }
    if(!p.load&&p.mags[p.weapon]<capacity(p)*.43)reload(p)
   }
   manageKit(r,p,prey)
-  if(p.hp<79&&(p.med||p.wraps)&&!prey&&!p.heal&&!p.load&&!peril)inventory(r,p,{type:p.med&&(p.hp<60||!p.wraps)?'heal':'wrap'})
+  if(!prey&&!p.heal&&!p.load&&!peril){
+   if(p.hp<79&&(p.med||p.wraps))inventory(r,p,{type:p.med&&(p.hp<60||!p.wraps)?'heal':'wrap'})
+   else if(p.weapon!==3&&(p.plates||p.heavyPlates)&&p.armor<armorCap&&t-p.underFire>1){
+    const heavy=p.heavyPlates&&(!p.plates||armorCap-p.armor>armorUnit)
+    inventory(r,p,{type:heavy?'heavyPlate':'plate'})
+   }
+  }else if(prey&&p.heal&&itemAction(p.use)?.stat==='armor'&&p.heal>.42)interrupt(p)
  }
  let q=p.focus
  u.gather=!!p.search&&!q
@@ -736,7 +745,7 @@ function snapshot(r){
  // preserving space on the ordered channel for reliable actions and identity messages.
  let common,observer,aliveFrame,watchFrame
  for(let p of r.players)if(p.ws?.readyState===1&&p.ws.bufferedAmount<49152){
-  const kit={id:p.id,climb:p.climb,mags:p.mags,ammo:p.ammo,bag:p.bag,wraps:p.wraps,mods:p.mods,med:p.med,armor:p.armor,owned:p.owned,rack:p.rack,search:p.search,cd:p.cd,heat:p.heat,moveCone:quant(p.moveCone),report:{items:p.nGrab,shots:p.shot,hits:p.hits,damage:p.damage},seq:p.seq,vx:quant(p.vx),vz:quant(p.vz),vy:p.vy}
+  const kit={id:p.id,climb:p.climb,mags:p.mags,ammo:p.ammo,bag:p.bag,wraps:p.wraps,plates:p.plates,heavyPlates:p.heavyPlates,mods:p.mods,med:p.med,armor:p.armor,owned:p.owned,rack:p.rack,search:p.search,cd:p.cd,heat:p.heat,moveCone:quant(p.moveCone),report:{items:p.nGrab,shots:p.shot,hits:p.hits,damage:p.damage},seq:p.seq,vx:quant(p.vx),vz:quant(p.vz),vy:p.vy}
   if(train&&r.phase==='end'){
    const a=r.totals[p.id]
    kit.report={items:a.nGrab||0,shots:a.shot||0,hits:a.hits||0,damage:a.damage||0}
@@ -904,7 +913,7 @@ io.on('connection',ws=>{
    }
    if(itemAction(m.type)||['fit','discard','loot'].includes(m.type)){
     const result=inventory(r,p,m)
-    send(p.ws,{event:'inventory',result})
+    send(p.ws,{event:'inventory',result,use:result==='ok'&&p.use||undefined})
     return
    }
    if(m.type==='take')interact(r,p,m.i,!!m.sweep,m.pack)

@@ -2,10 +2,10 @@
 // timing, recycling and lifetime. It does not simulate the browser's HRTF.
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import {guns,halfWidth,halfDepth,industry,trace,leanLimit} from '../public/world.mjs'
+import {contacts,blocks,guns,halfWidth,halfDepth,industry,trace,leanLimit} from '../public/world.mjs'
 import {reloadTime} from '../public/loadout.mjs'
 import {school,train,capacity} from '../public/arena.mjs'
-import {transmission,roomAt} from '../public/acoustics.mjs'
+import {tread,transmission,roomAt} from '../public/acoustics.mjs'
 
 const scheduled=new Set()
 class Parameter {
@@ -58,7 +58,7 @@ globalThis.fetch=async url=>({
  ok:true,
  arrayBuffer:async()=>({bytes:await readFile('public/'+url),key:url.split('/').pop().slice(0,-4)})
 })
-const {unlock,listen,play,step,diagnostics,monitor,audioCount,confirmedHit,postureSound}=await import('../public/sound.mjs')
+const {unlock,listen,play,step,diagnostics,monitor,audioCount,confirmedHit,postureSound,musicStatus,musicVolume}=await import('../public/sound.mjs')
 await unlock();await unlock()
 const ctx=monitor().context
 assert.deepEqual(diagnostics().failed,[])
@@ -83,7 +83,7 @@ for(const kill of [false,true])for(const head of [false,true])for(const shield o
  const layers=effects().map(s=>s.buffer.key)
  assert(stop)
  assert.equal(layers.filter(k=>k.startsWith(kill?'kill':'hit')).length,1)
- assert.equal(layers.some(k=>k.startsWith('case')),head)
+ assert.equal(layers.some(k=>k.startsWith('headshot')),head)
  assert.equal(layers.some(k=>k.startsWith('crack')),shield)
  assert(layers.some(k=>k.startsWith('thud')))
  ctx.advance(2)
@@ -127,12 +127,13 @@ for(const [i,gun] of guns.entries()){
   play(key,.8,null,false,0,1,i)
   const report=effects()[0]
   assert(report.buffer.key.startsWith(key==='bolt'?'single':key))
-  assert.equal(effects().some(s=>s.buffer.key.startsWith('cycle')),i===6)
+  assert.equal(effects().some(s=>s.buffer.key.startsWith('cycleManual')),i===6)
+  assert.equal(effects().some(s=>s.buffer.key.startsWith('cyclePump')),key==='scatter')
   if((i===10&&key==='twin')||(i===11&&key==='revolver'))assert(!effects().some(s=>/^(case|husk)/.test(s.buffer.key)))
   ctx.advance(3)
  }
 }
-for(const key of ['metal','stone','splash','tile']){
+for(const key of ['metal','grate','roof','stone','splash','tile']){
  const variants=[]
  for(let i=0;i<24;i++){
   play(key,.25,null,false,0,i%2?.97:1.046)
@@ -143,25 +144,83 @@ for(const key of ['metal','stone','splash','tile']){
   ctx.advance(1)
  }
 }
+const contact=p=>tread(p,contacts,train,school,false)
+const atop=b=>contact({...b,y:b.hi})
+if(train){
+ assert.equal(contact({x:0,y:0,z:41}),'metal')
+ assert.equal(contact({x:0,y:3.2,z:41}),'roof')
+ assert.equal(atop(blocks.find(b=>b.tag==='step')),'grate')
+}else if(school){
+ for(let y=0;y<=12;y+=4)assert.equal(contact({x:0,y,z:0}),'tile')
+}else{
+ assert.equal(atop(blocks.find(b=>b.tag==='bridge')),'grate')
+ assert.equal(atop(blocks.find(b=>b.tag==='cargo')),'roof')
+ assert.equal(atop(blocks.find(b=>b.tag==='step')),'grate')
+ assert.equal(contact({x:38,y:-4,z:0}),'stone')
+}
 const listener={id:0,x:0,y:0,z:0,peek:.72}
 listen(listener,Math.PI/3,1.17)
 ctx.advance(8)
+// Score and effects use independent faders. Never restart a victory cue.
+musicVolume(0);play('win',.67)
+assert(!musicStatus().victory)
+assert(effects().some(s=>s.buffer.key==='win'))
+ctx.advance(3)
+musicVolume(.4);play('win',.67)
+assert(musicStatus().victory)
+assert.equal(diagnostics().victories,1)
+assert.equal(effects().filter(s=>s.buffer.key==='victory').length,1)
+play('roundReset');ctx.advance(3)
+assert(!musicStatus().victory)
+for(const [use,useDuration,n] of [['heal',4.8,5],['wrap',2.24,4],['plate',2,4],['heavyPlate',3.2,5]]){
+ const player={id:0,x:1,y:0,z:0,hp:100,use,useDuration,heal:useDuration}
+ const before=diagnostics().useCues
+ for(let j=0;j<100;j++){
+  player.useProgress=j/100;player.heal=useDuration*(1-j/100)
+  listen(listener,0,0,[player]);listen(listener,0,0,[player])
+  ctx.advance(useDuration/100)
+ }
+ assert.equal(diagnostics().useCues-before,n,use)
+ player.useProgress=.143;player.heal=useDuration*(1-player.useProgress)
+ listen(listener,0,0,[player])
+ const held=effects().filter(s=>/^(vest|wrap)/.test(s.buffer.key))
+ assert.equal(held.length,1)
+ player.heal=0;listen(listener,0,0,[player])
+ ctx.advance(.04);assert(!scheduled.has(held[0]))
+}
+// A nearby player is spatial. Entering earshot late must never replay the
+// already missed sleeve sound, and a cancellation must release the HRTF path.
+const distant={x:36,y:0,z:0,hp:100,id:3,use:'plate',useDuration:2,heal:1.7,useProgress:.15}
+const priorUse=diagnostics().useCues
+listen(listener,0,0,[distant])
+distant.x=2;distant.useProgress=.16
+listen(listener,0,0,[distant])
+assert.equal(diagnostics().useCues,priorUse)
+distant.useProgress=.37
+listen(listener,0,0,[distant])
+const sleeve=effects().find(s=>s.buffer.key.startsWith('plate'))
+assert(sleeve)
+assert.equal(sleeve.outputs[0].outputs[0].outputs[0].panningModel,'HRTF')
+distant.hp=0;listen(listener,0,0,[distant])
+ctx.advance(.05);assert(!scheduled.has(sleeve))
+listen(listener,Math.PI/3,1.17)
+ctx.advance(6) // let any ambient one-shot finish before inspecting the next heel strike
 const l=ctx.listener
 const dot=['X','Y','Z'].reduce((sum,axis)=>sum+l['forward'+axis].value*l['up'+axis].value,0)
 assert(Math.abs(dot)<1e-5)
 assert(Math.abs(l.positionX.value-.72*.322*.5)<1e-5)
-for(const surface of ['stone','tile','metal','splash']){
+for(const surface of ['stone','tile','metal','splash','grate','roof']){
  for(let phase=0;phase<2;phase++){
   step(surface,{speed:1},true,phase)
   const source=effects()[0]
-  assert(source.buffer.key.startsWith(train?'metal':surface))
+  assert(source.buffer.key.startsWith(surface))
   assert(source.outputs[0].pan.value*(phase?-1:1)>0)
   ctx.advance(1)
  }
  step(surface,{x:3,y:4,z:0,id:2,speed:1},false,0,true)
  const land=effects()
  assert(land[0].begins>ctx.currentTime)
- assert(land.some(s=>s.buffer.key.startsWith('thud')))
+ assert(land.some(s=>s.buffer.key.startsWith('landing')))
  assert.equal(land[0].outputs[0].outputs[0].outputs[0].panningModel,'HRTF')
  ctx.advance(1)
 }

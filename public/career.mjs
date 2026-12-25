@@ -1,6 +1,7 @@
 import {levelAt,estimateReward,goods,meleeSkins,normalizeNickname} from './career-catalog.mjs'
 import {careerLayout,icon,emblem,frame,escape} from './career-layout.mjs'
 import {socialUI} from './career-social.mjs'
+import {meleeViewer} from './melee-viewer.mjs'
 
 const byId=id=>document.getElementById(id)
 const errors={
@@ -37,11 +38,11 @@ const errors={
 const catalog=new Map([...goods,...meleeSkins].map(g=>[g[0],g]))
 const defaultApi={
  refresh(){},mount(){},award(){},clear(){},complete(){},open(){},canCreate:()=>true,canStart:()=>true,
- problem:()=>false,nickname:'',profile:null,melee:0,previewMelee:null
+ problem:()=>false,nickname:'',profile:null,melee:0,previewMelee:null,previewInspect:null
 }
 export function careerPanel(L,dresser,online,hooks={}){
  if(!online||!window.isSecureContext||!byId('connection')&&!byId('careerTools'))return defaultApi
- const launch=document.createElement('button'),friends=document.createElement('button')
+ const launch=document.createElement('button'),friends=document.createElement('button'),wallet=document.createElement('button')
  const modal=document.createElement('dialog'),css=document.createElement('link')
  const loading=byId('loading')
  // Native dialogs sit above every loading layer. A guest may be editing
@@ -51,20 +52,31 @@ export function careerPanel(L,dresser,online,hooks={}){
  })
  css.rel='stylesheet';css.href='/career.css';document.head.append(css)
  launch.id='careerOpen';friends.id='socialOpen';modal.id='career'
+ wallet.id='careerWallet';wallet.type='button';wallet.hidden=true
+ wallet.setAttribute('aria-haspopup','dialog')
+ wallet.innerHTML=icon('wallet')+'<b aria-live="polite" aria-atomic="true"></b><span></span>'
  modal.setAttribute('aria-labelledby','careerTitle')
  const tools=byId('careerTools')
- if(tools)tools.append(friends,launch)
- else byId('connection').after(friends,launch)
+ if(tools)tools.append(wallet,friends,launch)
+ else byId('connection').after(wallet,friends,launch)
  document.body.append(modal)
  let guestLook=dresser.saved,guestName='',signed=false
  let p=null,code='',tab='login',scope='human',busy=false,ready=false,award=null,generation=0,selected=0,held=false
- let after='career',pendingProfile=false
+ let after='career',pendingProfile=false,restoring=false
+ const digits=new Intl.NumberFormat('en-US')
+ // Tabs share only an invalidation. Never take a balance from a peer,
+ // a local practice save or an optimistic deduction for a signed-in wallet.
+ let credits
+ try{credits=new BroadcastChannel('f07:wallet')}catch{}
+ credits?.addEventListener('message',()=>{if(p)reload()})
+ window.addEventListener('storage',e=>{if(!p&&e.key==='f07practice')balance()})
  const layout=careerLayout(L)
+ const viewer=meleeViewer(modal,L)
  const notify=t=>hooks.notify?.(t)
  function practice(){
   try{
    const q=JSON.parse(localStorage.f07practice)
-   if(Number.isSafeInteger(q.xp)&&Number.isSafeInteger(q.coins)&&Array.isArray(q.recent))return q
+   if(Number.isSafeInteger(q.xp)&&Number.isSafeInteger(q.coins)&&q.coins>=0&&Array.isArray(q.recent))return q
   }catch{}
   return {xp:0,coins:0,recent:[]}
  }
@@ -117,8 +129,30 @@ export function careerPanel(L,dresser,online,hooks={}){
    signed=false
   }
  }
+ function balance(){
+  wallet.hidden=!['home','join'].includes(document.body.dataset.page)
+  const pending=restoring&&!ready
+  const source=p?'account':pending?'pending':'practice'
+  const total=p?p.coins:pending?null:practice().coins
+  const label=p||pending?L('铸币','Credits'):L('练习币','Practice')
+  const text=total===null?'—':digits.format(total)
+  const hint=p?L('查看收支','View ledger'):pending?L('同步中','Syncing'):
+   L('仅限本机练习。登录后可赚取铸币','Local practice only. Sign in to earn credits')
+  wallet.title=wallet.ariaLabel=label+' '+text+' · '+hint
+  wallet.querySelector('span').textContent=label
+  const amount=wallet.querySelector('b')
+  if(amount.textContent!==text){
+   const changed=p&&wallet.dataset.source==='account'
+   amount.textContent=text
+   if(changed&&!wallet.hidden&&!modal.open&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+    amount.animate([{color:'#fff',translate:'0 -3px'},{translate:'0 0'}],{duration:320,easing:'ease-out'})
+   }
+  }
+  wallet.dataset.source=source
+ }
  function refresh(){
   if(document.body.dataset.page==='play'&&modal.open)modal.close()
+  balance()
   launch.hidden=!['home','join'].includes(document.body.dataset.page)
   launch.title=launch.ariaLabel=p?L('干员档案','Operator record'):L('登录或注册账号','Sign in or register')
   launch.innerHTML=p?`${emblem(p.badge)}<b>${escape(p.nickname||L('未命名','Unnamed'))}</b><span>Lv.${levelAt(p.xp)}</span>`:
@@ -157,9 +191,11 @@ export function careerPanel(L,dresser,online,hooks={}){
    if(mark!==generation)return
    const changed=p?.tag!==fresh.profile?.tag
    const renamed=p?.revision!==fresh.profile?.revision
+   const paid=p?.coins!==fresh.profile?.coins
    apply(fresh)
    if(modal.open&&!code&&changed){tab=p?(p.nickname?'career':'rename'):'login';draw()}
    else if(modal.open&&!code&&renamed&&tab==='rename')draw(L(...errors.stale_name))
+   else if(modal.open&&!code&&paid&&['history','career','store','melee'].includes(tab))draw()
    else if(!modal.open&&p&&!p.nickname&&['home','join'].includes(document.body.dataset.page)&&!sessionStorage.f07)open('rename')
   }catch{}
  }
@@ -173,8 +209,9 @@ export function careerPanel(L,dresser,online,hooks={}){
   modal.dataset.tab=title
   modal.classList.toggle('cr-store',!code&&['store','melee'].includes(tab))
   dresser.tryOn()
-  modal.innerHTML=(tab==='social'&&!code?social.content(p):layout.content({p,tab,code,scope,selected,held,practice:practice()}))+
+  const content=(tab==='social'&&!code?social.content(p):layout.content({p,tab,code,scope,selected,held,practice:practice()}))+
    '<output role="status" aria-live="polite"></output>'
+  viewer.show(content,title==='melee'?selected:null,held)
   modal.querySelector('output').textContent=note
   modal.scrollTop=0
   if(modal.open&&['login','register','rename','recover'].includes(tab)&&!code)modal.querySelector('input')?.focus({preventScroll:true})
@@ -183,6 +220,7 @@ export function careerPanel(L,dresser,online,hooks={}){
   after=['social','melee'].includes(destination)?destination:'career'
   tab=p?(p.nickname?destination:'rename'):destination==='melee'?'melee':'login'
   selected=p?.melee??0
+  held=false
   draw()
   if(!modal.open)modal.showModal()
   if(loading&&document.body.dataset.page==='lobby'){
@@ -201,6 +239,7 @@ export function careerPanel(L,dresser,online,hooks={}){
   try{
    const result=await call(op,data)
    apply(result)
+   if(op==='buy'||op==='rename')credits?.postMessage('refresh')
    if(!p)tab='login'
    else if(!p.nickname)tab='rename'
    else if(['login','register','recover','rename'].includes(op))tab=after
@@ -218,8 +257,9 @@ export function careerPanel(L,dresser,online,hooks={}){
   }
  }
  launch.onclick=()=>open()
+ wallet.onclick=()=>{open('history');if(p)reload()}
  modal.oncancel=e=>{if(busy||code||p&&!p.nickname)e.preventDefault()}
- modal.onclose=()=>{gate.disconnect();dresser.tryOn();modal.replaceChildren();social.refresh()}
+ modal.onclose=()=>{gate.disconnect();dresser.tryOn();viewer.clear();modal.replaceChildren();social.refresh()}
  function preview(e){
   const d=e.target.closest('[data-preview]')?.dataset.preview
   dresser.tryOn(d&&p?d+p.look.slice(5):null)
@@ -283,10 +323,11 @@ export function careerPanel(L,dresser,online,hooks={}){
   }
   command(act,act==='badge'?{index:Number(id)}:id?{item:id}:{})
  }
- try{if(localStorage.f07career)reload()}catch{}
- return {refresh,mount,complete,open,award(m){award=m;receipt();reload()},clear(){award=null},
+ try{if(localStorage.f07career){restoring=true;reload()}}catch{}
+ return {refresh,mount,complete,open,award(m){award=m;receipt();reload();credits?.postMessage('refresh')},clear(){award=null},
   get nickname(){return p?.nickname||''},get profile(){return p},get melee(){return p?.melee??0},
   get previewMelee(){return modal.open&&tab==='melee'&&!code?selected:null},
+  get previewInspect(){return viewer.pose()},
   get heldPreview(){return held},
   canCreate(map){
    if(p&&!p.nickname){open('rename');return false}

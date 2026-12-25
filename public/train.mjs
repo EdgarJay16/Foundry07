@@ -45,7 +45,7 @@ export function trainPlan(){
   for(const [x,z,t] of [[.68,23.68,3],[-.32,16.28,4],[1.32,10.96,16],[-1.41,2.81,2]]){
    site(x*s,0,z*s,t)
   }
-  for(const [x,z,t] of [[-.56,24.42,16],[1.47,17.04,3],[.19,11.58,4],[-1.39,2.29,2]]){
+  for(const [x,z,t] of [[-.56,24.42,16],[1.47,17.04,17],[.19,11.58,4],[-1.39,2.29,2]]){
    site(x*s,3.2,z*s,t)
   }
   // A solid end wall in the cabin. Only the open roof has an end drop.

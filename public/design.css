@@ -234,6 +234,7 @@ dialog input[type=range]{padding:.31rem 0}
 #backpack output{color:#ffbb58;font-size:.85rem}
 #kitHint{font-size:.8rem;color:#e1e9ed;margin-top:.55rem;letter-spacing:.04em}
 #kitHint kbd{font-size:.75rem}
+#kitHint .plateReserves{display:flex;gap:1.1em;margin-top:.46em;color:#b2dfff;font-variant-numeric:tabular-nums}
 @keyframes bagIn{from{transform:translateY(.9rem);opacity:0}}
 @media(max-width:780px){#backpack .bagBody{grid-template-columns:1fr;gap:0}}
 @media(prefers-reduced-motion:reduce){#backpack{animation:none}}
@@ -256,14 +257,14 @@ dialog input[type=range]{padding:.31rem 0}
 #wheel,#flight{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
 #wheel{width:clamp(300px,53vh,528px);aspect-ratio:1;z-index:10;filter:drop-shadow(0 8px 24px #050b1377);font-size:clamp(11px,1.57vh,16px);text-shadow:none}
 #wheel .dose,#wheel .dose>svg{position:absolute;inset:0;width:100%;height:100%}
-#wheel .dose{transform:rotate(calc(var(--i)*180deg));color:#f0f4f8}
+#wheel .dose{transform:rotate(calc(var(--i)*90deg));color:#f0f4f8}
 #wheel .dose>svg{fill:#101d26eb;stroke:#e8f2f645;stroke-width:.38}
 #wheel .dose.muted{color:#93a3ad}
 #wheel .chosen>svg{fill:#e9a448;stroke:#ffd295}
 #wheel .chosen{color:#1b1e20}
 #wheel .muted.chosen{color:white}
 #wheel .muted.chosen>svg{fill:#47505a;stroke:#d5e0e6}
-#wheel .dose>div,.wheelCore{position:absolute;display:grid;justify-items:center;align-content:center;gap:.26em;left:50%;top:16%;transform:translate(-50%,-50%) rotate(calc(var(--i)*-180deg));white-space:nowrap}
+#wheel .dose>div,.wheelCore{position:absolute;display:grid;justify-items:center;align-content:center;gap:.26em;left:50%;top:14.5%;transform:translate(-50%,-50%) rotate(calc(var(--i)*-90deg));white-space:nowrap}
 #wheel .dose div svg,.supplyIcon svg{fill:none;stroke:currentColor;stroke-width:2;width:2.15em;height:2.15em;stroke-linejoin:round}
 #wheel .dose span,.wheelCore strong{font-family:Consolas,monospace}
 .wheelCore{top:50%;width:41%;height:41%;transform:translate(-50%,-50%);background:#0d171fee;border-radius:50%;border:1px solid #d6e6ed41;color:#e6eef0}

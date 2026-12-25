@@ -45,7 +45,7 @@ export function mapSelector(L){
   '<span class="placeBand"><small>'+L(...where)+'</small><b>'+L(...title)+'</b></span><em>'+L(...sub)+'</em><span class="selectedCheck" aria-hidden="true">✓</span></button>').join('')+
   '</div><div class="mapBrief" aria-live="polite">'+contract(L)+'</div>'
 }
-export function bindMaps(L,choose){
+export function bindMaps(L,choose=()=>{}){
  const group=document.querySelector('#menu .maps'),info=document.querySelector('#menu .mapBrief')
  if(!group||!info)return
  function footer(){

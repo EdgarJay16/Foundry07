@@ -106,10 +106,10 @@ export function lootFor(seed){
  const r=rng(seed),layout=train?railLoot(seed,r):new Array(loot.length)
  const weapon=deck(weaponTypes.filter(t=>t>=0),r)
  const part=deck(attachments.map(a=>a.id),r)
- const supply=deck([3,3,3,4,4,16,16],r)
+ const supply=deck([3,3,17,4,4,16,16],r)
  if(!train)for(const group of sectors.values()){
   const ids=shuffle(group.slice(),r)
-  // Same heal density. Seven draws replace eleven with three single plates instead of seven.
+  // Keep the number of armor sites stable. One in three now offers a heavy plate.
   const count=Math.max(1,Math.round(ids.length*(.185+.038*r())))
   const extras=Math.max(1,Math.round(ids.length*(.168+.047*r())))
   const ammo=Math.round(ids.length*(.042+.019*r()))

@@ -8,6 +8,7 @@ import {lampGlare} from './optics.mjs'
 import {magnification,gunFor,attachments,part} from './loadout.mjs'
 import {install,accessory,mounts} from './furniture.mjs'
 import {actor,firstPerson,prepareMaterials} from './rig.mjs'
+import {aidKit} from './aid-kit.mjs'
 import {selectMelee,meleeId} from './melee.mjs'
 import {levelWeapon} from './weapon-actions.mjs'
 import {eyeRelief} from './sight-fit.mjs'
@@ -22,7 +23,8 @@ import {CSMShadowNode} from './vendor/CSMShadowNode.js'
 import {bloom} from './vendor/BloomNode.js'
 import {build} from './foundry.mjs'
 import {StaticMaps,mapBindings,outdoorProbe} from './map-bindings.mjs'
-import {guns,loot,lamps,clamp,dir,distance,rng,eyeHeight,eyePoint,leanLimit} from './world.mjs'
+import {tread} from './acoustics.mjs'
+import {contacts as worldContacts,guns,loot,lamps,clamp,dir,distance,rng,eyeHeight,eyePoint,leanLimit} from './world.mjs'
 const V=(...a)=>new T.Vector3(...a),params=new URLSearchParams(location.search)
 export let views
 const foundryViews=[
@@ -294,10 +296,7 @@ async function buildStage(pool,level,report,practice){
  wet=ctx.getImageData(0,0,1200,800).data
  }
  function footing(p){
-  if(train||practice)return 'metal'
-  if(school)return 'tile'
-  if(p.y>.17||p.y<-.28)return 'metal'
-  return wet[4*(Math.floor(4*(p.x+150))+1200*Math.floor(4*(p.z+100)))+3]>135?'splash':'stone'
+  return tread(p,worldContacts,train,school,practice,wet)
  }
  for(let i=4;i<textures.length;i++){
   let a=textures[i];if(!a)continue
@@ -536,9 +535,10 @@ async function buildStage(pool,level,report,practice){
  const transmission=install(playerModels,models[14].scene,textures)
  install(remoteGuns,models[15].scene)
  const actorHull=new T.Sphere(V(),2.4),playerFrustum=new T.Frustum(),projView=new T.Matrix4()
- const opponents=Array.from({length:practice?.players?.length??capacity},(_,i)=>actor(scene,models[4],remoteGuns,i,textures[13],!train&&!school))
+ const supplies=aidKit(models[5])
+ const opponents=Array.from({length:practice?.players?.length??capacity},(_,i)=>actor(scene,models[4],remoteGuns,i,textures[13],!train&&!school,supplies))
  const guide=pickupGuide(),chute=risers(arms,textures)
- const armsRig=firstPerson(arms,models[5],playerModels)
+ const armsRig=firstPerson(arms,models[5],playerModels,supplies)
  const deck=turntableDeck(arms,textures)
  const portrait=actor(arms,models[4],playerModels,1)
  const studio=new T.DirectionalLight(0xffe1ba,0);studio.position.set(-2,3,3);arms.add(studio)
@@ -672,7 +672,7 @@ async function buildStage(pool,level,report,practice){
   debris.onShot(m)
   opponents[m.id]?.onShot(m)
   if(m.body)opponents[m.victim]?.onImpact(m)
-  for(const h of m.extra||[])if(h.body)opponents[h.victim]?.onImpact(h)
+  for(const h of m.extra||[])if(h.body)opponents[h.victim]?.onImpact({...h,from:m.from,i:m.i,serial:m.serial})
   debris.transient(m,local)
  }
  // HDR composite. Filter before ACES output and preserve centre sharpness while aiming.

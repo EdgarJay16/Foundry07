@@ -1,5 +1,6 @@
 // Follow the initial bearing on foot using the actual collision system.
 import {rng,move} from '../public/world.mjs'
+import {isPlate} from '../public/support.mjs'
 import {flightPlan} from '../public/deploy.mjs'
 import {lootFor} from '../public/distribution.mjs'
 import {gunFor} from '../public/loadout.mjs'
@@ -13,7 +14,7 @@ for(let i=0;i<runs;i++){
  for(const s of spawns){
   const p={...s,crouch:0,peek:0},u={yaw:p.yaw,x:Math.sin(s.yaw),z:-Math.cos(s.yaw)}
   const near=layout.filter(l=>!l.inactive&&!l.y&&Math.hypot(l.x-s.x,l.z-s.z)<18)
-  const guns=near.filter(l=>gunFor(l.t)>=0),plates=near.filter(l=>l.t===3)
+  const guns=near.filter(l=>gunFor(l.t)>=0),plates=near.filter(l=>isPlate(l.t))
   let window=0,continuous=0,plate=false
   for(let j=1;j<=90;j++){
    move(p,u,1/30)

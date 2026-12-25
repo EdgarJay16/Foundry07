@@ -61,7 +61,7 @@ const meleeSounds=['blade','katana','pan','hammer']
 export const gunSound=(i,bits,skin=0)=>i===3?meleeSounds[skin]||'blade':bits&32?'quiet':guns[i].id
 export const capacity=(p,i=p.weapon)=>magazine(i,mask(p,i))
 export function freshLoadout(){
- return {owned:guns.map((_,i)=>i===3),rack:[-1,-1],mods:guns.map(()=>0),bag:[],wraps:0,mags:guns.map((_,i)=>+(i===3)),ammo:guns.map(()=>0),med:0}
+ return {owned:guns.map((_,i)=>i===3),rack:[-1,-1],mods:guns.map(()=>0),bag:[],wraps:0,plates:0,heavyPlates:0,mags:guns.map((_,i)=>+(i===3)),ammo:guns.map(()=>0),med:0}
 }
 // Move a part atomically, returning any displaced part to the same backpack slot.
 // Removal of a loaded extension is rejected if its overflow cannot be carried.
@@ -90,7 +90,7 @@ export function mountPlan(p,i,t){
  return {result:'ok',draft}
 }
 export function newPack(p){
- return {x:p.x,y:p.y,z:p.z,t:5,contents:{gun:-1,rounds:guns.map(()=>0),med:0,parts:[],wraps:0}}
+ return {x:p.x,y:p.y,z:p.z,t:5,contents:{gun:-1,rounds:guns.map(()=>0),med:0,parts:[],wraps:0,plates:0,heavyPlates:0}}
 }
 export function discard(p,kind,i){
  if(!Number.isInteger(i))return

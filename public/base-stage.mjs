@@ -412,16 +412,23 @@ async function build(canvas,report){
  let lastLook,lastInspect,lastMelee,wasHolding,wasFitting,stamp=false,nextFrame=0
  const oldClear=new T.Color()
  const turn=new T.Quaternion(),rotation=new T.Euler(0,0,0,'ZXY')
+ const mounts=[-1.337,-1.337,-.684,-.976].map(y=>new T.Quaternion().setFromEuler(new T.Euler(.104,y,-.946,'ZXY')))
+ const orbit=new T.Euler(0,0,0,'YXZ')
+ let studioZoom=1,studioYaw=0,studioPitch=0
  function draw(state={},dt=1/60,t=performance.now()*.001){
   if(ended||suspended||pool.current!==api||document.hidden)return
   const {look,inspect,fitting,previewMelee,melee,reduced}=state
   const holding=Number.isInteger(previewMelee)||previewMelee===true
+  const pose=holding&&(state.previewInspect||inspect)
+  const frame=pose?.frame
   const skin=meleeId(Number.isInteger(previewMelee)?previewMelee:melee)
   const changed=look!==lastLook||lastInspect!==inspect?.id||lastMelee!==skin||holding!==wasHolding||!!fitting!==wasFitting
   // Keep camera drags responsive, but avoid drawing 240 identical heavy
   // idle frames per second on high-refresh displays. Preserve fractional
   // frame debt so a 60 Hz target does not accidentally become 30 Hz.
-  const period=software?1/12:inspect?.drag?0:fitting||inspect?1/90:reduced?.28:level===0?1/45:1/60
+  const moving=frame&&(Math.abs(studioZoom-pose.zoom)+Math.abs(studioPitch-pose.elev)+Math.abs(studioYaw-pose.az)>.0008)
+  const period=software?1/12:inspect?.drag||pose?.drag?0:
+   frame&&!moving?(reduced?.28:level===0?1/30:1/60):fitting||inspect||frame?1/90:reduced?.28:level===0?1/45:1/60
   if(!changed&&!dirty&&!pendingSize&&paintTime&&t+.0006<nextFrame&&nextFrame-t<=period)return
   nextFrame=t+period+Math.min(0,Math.max(-period*.5,nextFrame-t))
   dt=paintTime?Math.max(0,Math.min(.08,t-paintTime)):dt
@@ -429,6 +436,13 @@ async function build(canvas,report){
   if(pendingSize)size()
   dirty=false
   const now=reduced?0:t,drift=Math.sin(now*.373)*.037
+  if(frame){
+   const smooth=changed||reduced?1:1-Math.exp(-dt*19)
+   studioZoom+=(pose.zoom-studioZoom)*smooth
+   const delta=studioYaw-pose.az
+   studioYaw=pose.az+(pose.drag?0:Math.atan2(Math.sin(delta),Math.cos(delta))*(1-smooth))
+   studioPitch+=(pose.elev-studioPitch)*(pose.drag?1:smooth)
+  }
   const display=inspect&&specimen(inspect.id,skin)
   // A model that has not finished streaming must not flicker back to
   // a different weapon, or to an operator from the home view.
@@ -437,14 +451,35 @@ async function build(canvas,report){
   if(display){
    const reset=table.children[0]!==display
    if(reset){table.clear();table.add(display)}
-   turn.setFromEuler(rotation.set(inspect.elev+.081,-1.244+inspect.az+(reduced||inspect.drag?0:.051*Math.sin(now*.76)),inspect.id===3?-.93:.067,'ZXY'))
-   table.quaternion.slerp(turn,reset||reduced?1:1-Math.exp(-dt*19))
-   if(reset&&!reduced&&!inspect.drag)table.rotateY(-.184)
-   const depth=Math.max(2.19,4.18/cam.aspect)
-   table.position.set(depth*.154*cam.aspect*tan*2,.044,-depth)
+   if(frame){
+    // Fit the whole bounds, including the hammer head, inside the actual
+    // unobscured region. Rotate about the camera axes rather than the hilt.
+    const depth=2.48,span=2*depth*tan
+    table.position.set(span*frame.x*cam.aspect,span*frame.y,-depth)
+    table.quaternion.setFromEuler(orbit.set(studioPitch,studioYaw,0)).multiply(mounts[skin])
+    table.scale.setScalar(span*frame.scale*studioZoom)
+   }else{
+    table.scale.setScalar(1)
+    turn.setFromEuler(rotation.set(inspect.elev+.081,-1.244+inspect.az+(reduced||inspect.drag?0:.051*Math.sin(now*.76)),inspect.id===3?-.93:.067,'ZXY'))
+    table.quaternion.slerp(turn,reset||reduced?1:1-Math.exp(-dt*19))
+    if(reset&&!reduced&&!inspect.drag)table.rotateY(-.184)
+    const depth=Math.max(2.19,4.18/cam.aspect)
+    table.position.set(depth*.154*cam.aspect*tan*2,.044,-depth)
+   }
   }
   const q={x:(holding?.155:lateral)*2*tan*depth*cam.aspect,y:-.91,z:-depth,yaw:-2.431+drift,pitch:-.058+.019*Math.cos(now*.5),readyPose:true,
    hp:100,id:1,look,weapon:holding?3:0,melee:skin,bits:0,load:0,pace:0,travel:0,vy:0}
+  if(frame&&!inspect){
+   const d=Math.min(22,4.04/(frame.scale*studioZoom))
+   const close=Math.min(1,Math.max(0,(studioZoom-1)*1.45))
+   q.yaw-=studioYaw
+   // Keep the near hand in frame on the far side of the orbit as well.
+   const x=skin===1?.045:.146,s=Math.sin(q.yaw),c=Math.cos(q.yaw)
+   const slope=frame.x*2*tan*cam.aspect
+   q.x=slope*d-.54*close*((c*x+s*.45)+slope*(s*x-c*.45))
+   q.y=frame.y*2*tan*d-.91-.295*close-.34*studioPitch
+   q.z=-d
+  }
   if(fitting){
    const fit=fitting(cam.aspect),factor=Math.tan(Math.PI*57/360)/tan
    Object.assign(q,fit)
@@ -464,7 +499,7 @@ async function build(canvas,report){
   }
   key.position.copy(keyPos).add(target)
   key.intensity=display?5.17:3.75
-  fill.intensity=display?2.53:1.41
+  fill.intensity=display?2.53:frame?2.94:1.41
   reveal.value=inspect||fitting?0:1
   gain.value=inspect?.228:fitting?.433:.908
   air.value.set(now*.011+.007*Math.sin(now*.713),now*.017+.011*Math.cos(now*.61))

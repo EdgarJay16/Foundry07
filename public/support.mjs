@@ -1,19 +1,26 @@
 // Shared item metadata. An action reserves time, never inventory. Spend the item
 // only at completion, while the same transaction still owns the use timer.
 export const armorUnit=25,armorCap=4*armorUnit,spawnArmor=2*armorUnit
-// Old hand-placed sites and new procedural plates all use the same transaction.
+// Ground id 14 is the legacy single insert. Keep old authored sites valid.
 export const isPlate=t=>t===3||t===14||t===17
 export const suppliesKit=[
  {key:'med',type:'heal',t:4,title:['医疗包','Med kit'],stat:'hp',duration:4.8,value:58,limit:3,cap:100},
- {key:'wraps',type:'wrap',t:16,title:['急救绷带','Bandage'],stat:'hp',duration:2.24,value:24,limit:5,cap:100}
+ {key:'wraps',type:'wrap',t:16,title:['急救绷带','Bandage'],stat:'hp',duration:2.24,value:24,limit:5,cap:100},
+ {key:'plates',type:'plate',t:3,title:['小护甲板','Light plate'],stat:'armor',duration:2,value:armorUnit,limit:4,cap:armorCap},
+ {key:'heavyPlates',type:'heavyPlate',t:17,title:['大护甲板','Heavy plate'],stat:'armor',duration:3.2,value:2*armorUnit,limit:2,cap:armorCap}
 ]
 export const itemAction=key=>suppliesKit.find(a=>a.type===key)
 export const useDisplay=itemAction
-export const itemLabel=t=>suppliesKit.find(a=>a.t===t)
+export const itemLabel=t=>suppliesKit.find(a=>a.t===(t===14?3:t))
+export function usePose(actor,since=0){
+ const duration=actor.heal>0?itemAction(actor.use)?.duration||0:0
+ actor.useDuration=duration
+ actor.useProgress=duration?Math.min(1,Math.max(0,1-(actor.heal-since)/duration)):0
+}
 export function useStatus(p,item,counts=p){
  if(!item||!p.hp||p.drop)return 'invalid'
  if(p.load||p.heal||p.search||p.input?.fire)return 'busy'
- if(!counts[item.key])return 'missing'
+ if(!(counts[item.key]>0))return 'missing'
  if(p[item.stat]>=item.cap)return 'reserve'
  return 'ok'
 }
