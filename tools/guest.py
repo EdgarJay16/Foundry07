@@ -101,16 +101,23 @@ def export(dest):
             code=code.replace('localStorage.', 'window.f07Prefs.')
             path.write_text(code,encoding='utf8',newline='\n')
     for path in dest.rglob('*'):
-        if path.suffix in ('.html','.js','.css'):
+        if path.suffix in ('.html','.js','.css') and 'assets' not in path.relative_to(dest).parts:
             src=read(path)
             if re.search(r'\b(?:stun|turn)s?:',src):raise ValueError('Unexpected signaling in '+path.name)
             if path.parent==dest and re.search(r'\b(?:https?|wss?)://',src):raise ValueError('External URL in '+path.name)
             for marker in ('/api/', 'new WebSocket','new Peer(', 'peerjs.min', 'sessionStorage.', '注册账号','/game.mjs'):
                 if marker in src:raise ValueError(f'Unexpected dependency {path.name} {marker}')
+    # Preserve all license notices in the only entry document. Packaging
+    # below includes only executable web files and the original web images.
+    notices=[read(p) for p in sorted((dest/'vendor').glob('LICENSE-*.txt'))]
     for file in [base/'LICENSE',base.parent/'OpenSource/Foundry07/LICENSE']:
         if file.exists():
-            (dest/'LICENSE.txt').write_bytes(file.read_bytes())
+            notices.insert(0,read(file))
             break
+    if not notices:raise ValueError('Missing third-party notices')
+    footer='\n<!-- '+('\n\n'.join(notices)).replace('--','- -')+' -->\n'
+    index=dest/'index.html'
+    index.write_text(read(index)+footer,encoding='utf8',newline='\n')
 
 
 def build(output):
@@ -119,7 +126,11 @@ def build(output):
     with tempfile.TemporaryDirectory(dir=devcache.ROOT) as tmp:
         root=Path(tmp)
         export(root)
-        names=sorted(p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file())
+        names=sorted(p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()
+                     and not (p.name.startswith('LICENSE') and p.suffix=='.txt'))
+        for name in names:
+            if Path(name).suffix not in {'.html','.css','.js','.png','.jpg'}:
+                raise ValueError('Unsupported static file '+name)
         if 'index.html' not in names or sum((root/n).stat().st_size for n in names)>500_000_000:raise ValueError('Invalid package')
         staged=output.with_suffix('.zip.building')
         with zipfile.ZipFile(staged,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as arc:

@@ -11,7 +11,7 @@ const root=resolve(process.argv[2]),out=await mkdtemp(join(tmpdir(),'guest-'))
 const flag=name=>process.argv.includes('--'+name)
 const mount='/preview/apps/07/',pair=flag('pair'),problems=[]
 console.log('Captures',out)
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.wav':'audio/wav','.mp3':'audio/mpeg','.bin':'application/octet-stream'}
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.png':'image/png'}
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname
  try{
@@ -93,6 +93,12 @@ try{
  b=await open(true,{channel:flag('edge')?'msedge':'chrome'})
  const host=await client()
  await shot(host,'base')
+ await host.click('#name')
+ await host.waitForFunction(async()=>{
+  const m=(await import('./sound.js')).musicStatus()
+  return m.playing&&m.position>.08
+ })
+ console.log('PASS lobby music playing before deployment')
  if(pair){
   const guest=await client(true)
   await arena(host,'train')

@@ -37,6 +37,33 @@ def write_site(public,modules,html,assets,*,local_only=False):
   return loader.parseAsync(source,'')
  }
 """
+    if local_only:
+        import base64
+        # The guest build brings its own browser module for compressed media.
+        hosted=''
+        prefix="import {loadHosted} from './guest-media.mjs'\n"
+        render=prefix+render
+        modules['base-stage.mjs']=prefix+modules['base-stage.mjs']
+        modules['guest-media.mjs']=read(root/'tools/guest-media.mjs')
+        sound="import {mediaBytes} from './guest-media.mjs'\n"+modules['sound.mjs']
+        sound=substitute(sound,"""  const res=await fetch('assets/'+(field?'field/':'')+key+'.wav',{cache:i?'reload':'default'})
+  if(!res.ok)throw Error('audio '+key)
+  const clip=await context.decodeAudioData(await res.arrayBuffer())""",
+          "  const clip=await context.decodeAudioData(await mediaBytes('sound',(field?'field/':'')+key,i))")
+        sound=substitute(sound,"function playScore(){","let scoreURL,scoreTask,attempt=0\nfunction playScore(){")
+        sound=substitute(sound," if(!track){",""" if(!scoreURL){
+  if(!scoreTask)scoreTask=mediaBytes('music','base',attempt++).then(data=>{
+   scoreURL=URL.createObjectURL(new Blob([data],{type:'audio/mpeg'}))
+   scoreTask=null
+   playScore()
+  }).catch(()=>{
+   scoreTask=null
+   if(attempt<3&&atBase)retryMusic=setTimeout(()=>{retryMusic=0;playScore()},1400)
+  })
+  return
+ }
+ if(!track){""")
+        modules['sound.mjs']=substitute(sound,"window.f07Asset?.('base.mp3')||'assets/base.mp3'","scoreURL")
     render=substitute(render," async function fetchAsset(loader,file){",hosted+" async function fetchAsset(loader,file){")
     render=substitute(render,"loader.loadAsync('assets/'+file)","loadHosted(loader,file)")
     render=substitute(render,"loader.loadAsync('assets/'+file+'?retry')","loadHosted(loader,file,true)")
@@ -64,6 +91,18 @@ def write_site(public,modules,html,assets,*,local_only=False):
     count=0
     for path in sorted((public/'assets').rglob('*')):
         if path.suffix not in ('.png','.jpg','.wav','.mp3','.glb'):continue
+        if local_only and path.suffix in ('.glb','.wav','.mp3'):
+            group={'.glb':'mesh','.wav':'sound','.mp3':'music'}[path.suffix]
+            stem=path.relative_to(public/'assets').with_suffix('').as_posix()
+            name=f'assets/{group}/{stem}.js'
+            if name in files:raise ValueError('Duplicate media asset '+name)
+            raw=path.read_bytes()
+            packed=gzip.compress(raw,compresslevel=6,mtime=0) if path.suffix!='.mp3' else raw
+            compress=len(packed)<len(raw)
+            payload=base64.b64encode(packed if compress else raw).decode('ascii')
+            save(name,'export const gzip='+json.dumps(compress)+'\nexport default "'+payload+'"\n')
+            count+=1
+            continue
         out=assets/path.relative_to(public/'assets')
         out.parent.mkdir(parents=True,exist_ok=True)
         if path.suffix=='.glb':
