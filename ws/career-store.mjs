@@ -6,6 +6,7 @@ import * as sqlite from 'node:sqlite'
 import {parentPort,workerData} from 'node:worker_threads'
 import {normalizeLook} from '../public/outfit.mjs'
 import {badges,goods,meleeSkins,levelAt,estimateReward} from '../public/career-catalog.mjs'
+import {validPreferences} from '../public/player-settings.mjs'
 import {contacts,socialStore} from './career-social-store.mjs'
 
 const day=86400000
@@ -43,6 +44,12 @@ export function openStore(directory){
    salt BLOB NOT NULL, digest BLOB NOT NULL, recovery TEXT NOT NULL,
    look TEXT NOT NULL, badge INTEGER NOT NULL DEFAULT 0, frame TEXT NOT NULL DEFAULT '',
    xp INTEGER NOT NULL DEFAULT 0, coins INTEGER NOT NULL DEFAULT 0 CHECK (coins>=0));
+ CREATE TABLE IF NOT EXISTS player_settings(
+   who INTEGER PRIMARY KEY REFERENCES operators(id), version INTEGER NOT NULL, payload TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS login_sessions(
+   token_hash TEXT PRIMARY KEY, who INTEGER NOT NULL REFERENCES operators(id), expiry INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS login_by_owner ON login_sessions(who);
+ CREATE INDEX IF NOT EXISTS login_by_expiry ON login_sessions(expiry);
  CREATE TABLE IF NOT EXISTS collection(
    who INTEGER NOT NULL REFERENCES operators(id), item TEXT NOT NULL, at INTEGER NOT NULL, price INTEGER NOT NULL,
    PRIMARY KEY(who,item));
@@ -60,10 +67,20 @@ export function openStore(directory){
   try{const value=callback();db.exec('COMMIT');return value}catch(error){db.exec('ROLLBACK');throw error}
  }
  const social=socialStore(db,{one,all,run,tx})
+ function settings(id){
+  const row=one('SELECT version,payload FROM player_settings WHERE who=?',id)
+  return row?{version:row.version,values:JSON.parse(row.payload)}:null
+ }
+ function restore(){
+  run('DELETE FROM login_sessions WHERE expiry<=?',Date.now())
+  return all(`SELECT token_hash AS key,expiry,id,tag,nickname,badge,frame,xp,melee,revision
+   FROM login_sessions s JOIN operators ON s.who=id JOIN identity i ON i.who=id`)
+ }
  function profile(id){
   const p=one(`SELECT username,look,badge,frame,xp,coins,tag,nickname,revision,melee
    FROM operators JOIN identity ON who=id WHERE id=?`,id)
   if(!p)return fail('expired')
+  p.settings=settings(id)
   p.owned=all('SELECT item FROM collection WHERE who=? ORDER BY at DESC',id).map(q=>q.item)
   p.stats=all(`SELECT arena,count(*) games,sum(kills) kills,sum(deaths) deaths,sum(pvpKills) pvpKills,
    sum(pvpDeaths) pvpDeaths,sum(aiDeaths) aiDeaths,sum(win) wins FROM record WHERE who=? GROUP BY arena`,id)
@@ -74,7 +91,32 @@ export function openStore(directory){
   ) ORDER BY at DESC LIMIT 8`,id,id,id)
   return {profile:p}
  }
- function api({op,id,input}){
+ function api({op,id,input,old,issue}){
+  // Only the HTTP owner supplies these fields. They never come from user JSON.
+  function remember(uid,revoke=false){
+   if(revoke)run('DELETE FROM login_sessions WHERE who=?',uid)
+   if(!issue)return
+   if(old)run('DELETE FROM login_sessions WHERE token_hash=?',old)
+   run('DELETE FROM login_sessions WHERE expiry<=?',Date.now())
+   run('INSERT INTO login_sessions VALUES(?,?,?)',issue.key,uid,issue.expiry)
+  }
+  // Recheck queued writes if the session changed while a previous job was running.
+  if(id&&old&&!['register','login','recover','logout'].includes(op)&&
+   !one('SELECT 1 FROM login_sessions WHERE token_hash=? AND who=? AND expiry>?',old,id,Date.now()))return fail('expired')
+  if(op==='logout'||op==='revoke'){
+   run(op==='logout'?'DELETE FROM login_sessions WHERE who=? AND token_hash=?':'DELETE FROM login_sessions WHERE who=? AND token_hash<>?',id,old)
+   return {ok:true}
+  }
+  if(op==='settings')return tx(()=>{
+   if(one('SELECT tag FROM identity WHERE who=?',id)?.tag!==input.tag)return fail('expired')
+   if(!validPreferences(input.values))return fail('invalid')
+   const current=settings(id)
+   if(input.initial&&current)return {settings:current}
+   const values={...current?.values,...input.values},version=(current?.version||0)+1
+   run(`INSERT INTO player_settings VALUES(?,?,?) ON CONFLICT(who)
+    DO UPDATE SET version=excluded.version,payload=excluded.payload`,id,version,JSON.stringify(values))
+   return {settings:{version,values}}
+  })
   if(['register','login','recover','password'].includes(op)){
    const name=username(input.name)
    if(!name&&op!=='password')return fail('name')
@@ -87,6 +129,7 @@ export function openStore(directory){
     const uid=tx(()=>{
      const key=run('INSERT INTO operators(username,algorithm,salt,digest,recovery,look) VALUES(?,?,?,?,?,?)',...values).lastInsertRowid
      social.seed(key)
+     remember(key)
      return key
     })
     return {...profile(uid),uid,code}
@@ -98,10 +141,17 @@ export function openStore(directory){
     if(typeof plain!=='string'||plain.length>128)return fail('invalid')
     const check=derive(plain,p?.salt??crypto.randomBytes(16),p?.algorithm??(crypto.argon2Sync?'argon2id':'scrypt'))
     if(!p||!crypto.timingSafeEqual(check,p.digest))return fail('invalid')
-    if(op==='login')return {...profile(p.id),uid:p.id}
+    if(op==='login'){
+     if(issue)tx(()=>remember(p.id))
+     return {...profile(p.id),uid:p.id}
+    }
    }
    const code=recovery()
-   run('UPDATE operators SET algorithm=?,salt=?,digest=?,recovery=? WHERE id=?',...credential(input.pass),hashCode(code),p.id)
+   const next=credential(input.pass)
+   tx(()=>{
+    run('UPDATE operators SET algorithm=?,salt=?,digest=?,recovery=? WHERE id=?',...next,hashCode(code),p.id)
+    remember(p.id,true)
+   })
    return {...profile(p.id),uid:p.id,revoke:true,code}
   }
   if(op==='profile')return profile(id)
@@ -169,19 +219,22 @@ export function openStore(directory){
    const next=dest+'.'+crypto.randomBytes(4).toString('hex')+'.next'
    if(sqlite.backup)await sqlite.backup(db,next)
    else db.prepare('VACUUM INTO ?').run(next)
+   // A rollback must never bring back a device that signed out after the copy.
+   const snapshot=new sqlite.DatabaseSync(next)
+   try{snapshot.exec('PRAGMA journal_mode=DELETE; DELETE FROM login_sessions')}finally{snapshot.close()}
    renameSync(next,dest)
    last=Date.now()
   }finally{copying=false}
  }
- return {api,settle,checkpoint,close:()=>db.close()}
+ return {api,restore,settle,checkpoint,close:()=>db.close()}
 }
 if(workerData?.role==='career'){
  const store=openStore(workerData.directory)
  parentPort.on('message',m=>{
   try{
-   const result=m.match?store.settle(m.match):store.api(m.request)
+   const result=m.restore?store.restore():m.match?store.settle(m.match):store.api(m.request)
    parentPort.postMessage({key:m.key,result})
-   if(!result?.error&&(m.match||!['profile','directory','login'].includes(m.request.op))){
+   if(!m.restore&&!result?.error&&(m.match||!['profile','directory','login'].includes(m.request.op))){
     store.checkpoint().catch(()=>console.warn('Career backup unavailable'))
    }
   }catch{parentPort.postMessage({key:m.key,error:true})}

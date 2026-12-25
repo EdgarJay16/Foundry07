@@ -1,3 +1,4 @@
+import {readPref,putPref} from './player-settings.mjs'
 import {hitDisplay,strikeDelayMs} from './hit-marker.mjs'
 import {LastMoment,actionOverlay} from './finale.mjs'
 import {settingsView} from './preferences.mjs'
@@ -28,7 +29,7 @@ import {backpack} from './backpack.mjs'
 import {PickupFocus} from './scavenge.mjs'
 import {decoder,wireVersion} from './wire.mjs'
 import {quickSlots,reloadTime,bagCap,part,mask,magazine,gunFor,gunSlots,slotFull,isSidearm,gunSound,sightRate,magnification} from './loadout.mjs'
-let en=localStorage.f07lang==='en',L=(cn,eng)=>en?eng:cn
+let en=readPref('lang')==='en',L=(cn,eng)=>en?eng:cn
 const friendHome=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&args.get('friends')==='1'
 const webPlay=document.documentElement.hasAttribute('data-foundry-web')||(!friendHome&&/^https?:$/.test(location.protocol))
 const dedicated=document.documentElement.hasAttribute('data-dedicated')
@@ -54,9 +55,9 @@ function changeArena(intent){
  return true
 }
 let readBag=null
-let air=!school&&!train&&localStorage.f07entry==='air'
+let air=!school&&!train&&readPref('entry')==='air'
 const dresser=customize(L,()=>show('home'))
-const career=careerPanel(L,dresser,webPlay&&!friendHome,{notify,joinParty(code){
+const career=careerPanel(L,dresser,webPlay&&!friendHome,{notify,preferences:applyPreferences,joinParty(code){
  if(!boot||room||switching||page!=='home'||socket?.readyState<=1||document.querySelector('dialog[open]')||sessionStorage.f07)return false
  const map=mapForCode(code)
  if(map!==arenaName)openStage(map,'join',{code})
@@ -118,7 +119,7 @@ function describe(add,offer=false){
  return line.join('　')
 }
 let feedCursor=0
-let timeout,screenKey='',killfeed=[],announce='',until=0,sensitivity=readSensitivity(localStorage.f07sens),metrics=localStorage.f07stats==='1'
+let timeout,screenKey='',killfeed=[],announce='',until=0,sensitivity=readSensitivity(readPref('sens')),metrics=readPref('stats')==='1'
 let name=localStorage.f07name||L('巡行者','Ranger')+String(Math.floor(10+Math.random()*90))
 const rendered=Object.create(null)
 const html=(s,v)=>{if(rendered[s]!==v){$(s).innerHTML=v;rendered[s]=v}}
@@ -233,7 +234,7 @@ function show(name,force=false){
  let key=[name,en,snapshot?.host,snapshot?.players.map(q=>q.name+q.online),snapshot?.id,snapshot?.waiting].join('|')
  if(!force&&screenKey===key)return
  const transition=page!==name||force
- if(page==='home'&&name!=='play'&&$('name'))saveName()
+ if(page==='home'&&name!=='play'&&$('name')&&!$('name').readOnly)saveName()
  // A lobby update can arrive after prepareRoom() while other clients compile.
  // Keep the drawn arena alive until the gate is cancelled or the match starts.
  const staging=name==='lobby'&&(readyGate||snapshot?.zone?.warm)
@@ -307,7 +308,7 @@ function show(name,force=false){
  bind('copy',copyInvite);bridgeUI()
  if(webPlay&&!dedicated&&$('copy')&&!remoteInvite&&typeof badge==='function')badge(L,room)
  for(const b of document.querySelectorAll('[data-entry]'))b.onclick=()=>{
-  air=b.dataset.entry==='air';localStorage.f07entry=air?'air':'ground'
+  air=b.dataset.entry==='air';putPref('entry',air?'air':'ground')
   for(const x of document.querySelectorAll('[data-entry]'))x.setAttribute('aria-pressed',String(x===b))
   send({type:'entry',air})
  }
@@ -340,7 +341,7 @@ const nickname=()=>'<label class="field"><small>'+L('代号','CALLSIGN')+'</smal
 function saveName(){if(career.nickname)return;if($('name'))name=$('name').value.trim()||name;localStorage.f07name=name}
 function back(){return '<button class="back" id="back">←　'+(room?L('离开房间','Leave room'):L('返回','Back'))+'</button>'}
 const lookFilter=new LookFilter(),guard=protection(notify,L,suspend)
-let config=preferences(localStorage.f07controls),closeChords=0,crouchWarned=false
+let config=preferences(readPref('controls')),closeChords=0,crouchWarned=false
 let pauseOnUnlock=false
 function resume(){
  $('settings').close()
@@ -358,7 +359,22 @@ function backInGame(){
  if(playing)settings()
  else if(!room&&page!=='home')show('home')
 }
-let bob=readBob(localStorage.f07bob)
+let bob=readBob(readPref('bob'))
+function applyPreferences(switched){
+ if(switched&&$('settings').open)$('settings').close()
+ const changedLanguage=en!==(readPref('lang')==='en')
+ en=readPref('lang')==='en'
+ config=preferences(readPref('controls'));toggleRun=false
+ sensitivity=readSensitivity(readPref('sens'));bob=readBob(readPref('bob'))
+ metrics=readPref('stats')==='1'
+ air=!school&&!train&&readPref('entry')==='air'
+ volume(readPref('vol'),false)
+ musicVolume(readPref('score'),false)
+ balance(readPref('amb'),readPref('fx'),false)
+ if(r)r.auto=readPref('auto')!=='0'
+ if(baseView&&r===baseView)baseView.activate()
+ if(boot&&changedLanguage)queueMicrotask(()=>{if(!playing)show(page,true)})
+}
 function settings(){
  if(!boot||preparing||readyGate||stageFailed)return
  let d=$('settings')
@@ -366,13 +382,14 @@ function settings(){
  if(document.pointerLockElement)document.exitPointerLock()
  suspend()
  settingsView(d,L,action,{playing,room,r,metrics,diagnostics,sensitivity,bob,link})
- $('bob').oninput=e=>{bob=readBob(e.target.value);localStorage.f07bob=bob}
+ career.settingsStatus?.()
+ $('bob').oninput=e=>{bob=readBob(e.target.value);putPref('bob',bob)}
  const quality=$('level').value
- $('level').onchange=e=>{localStorage.f07level=e.target.value;if(room)notify(L('下次载入游戏时生效','Applies on next load'))}
- $('auto').onchange=e=>{r.auto=e.target.checked;localStorage.f07auto=+r.auto}
- $('stats').onchange=e=>{metrics=e.target.checked;localStorage.f07stats=+metrics}
+ $('level').onchange=e=>{putPref('level',e.target.value);if(room)notify(L('下次载入游戏时生效','Applies on next load'))}
+ $('auto').onchange=e=>{r.auto=e.target.checked;putPref('auto',+r.auto)}
+ $('stats').onchange=e=>{metrics=e.target.checked;putPref('stats',+metrics)}
  diagnostics?.controls(d.querySelector('.tuning'),L,true)
- $('sens').oninput=e=>{sensitivity=+e.target.value;localStorage.f07sens=sensitivity}
+ $('sens').oninput=e=>{sensitivity=+e.target.value;putPref('sens',sensitivity)}
  $('effects').oninput=$('bed').oninput=()=>balance($('bed').value,$('effects').value)
  $('scoreVolume').oninput=e=>musicVolume(e.target.value)
  $('volume').oninput=e=>volume(e.target.value)
@@ -384,11 +401,11 @@ function settings(){
  })
  if(playing)bind('leaveMatch',leave)
  const diagnostic=playing?L('本局拦截异常位移 ','View spikes filtered ')+lookFilter.blocked+L('　·　检测到关闭组合键 ','　·　Close shortcuts seen ')+closeChords:''
- setupBindings(d,L,()=>config,c=>{config=c;localStorage.f07controls=JSON.stringify(c)},guard,diagnostic)
+ setupBindings(d,L,()=>config,c=>{config=c;putPref('controls',JSON.stringify(c))},guard,diagnostic)
  d.showModal()
 }
 bind('options',settings)
-bind('lang',()=>{saveName();en=!en;localStorage.f07lang=en?'en':'zh';show(page,true)})
+bind('lang',()=>{saveName();en=!en;putPref('lang',en?'en':'zh');show(page,true)})
 function leave(){
  if(drill)return goRange(false)
  preparingFor='';stageFailed=false;pendingGate=null
@@ -1130,6 +1147,7 @@ function bootTitle(map,range){
 }
 function useRenderer(view){
  r=window.r=view
+ r.auto=readPref('auto')!=='0'
  baseAudio(!!view.stats.base)
  $('perf').classList.toggle('cpuPath',!!r.stats.software)
  diagnostics?.renderer(r)
@@ -1223,7 +1241,7 @@ async function openStage(map,intent,entry){
    if(!baseView)baseView=await createBaseStage(world,progress)
    baseView.activate();useRenderer(baseView)
   }
-  air=!school&&!train&&localStorage.f07entry==='air'
+  air=!school&&!train&&readPref('entry')==='air'
   commitArena(map,range)
   linkedRoom=entry?.code||''
   if(range)await beginRange()
@@ -1259,6 +1277,7 @@ if(webPlay&&location.hash.startsWith('#join=')){
  else url.searchParams.delete('map')
  history.replaceState(null,'',url)
 }
+await career.initial
 boot=true
 for(const type of ['pointerdown','keydown']){
  window.addEventListener(type,()=>unlock(false).catch(()=>{}),{once:true,passive:true})

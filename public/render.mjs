@@ -1,3 +1,4 @@
+import {readPref} from './player-settings.mjs'
 import {arenaName,train,school,campus,capacity} from './arena.mjs'
 import {trainViews} from './train.mjs'
 import {visualBudget,presentationMeter,glTiming,scheduleCascades,foundryShadows,softwareDevice,shadowCoverage} from './performance.mjs'
@@ -128,14 +129,14 @@ export async function createRenderer(canvas,report,practice=null){
  const pool=await sharedDevice(canvas)
  const {renderer,gpu,software,stages}=pool
  retireRange(pool)
- const level=software?0:clamp(Math.round(+(localStorage.f07level??(gpu?2:0)))||0,0,3)
+ const level=software?0:clamp(Math.round(+(readPref('level')??(gpu?2:0)))||0,0,3)
  const key=(practice?'range':arenaName)+':'+level
  views=train?trainViews:school?campus.campusViews:foundryViews
  const limit=software||navigator.deviceMemory<=4?1:gpu&&navigator.deviceMemory>=8?3:2
  let stage=stages.get(key)
  if(stage&&!practice){
   stages.delete(key)
-  stage.auto=localStorage.f07auto!=='0'
+  stage.auto=readPref('auto')!=='0'
   renderer.shadowMap.enabled=!stage.stats.lite
   stage.resize()
   stage.clearShots()
@@ -161,7 +162,7 @@ export async function createRenderer(canvas,report,practice=null){
 async function buildStage(pool,level,report,practice){
  const {renderer,gpu,software,glTimer}=pool
  const rand=rng(749)
- let adapt=localStorage.f07auto!=='0'
+ let adapt=readPref('auto')!=='0'
  const quality=qualities[level],budget=visualBudget(quality[0],software)
  // The range has a solid deck and tall baffles. The ground texture,
  // reflection camera and lamp pool below it cannot be seen from the deck.

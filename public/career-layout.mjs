@@ -89,7 +89,7 @@ export function careerLayout(L){
    ${tab==='register'?`<p>${L('使用 3–18 个汉字、字母、数字或下划线。登录账号仅自己可见，注册后设置公开角色名。','Use 3–18 letters, Chinese characters, digits or underscores. Your login stays private. Choose a public name next.')}</p>`:''}
    <button class="cr-primary" type="submit">${submit}${icon('arrow')}</button>
   </form>${edit?`<div class="cr-options">${btn('revoke',L('退出其他设备','Sign out other devices'))}${btn('logout',icon('exit')+L('退出当前账号','Sign out'))}</div>`:
-   `<p>${L('战绩与铸币保存在本服。游客练习进度仅存本机，不能转入账号。','Records and credits stay on this server. Guest practice is local and cannot transfer.')}</p>
+   `<p>${L('键位、灵敏度等设置随账号同步。此浏览器保持登录 30 天，共用设备请在使用后退出。游客进度仅存本机。','Controls and settings sync with your account. This browser stays signed in for 30 days. Sign out on shared devices. Guest progress stays local.')}</p>
    ${practice.xp?`<small>${L('本机练习','Local practice')}　Lv.${levelAt(practice.xp)}　/　${practice.xp} XP　/　${practice.coins} ${L('练习币','practice credits')}</small>`:''}`}`
  }
  function naming(p){

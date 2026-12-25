@@ -22,6 +22,7 @@ const privateHost=process.env.F07_PRIVATE_HOST==='1'
 const cloud=process.env.F07_ORIGIN?(await import('./cloud/service.mjs')).createCloud():null
 if(cloud&&privateHost)throw Error('Conflicting hosting modes')
 const career=createCareer({child,cloud,privateHost})
+await career.restore?.()
 const settle=(room,abandoned=false)=>finishSeries(room,school?'school':train?'train':'foundry',career,abandoned)
 const root=fileURLToPath(new URL('./public/',import.meta.url))
 const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.css':'text/css','.wav':'audio/wav','.mp3':'audio/mpeg'}

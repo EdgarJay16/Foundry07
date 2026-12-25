@@ -1,12 +1,14 @@
-import {randomBytes} from 'node:crypto'
+import {randomBytes,createHash} from 'node:crypto'
+import {existsSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {Worker,parentPort} from 'node:worker_threads'
 import {createSocial,socialOps,publicCard} from './career-social.mjs'
 
-const week=7*86400000
+const lifetime=30*86400000
+const fingerprint=key=>createHash('sha256').update(key).digest('hex')
 const random=()=>randomBytes(24).toString('base64url')
-const profileOps=new Set(['profile','register','login','logout','recover','password','look','equip','buy','badge','clearFrame','revoke','rename',...socialOps])
+const profileOps=new Set(['profile','register','login','logout','recover','password','look','equip','buy','badge','clearFrame','revoke','rename','settings',...socialOps])
 const publicOps=new Set(['register','login','recover'])
 const accountOps=new Set([...publicOps,'password'])
 export function createCareer({child,cloud,privateHost}){
@@ -15,7 +17,15 @@ export function createCareer({child,cloud,privateHost}){
  const social=createSocial(run)
  const directory=resolve(process.env.F07_DATA||(cloud?'/var/lib/foundry07':fileURLToPath(new URL('../../LocalSaves/Foundry07',import.meta.url))),'accounts')
  let next=0,worker,global=0,minute=0
- // Sessions expire on restart. Only the in-memory session identifier traverses the HTTP boundary.
+ // Restore public cards before accepting the first WebSocket, without marking users online.
+ async function restore(){
+  if(privateHost||!existsSync(resolve(directory,'career.sqlite')))return
+  const pending=run({restore:true}),w=worker
+  w.ref()
+  try{
+   for(const row of await pending)sessions.set(row.key,{id:row.id,expiry:row.expiry,card:publicCard(row)})
+  }finally{w.unref()}
+ }
  function permitted(req){
   if(!req||privateHost)return false
   const host=req.headers.host,origin=process.env.F07_ORIGIN||'http://'+host
@@ -24,7 +34,10 @@ export function createCareer({child,cloud,privateHost}){
  }
  const secure=process.env.F07_ORIGIN?.startsWith('https:')
  const cookie=req=>secure?'__Host-f07':'f07local'+req.socket.localPort
- const token=req=>req.headers.cookie?.split(';').map(s=>s.trim()).find(s=>s.startsWith(cookie(req)+'='))?.split('=')[1]
+ function token(req){
+  const value=req.headers.cookie?.split(';').map(s=>s.trim()).find(s=>s.startsWith(cookie(req)+'='))?.slice(cookie(req).length+1)
+  return /^[A-Za-z0-9_-]{32}$/.test(value)?fingerprint(value):undefined
+ }
  function identity(req){
   const key=token(req),session=sessions.get(key)
   if(!session)return
@@ -115,11 +128,16 @@ export function createCareer({child,cloud,privateHost}){
     if(!allowed(req,op,input))return error('rate',429)
     const id=identity(req),old=token(req)
     function set(key){
-     res.setHeader('Set-Cookie',cookie(req)+'='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(key?week/1000:0)+(secure?'; Secure':''))
+     res.setHeader('Set-Cookie',cookie(req)+'='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(key?lifetime/1000:0)+(secure?'; Secure':''))
     }
-    if(op==='logout'){if(old)revoke(old);set('');return send(200,{profile:null})}
+    if(op==='logout'){
+     if(id){await run({request:{op,id,old}});revoke(old)}
+     set('');return send(200,{profile:null})
+    }
     if(!id&&!publicOps.has(op))return op==='profile'?send(200,{profile:null}):error('expired',401)
     if(op==='revoke'){
+     const result=await run({request:{op,id,old}})
+     if(result.error)return error(result.error,401)
      for(const [k,s] of sessions)if(s.id===id&&k!==old)revoke(k)
      return send(200,{ok:true})
     }
@@ -135,15 +153,17 @@ export function createCareer({child,cloud,privateHost}){
      if(data.error)return error(data.error,data.error==='rate'?429:400)
      return send(200,data)
     }
-    const result=await run({request:{op,id,input}})
-    if(result.error)return error(result.error)
+    const rawKey=accountOps.has(op)?random():null
+    const issue=rawKey?{key:fingerprint(rawKey),expiry:Date.now()+lifetime}:null
+    const result=await run({request:{op,id,input,old,issue}})
+    if(result.error)return error(result.error,result.error==='expired'?401:400)
     if(!publicOps.has(op)&&identity(req)!==id)return error('expired',401)
+    if(op==='settings')return send(200,result)
     if(result.uid){
      if(old)revoke(old)
      for(const [k,s] of sessions)if(s.expiry<Date.now()||result.revoke&&s.id===result.uid)revoke(k)
-     const key=random()
-     sessions.set(key,{id:result.uid,expiry:Date.now()+week})
-     set(key)
+     sessions.set(issue.key,{id:result.uid,expiry:issue.expiry})
+     set(rawKey)
     }
     if(result.profile){
      const uid=result.uid||id,card=publicCard(result.profile)
@@ -166,7 +186,7 @@ export function createCareer({child,cloud,privateHost}){
    else console.warn('Career settlement pending. Check persistent storage.')
   }
  }
- return {handle,attach,settle}
+ return {handle,attach,settle,restore}
 }
 
 // Per-series counters survive the train's round resets. Store no client-supplied totals.

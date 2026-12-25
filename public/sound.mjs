@@ -1,3 +1,4 @@
+import {readPref,putPref} from './player-settings.mjs'
 // Field mixer. Ambient sources stay attached to the audio clock for the life of the page.
 // Network events and rendering never schedule the loop boundaries.
 import {dir,distance,lamps,machines,industry,eyePoint,trace,clamp,halfDepth,halfWidth} from './world.mjs'
@@ -6,7 +7,7 @@ import {reloadTime} from './loadout.mjs'
 import {reports,strides,velocity,suppressedPitch,reloadPitch,profile,stepMix,roomAt,transmission} from './acoustics.mjs'
 let bearing=[0,0],context,master,airBus,effects,returns,reverb,limiter,head,ear,lastMix=-1,nextMetal=0,nextDrop=0,nextBird=0,readyTask,echoSend,hallReflections,fieldReflections
 const setting=(v,fallback)=>Number.isFinite(+v)&&v!=null?clamp(+v,0,1):fallback
-let amb=setting(localStorage.f07amb,.87),fxLevel=setting(localStorage.f07fx,.85)
+let amb=setting(readPref('amb'),.87),fxLevel=setting(readPref('fx'),.85)
 let waking=false,retryWake=0,repairAt=0,repairing=false
 const bank=new Map(),beds=new Map(),lastClip=new Map(),active=new Set(),bags=new Map(),emitters=new Set()
 const layers=['draught',school?'atrium':train?'rolling':'surf','roomtone','duct','vapor','buzz']
@@ -239,7 +240,7 @@ async function recover(force=false){
 }
 function create(){
  context=new AudioContext({sampleRate:48000,latencyHint:'interactive'})
- master=gain(context.destination,setting(localStorage.getItem('f07vol'),.65))
+ master=gain(context.destination,setting(readPref('vol'),.65))
  ambienceTrim=gain(master)
  airBus=gain(ambienceTrim,amb)
  limiter=context.createDynamicsCompressor()
@@ -264,7 +265,7 @@ function create(){
 // A single streamed score for the bay, independent of the combat banks.
 // Never keep minutes of decompressed music in graphics-constrained browsers.
 let fieldTask,atBase=false,track,musicBus,stopMusic=0,retryMusic=0
-let scoreLevel=setting(localStorage.f07score,.42)
+let scoreLevel=setting(readPref('score'),.42)
 function playScore(){
  if(!context||!atBase||document.hidden||!scoreLevel||typeof Audio==='undefined')return
  if(!track){
@@ -325,8 +326,9 @@ function victoryTheme(){
  source.start(context.currentTime+.125)
  status.victories++
 }
-export function musicVolume(value){
- localStorage.f07score=scoreLevel=setting(value,.42)
+export function musicVolume(value,save=true){
+ scoreLevel=setting(value,.42)
+ if(save)putPref('score',scoreLevel)
  if(finale)set(finale.level.gain,scoreLevel*.88,.048)
  if(scoreLevel)playScore()
  else fadeScore()
@@ -373,8 +375,16 @@ export function unlock(full=true){
 for(let event of ['pageshow','focus','pointerdown','keydown'])window.addEventListener(event,wake,{passive:true})
 window.addEventListener('online',()=>recover(true))
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})
-export function volume(v){localStorage.f07vol=setting(v,.65);if(master)set(master.gain,setting(v,.65),.025)}
-export function balance(bed,fx){localStorage.f07amb=amb=setting(bed,.87);localStorage.f07fx=fxLevel=setting(fx,.85);if(context){set(airBus.gain,amb);set(effects.gain,fxLevel)}}
+export function volume(v,save=true){
+ const value=setting(v,.65)
+ if(save)putPref('vol',value)
+ if(master)set(master.gain,value,.025)
+}
+export function balance(bed,fx,save=true){
+ amb=setting(bed,.87);fxLevel=setting(fx,.85)
+ if(save){putPref('amb',amb);putPref('fx',fxLevel)}
+ if(context){set(airBus.gain,amb);set(effects.gain,fxLevel)}
+}
 function setRoom(){
  reverb?.disconnect();echoSend?.disconnect()
  reverb=context.createConvolver();reverb.buffer=response();reverb.connect(returns)
@@ -540,8 +550,11 @@ function voice(key,level,pos,delay,rate,panLocal=0,priority=false,slice=0){
  // Keep the onset of each report even during a full-room burst. Under load,
  // shorten only the diffuse part of distant tails with a smooth fade.
  if(pos&&weapon&&dist>14&&active.size>33&&clip.duration>.33){
-  g.gain.setTargetAtTime(0,at+.166,.031)
-  source.stop(at+.33)
+  // With many simultaneous emitters, propagation delay also consumes slots.
+  // Let the reverb carry distant tails instead of dropping subsequent attacks.
+  const dense=emitters.size>=8&&active.size>38&&dist>38
+  g.gain.setTargetAtTime(0,at+(dense?.072:.166),dense?.013:.031)
+  source.stop(at+(dense?.144:.33))
  }
  return ()=>{try{set(g.gain,0,.006);source.stop(context.currentTime+.03)}catch{}}
 }

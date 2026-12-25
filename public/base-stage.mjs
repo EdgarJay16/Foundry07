@@ -10,6 +10,7 @@ import {retireRange,sharedDevice,trackSceneDraws} from './render.mjs'
 import {meleeId,selectMelee} from './melee.mjs'
 import {presentationMeter} from './performance.mjs'
 import {normalizeLook} from './outfit.mjs'
+import {readPref} from './player-settings.mjs'
 import {StaticMaps} from './map-bindings.mjs'
 
 const assetUrl=name=>'assets/'+name
@@ -143,9 +144,9 @@ async function build(canvas,report){
  const releaseScene=trackSceneDraws(renderer,scene)
  const cam=new T.PerspectiveCamera(2*Math.atan(tan)*180/Math.PI,1,.02,24)
  const gltf=new GLTFLoader(),images=new StaticMaps()
- const raw=+(localStorage.f07level??(gpu?2:0))
- const quality=()=>software?0:Math.max(0,Math.min(3,Math.round(+(localStorage.f07level??raw))||0))
- let adapt=localStorage.f07auto!=='0',level=quality()
+ const raw=gpu?2:0
+ const quality=()=>software?0:Math.max(0,Math.min(3,Math.round(+(readPref('level')??raw))||0))
+ let adapt=readPref('auto')!=='0',level=quality()
  const lite=software||level===0||(!gpu&&level===1&&adapt)
  const measured=presentationMeter()
  const stats={gpu,software,base:true,lite,ms:0,fps:0,scale:1,triangles:0,calls:0,rescue:software,assets:0,resident:0}

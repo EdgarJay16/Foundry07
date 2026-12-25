@@ -1,5 +1,6 @@
 import {levelAt,estimateReward,goods,meleeSkins,normalizeNickname} from './career-catalog.mjs'
 import {careerLayout,icon,emblem,frame,escape} from './career-layout.mjs'
+import {settingsSync} from './settings-sync.mjs'
 import {socialUI} from './career-social.mjs'
 import {meleeViewer} from './melee-viewer.mjs'
 
@@ -68,7 +69,7 @@ export function careerPanel(L,dresser,online,hooks={}){
  // a local practice save or an optimistic deduction for a signed-in wallet.
  let credits
  try{credits=new BroadcastChannel('f07:wallet')}catch{}
- credits?.addEventListener('message',()=>{if(p)reload()})
+ credits?.addEventListener('message',e=>{if(p||e.data==='auth')reload()})
  window.addEventListener('storage',e=>{if(!p&&e.key==='f07practice')balance()})
  const layout=careerLayout(L)
  const viewer=meleeViewer(modal,L)
@@ -100,11 +101,20 @@ export function careerPanel(L,dresser,online,hooks={}){
    L('本场未达奖励条件','No rewards this match'):L('正在核对战绩…','Checking results…')
  }
  const call=async(op,data={},signal)=>{
-  const res=await fetch('/api/career',{method:'POST',cache:'no-store',credentials:'same-origin',
-   signal:signal||AbortSignal.timeout(16000),headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})})
+  const res=await fetch('/api/career',{method:'POST',cache:'no-store',credentials:'same-origin',keepalive:op==='settings',
+   signal:signal||AbortSignal.timeout(op==='settings'?5000:16000),headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})})
   const body=await res.json()
   if(!res.ok||body.error)throw Error(body.error||'unavailable')
   return body
+ }
+ const prefs=settingsSync(call,switched=>hooks.preferences?.(switched),reload,()=>credits?.postMessage('preferences'),settingsStatus)
+ function settingsStatus(){
+  const note=byId('prefStatus'),state=prefs.state()
+  if(!note||!state||note.dataset.state===state)return
+  note.dataset.state=state
+  note.textContent=state==='saved'?L('已同步到账号','Saved to account'):
+   state==='retry'?L('暂未同步，将自动重试','Not synced yet. Retrying automatically'):
+   L('正在同步设置…','Syncing settings…')
  }
  const message=e=>L(...(errors[e.message]||errors.unavailable))
  const social=socialUI(L,layout,{root:modal,launch:friends,profile:()=>p,call,message,notify,
@@ -176,28 +186,37 @@ export function careerPanel(L,dresser,online,hooks={}){
   if(result.profile!==undefined){
    if(!p)guestLook=dresser.saved
    p=result.profile
-   try{if(p)localStorage.f07career='1';else localStorage.removeItem('f07career')}catch{}
+   prefs.select(p)
    dresser.useProfile(p?.look??guestLook,!!p)
    social.sync()
   }
   if(result.code)code=result.code
   ready=true;refresh()
  }
+ let retry
  async function reload(){
+  clearTimeout(retry)
   if(busy){pendingProfile=true;return}
   const mark=++generation
   try{
-   const fresh=await call('profile')
+   const fresh=await call('profile',{},ready?undefined:AbortSignal.timeout(4500))
    if(mark!==generation)return
    const changed=p?.tag!==fresh.profile?.tag
    const renamed=p?.revision!==fresh.profile?.revision
    const paid=p?.coins!==fresh.profile?.coins
    apply(fresh)
+   if(changed&&code){code='';tab=p?'career':'login'}
    if(modal.open&&!code&&changed){tab=p?(p.nickname?'career':'rename'):'login';draw()}
    else if(modal.open&&!code&&renamed&&tab==='rename')draw(L(...errors.stale_name))
    else if(modal.open&&!code&&paid&&['history','career','store','melee'].includes(tab))draw()
    else if(!modal.open&&p&&!p.nickname&&['home','join'].includes(document.body.dataset.page)&&!sessionStorage.f07)open('rename')
-  }catch{}
+  }catch{
+   if(mark===generation&&!ready){
+    restoring=false
+    balance()
+    retry=setTimeout(reload,30000)
+   }
+  }
  }
  dresser.onCommit=async look=>{
   if(!p)return
@@ -237,8 +256,10 @@ export function careerPanel(L,dresser,online,hooks={}){
   const output=modal.querySelector('output')
   output.textContent=L('同步中…','Syncing…')
   try{
+   if(op==='logout')await prefs.flush()
    const result=await call(op,data)
    apply(result)
+   if(['login','register','logout','recover','password'].includes(op))credits?.postMessage('auth')
    if(op==='buy'||op==='rename')credits?.postMessage('refresh')
    if(!p)tab='login'
    else if(!p.nickname)tab='rename'
@@ -323,8 +344,13 @@ export function careerPanel(L,dresser,online,hooks={}){
   }
   command(act,act==='badge'?{index:Number(id)}:id?{item:id}:{})
  }
- try{if(localStorage.f07career){restoring=true;reload()}}catch{}
- return {refresh,mount,complete,open,award(m){award=m;receipt();reload();credits?.postMessage('refresh')},clear(){award=null},
+ // A valid HttpOnly cookie can outlive both a tab and a game server restart.
+ // Never treat an old local profile flag as proof of identity.
+ restoring=true
+ const initial=reload()
+ window.addEventListener('online',()=>{if(!ready||p)reload()})
+ window.addEventListener('pageshow',event=>{if(event.persisted)reload()})
+ return {initial,settingsStatus,refresh,mount,complete,open,award(m){award=m;receipt();reload();credits?.postMessage('refresh')},clear(){award=null},
   get nickname(){return p?.nickname||''},get profile(){return p},get melee(){return p?.melee??0},
   get previewMelee(){return modal.open&&tab==='melee'&&!code?selected:null},
   get previewInspect(){return viewer.pose()},

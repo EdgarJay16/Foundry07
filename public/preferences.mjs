@@ -1,3 +1,4 @@
+import {readPref} from './player-settings.mjs'
 // Keep the match input bindings and audio graph in game.mjs. This layer owns
 // only presentation and switching focus between settings categories.
 const pages=[
@@ -30,11 +31,12 @@ export function settingsView(d,L,action,{playing,room,r,metrics,diagnostics,sens
  const first=groups.some(([id])=>id===tab)?tab:'display'
  d.setAttribute('aria-labelledby','settingsTitle')
  d.innerHTML='<div class="settingsTop"><h2 id="settingsTitle">'+L('设置','Settings')+'</h2><small>'+
- (playing?L('对局仍在进行','Match in progress'):L('更改自动保存','Changes saved automatically'))+'</small></div>'+
+ (playing?L('对局仍在进行','Match in progress')+'　':'')+'<span role="status" id="prefStatus">'+
+ (playing?'':L('更改自动保存','Changes saved automatically'))+'</span></small></div>'+
  '<div class="fieldGrid"><div class="settingNav" role="tablist" aria-orientation="vertical" aria-label="'+L('设置类别','Settings sections')+'">'+
  groups.map(([id,cn,en,path])=>'<button type="button" data-setting-page="'+id+'" id="tab-'+id+'" role="tab" aria-controls="pane-'+id+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg><span>'+L(cn,en)+'</span></button>').join('')+
  '</div><div class="settingPages">'+
- head('display',row('<select id="level">'+opts.map((x,i)=>'<option value="'+i+'" '+(i===+(localStorage.f07level??r.level)?'selected':'')+'>'+x+'</option>').join('')+'</select>','画质预设','Graphics preset',room?L('下次载入游戏后生效','Applies on next load'):L('修改后点击完成，自动重新载入','Select Done to reload after changing quality'))+
+ head('display',row('<select id="level">'+opts.map((x,i)=>'<option value="'+i+'" '+(i===+(readPref('level')??r.level)?'selected':'')+'>'+x+'</option>').join('')+'</select>','画质预设','Graphics preset',room?L('下次载入游戏后生效','Applies on next load'):L('修改后点击完成，自动重新载入','Select Done to reload after changing quality'))+
  row(toggle('auto',r.auto),'动态分辨率','Adaptive resolution',L('根据帧率调整场景清晰度','Scales scene resolution with performance'))+
  row(range('bob',bob,0,1,.05),'移动视角摇晃','Camera bob',L('开镜时自动收稳，调至 0 可关闭','Fades on aim. Set to 0 to disable.'))+
  row(toggle('stats',metrics),'显示性能','Performance stats',L('查看帧率、渲染比例与网络延迟','Show frame rate, scale and latency'))+
@@ -45,10 +47,10 @@ export function settingsView(d,L,action,{playing,room,r,metrics,diagnostics,sens
  '<div class="renderPath">'+L('收包与输入确认 P95','Snapshot / Input P95')+'<b id="liveGap">—</b></div>'+
  '<div class="renderPath">'+L('帧耗时 P95 / P99','Frame P95 / P99')+'<b id="liveFrame">—</b></div>'+
  '<div class="renderPath">'+L('服务器模拟 P95','Simulation P95')+'<b id="liveSim">—</b></div>':''))+
- head('sound',row(range('volume',localStorage.f07vol??.65),'主音量','Master volume')+
- row(range('scoreVolume',localStorage.f07score??.42),'音乐','Music',L('基地背景与胜利配乐','Base theme and victory music'))+
- row(range('bed',localStorage.f07amb??.87),'环境音量','Ambience',L('风声与场景环境音','Wind and environmental beds'))+
- row(range('effects',localStorage.f07fx??.85),'音效','Effects',L('界面、脚步、枪声与装备','UI, footsteps, gunfire and gear'))) +
+ head('sound',row(range('volume',readPref('vol')??.65),'主音量','Master volume')+
+ row(range('scoreVolume',readPref('score')??.42),'音乐','Music',L('基地背景与胜利配乐','Base theme and victory music'))+
+ row(range('bed',readPref('amb')??.87),'环境音量','Ambience',L('风声与场景环境音','Wind and environmental beds'))+
+ row(range('effects',readPref('fx')??.85),'音效','Effects',L('界面、脚步、枪声与装备','UI, footsteps, gunfire and gear'))) +
  head('controls',row(range('sens',sensitivity,.01,3,.01),'鼠标灵敏度','Sensitivity')+'<div id="controls"></div>')+
  head('guide','<div class="settingsGuide">'+guide.map(([keys,cn,en])=>'<div><kbd>'+keys+'</kbd>'+L(cn,en)+'</div>').join('')+'</div>')+
  (diagnostics?head('diagnostics','<div class="tuning"></div>'):'')+'</div></div>'+

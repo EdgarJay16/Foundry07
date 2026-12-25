@@ -64,7 +64,7 @@ let linkedRoom=''
 
 def export(dest):
     modules,html=sources(base,site=True)
-    for name in ('friends','career-layout','career-social','melee-viewer'):
+    for name in ('friends','career-layout','career-social','settings-sync','melee-viewer'):
         del modules[name+'.mjs']
     old=modules['career.mjs']
     modules['career.mjs']=old[old.index('const defaultApi='):old.index('export function careerPanel(')]+'export function careerPanel(){return defaultApi}\n'
@@ -82,7 +82,7 @@ def export(dest):
     shim="""<script>
  window.f07Prefs=(()=>{
   const memory=new Map()
-  return new Proxy({getItem(key){return this[key]??null}},{
+  return new Proxy({getItem(key){return this[key]??null},setItem(key,value){this[key]=value}},{
    get(obj,k){if(k in obj)return obj[k]
     if(memory.has(k))return memory.get(k)
     try{return localStorage.getItem('foundry.lan.'+k)??undefined}catch{return undefined}
