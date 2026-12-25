@@ -8,7 +8,7 @@ import {isIPv4} from 'node:net'
 const target=process.argv[2]
 assert(isIPv4(target),'Supply the deployed IPv4 address')
 const origin='https://'+target
-const train=process.argv.includes('--train'),school=process.argv.includes('--school'),seats=train?2:school?4:8
+const train=process.argv.includes('--train'),school=process.argv.includes('--school'),seats=train?2:school?4:12
 async function get(path){
  const res=await fetch(origin+path,{redirect:'error',signal:AbortSignal.timeout(12000)})
  return res

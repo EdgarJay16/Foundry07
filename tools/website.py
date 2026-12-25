@@ -116,7 +116,7 @@ def write_site(public,modules,html,assets,*,local_only=False):
     html=html.replace('<html lang=', '<html data-foundry-web lang=')
     html=html.replace('熔铸 07 · YANFA','熔铸 07 · Foundry 07 | 多人在线射击')
     html=html.replace('</head>','''<meta name="referrer" content="no-referrer">
-<meta name="description" content="八人铸造厂、四人教学楼与跨海列车双人对决。支持桌面浏览器键鼠操作与链接邀请。">
+<meta name="description" content="十二人铸造厂、四人教学楼与跨海列车双人对决。支持桌面浏览器键鼠操作与链接邀请。">
 <link rel="stylesheet" href="web.css"><script defer src="vendor/peerjs.min.js"></script></head>''')
     html=html.replace('<span id="loadStep" role="status">准备客户端</span>', '''<span id="loadStep" aria-live="polite">正在连接…</span>
 <p id="loadNote">建议使用电脑浏览器和键鼠。</p>''')

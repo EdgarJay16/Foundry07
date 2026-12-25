@@ -1,8 +1,10 @@
 import {arenaName} from './arena.mjs'
 import {landmark} from './postcards.mjs'
+import {arenaSeats} from './seats.mjs'
+const solos=n=>[n+' 人单排',n+' solos']
 export const maps={
- foundry:[['铸造厂 07','Foundry 07'],['8 人单排','8 solos'],['滨海工业区　 /　 清晨','COASTAL PLANT  /  DAWN'],['地面潜入或跳伞空降。搜集装备，挺过三轮缩圈。','Deploy by land or air. Gear up and survive three zone collapses.']],
- school:[['白桦教学楼','Birch Academy'],['4 人单排','4 solos'],['四层教学楼　 /　 白昼','FOUR FLOORS  /  DAY'],['每层部署一人。封锁预警持续 36 秒，及时换层，留到最后。','One player per floor. Move within 36 seconds of a lockdown warning.']],
+ foundry:[['铸造厂 07','Foundry 07'],solos(arenaSeats.foundry),['滨海工业区　 /　 清晨','COASTAL PLANT  /  DAWN'],['地面潜入或跳伞空降。搜集装备，挺过三轮缩圈。','Deploy by land or air. Gear up and survive three zone collapses.']],
+ school:[['白桦教学楼','Birch Academy'],solos(arenaSeats.school),['四层教学楼　 /　 白昼','FOUR FLOORS  /  DAY'],['每层部署一人。封锁预警持续 36 秒，及时换层，留到最后。','One player per floor. Move within 36 seconds of a lockdown warning.']],
  train:[['海峡特快','Strait Express'],['1 对 1','1 v 1'],['跨海大桥　 /　 朝阳','SEA BRIDGE  /  SUNRISE'],['沿车厢或车顶推进。每轮从出生点拾取满配枪，坠车即输掉本轮。','Fight inside or on the roof. Pick up a fitted gun at spawn. A fall costs the round.']]
 }
 const advice={

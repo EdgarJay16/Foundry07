@@ -66,7 +66,7 @@ async function arena(p,map){
  await p.click('[data-map="'+map+'"]')
  await p.click('#create')
  await p.waitForSelector('#start:enabled')
- assert.equal(await p.locator('.slot').count(),{train:2,foundry:8,school:4}[map])
+ assert.equal(await p.locator('.slot').count(),{train:2,foundry:12,school:4}[map])
  if(map==='foundry')await p.click('[data-entry=ground]')
 }
 async function enter(p,name){

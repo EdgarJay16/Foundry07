@@ -1,3 +1,4 @@
+import {capacityFor} from './seats.mjs'
 import {maxParty,maxFriends,mapTitles} from './career-catalog.mjs'
 import {icon,emblem,frame,escape,btn} from './career-layout.mjs'
 
@@ -6,7 +7,6 @@ const rosterOps=new Set(['friendAdd','friendAccept','friendReject','friendCancel
  'partyInvite','partyDecline','partyCancel','partyAccept','partyLeave','partyKick','partyPromote','partyDismiss'])
 const confirm=new Set(['friendRemove','partyKick','partyPromote','partyDismiss','partyLeave'])
 const arenaOf=code=>code[0]==='A'?'school':code[0]==='B'?'train':'foundry'
-const seats=map=>map==='train'?2:map==='school'?4:8
 const compare={online:0,playing:1,offline:2}
 const name=peer=>escape(peer.nickname)
 const avatar=peer=>`<span class="cr-face"${frame(peer.frame)}>${emblem(peer.badge)}</span>`
@@ -281,7 +281,7 @@ export function socialUI(L,layout,api){
    const group=state?.party
    if(group&&!isLeader())return !problem('party_leader')
    if(group?.members.some(m=>m.status==='playing'))return !problem('party_busy')
-   if(group&&group.members.length>seats(map))return !problem('party_capacity')
+   if(group&&group.members.length>capacityFor(map))return !problem('party_capacity')
    return true
   }
  }

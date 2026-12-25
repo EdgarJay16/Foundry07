@@ -1,4 +1,4 @@
-// An eight-seat room with seven scripted guests. Only replace render inputs, never
+// A twelve-seat room with eleven scripted guests. Only replace render inputs, never
 // local prediction, network commands, game state, or the server's tick clock.
 import assert from 'node:assert/strict'
 export async function hallTest(p,breakdown,shot){
@@ -7,7 +7,7 @@ export async function hallTest(p,breakdown,shot){
   const next=()=>new Promise(requestAnimationFrame)
   const {lootFor}=await import('/distribution.mjs')
   const layout=lootFor(741),items=layout.map(x=>x.inactive?'0':'1').join('')
-  const spawn=[[-22,12],[-8,-5],[39,3],[46,10],[-45,24],[-90,64],[-30,15]]
+  const spawn=[[-22,12],[-8,-5],[39,3],[46,10],[-45,24],[-90,64],[-30,15],[6,-16],[12,19],[-41,-4],[25,-22]]
   const rows=[],pass={},backend=renderer.backend,draw=backend.draw
   let start,prev,row,forced
   const allocations={},restore=[]

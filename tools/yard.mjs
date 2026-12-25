@@ -2,7 +2,7 @@
 // points and loose ground items are fixed. Server rules and inventories are real.
 import {spawns as anchors,loot} from '../public/world.mjs'
 // These lanes are physical test fixtures, independent of the live flight origins.
-const spawns=anchors.map((s,i)=>({...s,x:[-120,-80,-40,0,40,80,120,100][i]}))
+const spawns=anchors.map((s,i)=>({...s,x:[-120,-80,-40,0,40,80,120,100,-140,-60,60,140][i]}))
 export {advance} from '../public/deploy.mjs'
 // Slot 3 is beside an equipment housing at x=-42. Offset the west
 // edge of the fixture without moving the production spawn or its cover.

@@ -90,13 +90,13 @@ try{
  assert.equal((await client({type:'create'})).error.reason,'busy')
  assert.equal((await client({type:'join',code,wire:99})).error.reason,'version')
  const peers=[]
- for(let i=0;i<7;i++)peers.push(await client({type:'join',code,deltas:i===5?0:1}))
+ for(let i=0;i<11;i++)peers.push(await client({type:'join',code,deltas:i===5?0:1}))
  const overflow=await client({type:'join',code})
  assert.equal(overflow.error.reason,'full');overflow.sock.close()
- await until(()=>host.state?.players.length===8)
+ await until(()=>host.state?.players.length===12)
  host.send({type:'start'})
  await until(()=>peers.every(c=>c.frames>=8))
- assert(peers.every(c=>c.state.players.length===8&&c.state.players.every(p=>!p.bot)))
+ assert(peers.every(c=>c.state.players.length===12&&c.state.players.every(p=>!p.bot)))
  const saved=host.joined
  host.sock.close()
  await until(()=>peers.every(c=>c.state.host===1&&!c.state.players[0].online))
@@ -121,5 +121,5 @@ try{
  await until(()=>slow.frames>=n+5)
  assert(Math.abs(slow.state.time-fast.state.time)<.14)
  console.log('PASS isolated 740ms ACK stall, mixed delta and absolute clients')
- console.log('PASS eight real sockets, ninth rejected, room limit, owner transfer, same-seat resume, 1x time, ACK flow',guest.frames)
+ console.log('PASS twelve real sockets, thirteenth rejected, room limit, owner transfer, same-seat resume, 1x time, ACK flow',guest.frames)
 }finally{for(const c of clients)c.sock.terminate();stop()}

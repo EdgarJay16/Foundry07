@@ -28,7 +28,7 @@ const fabric=linear(dyes),glass=linear(lenses),signal=linear(piping)
 const dyed=[null,fabric,fabric,fabric,glass,signal]
 const reference=linear(['#ffffff','#5e6558','#655d4c','#746e58','#8b6f48','#cb662a'])
 const gains=dyed.map((palette,i)=>palette?.map(c=>['r','g','b'].map(k=>c[k]/reference[i][k])))
-// A mesh may be reused by all eight players and several cached stages. Bin
+// A mesh may be reused by all players and several cached stages. Bin
 // each source triangle once by feature width and attachment, in stable order.
 // Changing distance only shortens the draw range. No vertex data or buffers
 // are copied on a camera cut or when a player crosses a level boundary.

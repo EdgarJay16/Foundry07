@@ -270,9 +270,9 @@ function show(name,force=false){
   const seats=snapshot.waiting?L('等待小队成员加入','Waiting for party members')+' · '+snapshot.waiting:list.length===capacity?L('席位已满','All seats taken'):L('空位将由电脑补齐','Bots fill open seats')
   const seatCards=Array.from({length:capacity},(_,i)=>{
    const p=list[i],you=p?.id===snapshot.id
-   return '<div class="slot '+(you?'you':p?p.online?'live':'offline':'empty')+'"><span>0'+(i+1)+'</span>'+(p?escape(p.name):L('等待加入','Open seat'))+'<em>'+(p?(!p.online?L('已断线','Offline'):p.id===snapshot.host?L('房主','Host'):you?L('你','You'):L('就绪','Ready')):'')+'</em></div>'
+   return '<div class="slot '+(you?'you':p?p.online?'live':'offline':'empty')+'"><span>'+String(i+1).padStart(2,'0')+'</span>'+(p?escape(p.name):L('等待加入','Open seat'))+'<em>'+(p?(!p.online?L('已断线','Offline'):p.id===snapshot.host?L('房主','Host'):you?L('你','You'):L('就绪','Ready')):'')+'</em></div>'
   }).join('')
-  content='<div class="roomColumn"><div class="lobbyCode"><div><small id="copyLabel">'+L('房间码　/　点击复制邀请','ROOM CODE  /  COPY INVITE')+'</small><button id="copy">'+room+'</button></div><div class="count"><b>'+list.filter(p=>p.online).length+'</b> / '+capacity+'</div></div><div class="slots">'+seatCards+'</div><p>'+seats+'</p>'+back()+'</div>'+
+  content='<div class="roomColumn"><div class="lobbyCode"><div><small id="copyLabel">'+L('房间码　/　点击复制邀请','ROOM CODE  /  COPY INVITE')+'</small><button id="copy">'+room+'</button></div><div class="count"><b>'+list.filter(p=>p.online).length+'</b> / '+capacity+'</div></div><div class="slots'+(capacity>8?' expanded':'')+'">'+seatCards+'</div><p>'+seats+'</p>'+back()+'</div>'+
    '<section class="deployDock"><div class="arenaChip"><div>'+L(...maps[arenaName][1])+'</div><strong>'+L(...maps[arenaName][0])+'</strong></div>'+deployment()+(host?launchAction('start',L('开始对局','Deploy')):'<p class="waiting">'+L('等待房主开始对局','Awaiting deployment')+'</p>')+'</section>'
  }else if(name==='end'){
   const survival=snapshot.standings?.find(s=>s.id===me.id)?.survival||0

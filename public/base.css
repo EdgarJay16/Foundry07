@@ -158,6 +158,8 @@ body[data-page=lobby] #menu .roomColumn .slot em{font:600 .82rem 'Segoe UI','Mic
 body[data-page=lobby] #menu .roomColumn .slot.empty{color:#91a2ae;background:#13233387;border-color:#a0bbcb27;font-size:.91rem}
 body[data-page=lobby] #menu .roomColumn .slot.you{background:linear-gradient(90deg,#543b22cc,#2a241be0);border-color:#eda952b0}
 body[data-page=lobby] #menu .roomColumn .slot.you :is(span,em){color:#ffbd5b}
+body[data-page=lobby] #menu .roomColumn .slots.expanded{gap:clamp(2px,.33vh,4px)}
+body[data-page=lobby] #menu .roomColumn .slots.expanded .slot{min-height:clamp(25px,3.92vh,3rem);padding:0 .75rem}
 #menu .roomColumn p,#menu .roomColumn .back{margin:0;text-align:left}
 #menu .roomColumn p{font-size:.89rem;color:#beccd6}
 #menu .arenaChip{display:flex;flex-direction:column;gap:.37rem;text-align:right;text-shadow:0 2px 8px #000;color:var(--amber);font-size:.93rem;font-weight:700;letter-spacing:.08em;margin-bottom:.42rem}

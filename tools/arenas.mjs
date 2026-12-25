@@ -64,7 +64,7 @@ async function soak(school,full=false){
  let other=await open(school,{type:'join',code,air:false,...net})
  const extra=[]
  if(full){
-  for(let i=2;i<(school?4:8);i++){
+  for(let i=2;i<(school?4:12);i++){
    const c=await open(school,{type:'join',code,air:false,...net})
    c.delay=(i-2)*48
    extra.push(c)
@@ -105,7 +105,7 @@ async function soak(school,full=false){
  }
  assert(resumed)
  assert.equal(host.state.winner,other.state.winner)
- assert.equal(host.state.standings.length,school?4:8)
+ assert.equal(host.state.standings.length,school?4:12)
  assert.equal(host.state.players.filter(p=>p.hp>0).length,1)
  const pct=(lst,n)=>Math.round(lst.sort((a,b)=>a-b)[Math.floor(lst.length*n)])
  console.log('PASS 1x',school?'School':'Foundry',{seats:2+extra.length,seconds:Math.round(host.state.time),frames:host.frames,
@@ -181,7 +181,7 @@ async function trainMatch(){
  }
 }
 async function match(school){
- const n=school?4:8
+ const n=school?4:12
  const host=await open(school,{type:'create',air:school})
  const code=host.joined.code
  assert.equal(isSchoolCode(code),school)
@@ -236,7 +236,7 @@ try{
  if(capacityTest){
   const mixed=process.argv.includes('--mixed')
   await Promise.all([soak(false,true),soak(false,true),soak(mixed,true)])
-  console.log('PASS concurrent rooms at 1x clock',mixed?20:24,'seats')
+  console.log('PASS concurrent rooms at 1x clock',mixed?28:36,'seats')
  }else if(soakTest){
   await Promise.all([soak(true),soak(false)])
  }else{

@@ -25,7 +25,7 @@ const grant=(p,t)=>{let o={t},add=supplies(p,o);assert(add);transfer(p,o,add)}
  assert.equal(mountPlan(p,7,21).result,'weapon')
 }
 // The six fixed cargo aisles remain authored independently of insertion sites.
-assert.equal(spawns.length,8)
+assert.equal(spawns.length,12)
 for(const s of [-100,-60,-20,20,60,100].map(x=>({x}))){
  for(let t of [6,7,8,9,10,11,12,13,14])assert(loot.some(l=>l.t===t&&Math.abs(l.x-s.x)<7&&l.z>70),'missing '+t+' near '+s.x)
 }

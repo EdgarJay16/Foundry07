@@ -64,7 +64,7 @@ for(const [index,[item,,,price]] of meleeSkins.entries()){
 assert.equal(query(a,'equip',{item:'knife'}).profile.melee,0)
 assert.equal(query(a,'equip',{item:'katana'}).profile.melee,1)
 assert.equal(query(a,'profile').profile.stats[0].games,32)
-const extra=['芦苇','霜雪','海雾','波纹'].map((nickname,i)=>{
+const extra=['芦苇','霜雪','海雾','波纹','苍岚','灰岩','长堤','星图'].map((nickname,i)=>{
  const name='private_'+String.fromCharCode(101+i)
  const uid=reg(name).uid
  const tag=makeName(uid,nickname).profile.tag
@@ -188,7 +188,7 @@ async function raceAndRevoke(cd){
  assert.equal((await call(cd,'partyInvite',{target:e})).error,'quiet_invite')
  console.log('PASS simultaneous cross-requests, duplicate and competing wallet operations, revoked session, offline rename, leadership transfer and dismissal')
 }
-// Optional real-time soak. The local social test owns all eight synthetic
+// Optional real-time soak. The local social test owns all twelve synthetic
 // identities. No game hooks, time scaling or access to a deployed endpoint.
 async function playRoster(host,members,cookies,code){
  const {guard}=await import('./round-guard.mjs')
@@ -242,9 +242,9 @@ async function playRoster(host,members,cookies,code){
    assert(Date.now()-start<455000,'party did not finish in time')
    const t=host.state.time
    if(t>8&&!resumed){
-    const c=roster[4],seat=c.ws.state.id,{token}=await c.ws.event('joined')
+    const c=roster.at(-1),seat=c.ws.state.id,{token}=await c.ws.event('joined')
     await loseConnection(c.ws)
-    c.ws=members[3]=connect(c.cookie,'/',{type:'resume',code,token})
+    c.ws=members[members.length-1]=connect(c.cookie,'/',{type:'resume',code,token})
     assert.equal((await c.ws.event('joined')).id,seat)
     await until(()=>c.ws.state?.phase==='play','connected party member')
     resumed++
@@ -256,7 +256,7 @@ async function playRoster(host,members,cookies,code){
   assert.equal(resumed,1)
   await until(()=>players().every(s=>s.phase==='end'),'shared result')
   const w=host.state.winner
-  assert(w>=0&&w<8&&players().every(s=>s.winner===w))
+  assert(w>=0&&w<12&&players().every(s=>s.winner===w))
   await Promise.all(roster.map(c=>c.ws.event('awarded')))
   const after=await Promise.all(cookies.map(get))
   let wins=0,kills=0
@@ -276,9 +276,9 @@ async function playRoster(host,members,cookies,code){
   }
   assert.equal(wins,1)
   host.sendCmd({type:'again'})
-  await until(()=>players().every(s=>s.phase==='lobby'&&s.players.length===8),'return all members to lobby')
-  assert.equal((await social(cookies[0])).party.members.length,8)
-  console.log('PASS eight independent wallets and records, one winner, rematch',{inputs,resumed,wins,kills})
+  await until(()=>players().every(s=>s.phase==='lobby'&&s.players.length===12),'return all members to lobby')
+  assert.equal((await social(cookies[0])).party.members.length,12)
+  console.log('PASS twelve independent wallets and records, one winner, rematch',{inputs,resumed,wins,kills})
  }finally{done()}
 }
 async function fullRoster(){
@@ -295,11 +295,11 @@ async function fullRoster(){
   await social(ca,'partyInvite',tag)
   await social(cookie,'partyAccept',{ticket:(await social(cookie)).invites[0].ticket})
  }
- assert.equal((await social(ca)).party.members.length,8)
+ assert.equal((await social(ca)).party.members.length,12)
  assert.equal((await connect(ca,'/school',{type:'create'}).event('error')).reason,'party_capacity')
  const host=connect(ca,'/',{type:'create'})
  const {code}=await host.event('joined')
- await until(()=>host.state?.waiting===7,'all seven seats held')
+ await until(()=>host.state?.waiting===11,'all eleven seats held')
  const guest=connect('','/',{type:'join',code,party:{leader:aTag},account:1,melee:2})
  assert.equal((await guest.event('error')).reason,'reserved')
  const members=await Promise.all(others.map(async({cookie})=>{
@@ -309,14 +309,14 @@ async function fullRoster(){
   await ws.event('joined')
   return ws
  }))
- await until(()=>host.state.players.length===8&&!host.state.waiting,'all eight players present')
+ await until(()=>host.state.players.length===12&&!host.state.waiting,'all twelve players present')
  host.sendCmd({type:'start'})
- await until(()=>[host,...members].every(ws=>ws.state?.phase==='play'),'eight-player concurrent launch')
- assert.equal(new Set(host.state.players.map(p=>p.name)).size,8)
+ await until(()=>[host,...members].every(ws=>ws.state?.phase==='play'),'twelve-player concurrent launch')
+ assert.equal(new Set(host.state.players.map(p=>p.name)).size,12)
  assert(host.state.players.every(p=>!p.bot))
  if(process.argv.includes('--play'))await playRoster(host,members,[ca,...others.map(o=>o.cookie)],code)
  await Promise.all([...members,host].map(leave))
- console.log('PASS seven reservations, eight authenticated clients in a full Foundry lobby and live free-for-all')
+ console.log('PASS eleven reservations, twelve authenticated clients in a full Foundry lobby and live free-for-all')
 }
 await run()
 try{

@@ -39,5 +39,8 @@ try{
  a.send({type:'again'});await until(()=>a.s.phase==='lobby')
  assert.equal(a.s.players.length,capacity)
  let b=await join('create');b.send({type:'start'});await until(()=>b.end)
+ const bots=b.s.players.filter(p=>p.bot)
+ assert.equal(bots.length,capacity-1)
+ assert(bots.every(p=>p.name)&&new Set(bots.map(p=>p.name)).size===bots.length)
  console.log('Bot match',b.end,b.s.time,b.stages,b.events.filter(m=>m.event==='kill'))
 }finally{server.kill()}

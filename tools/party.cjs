@@ -1,4 +1,4 @@
-// One file:// or HTTPS browser host and six isolated protocol clients.
+// One file:// or HTTPS browser host and eleven isolated protocol clients.
 // All pages are headless. Only the host renders 3D, and no real pointer is captured.
 const {pathToFileURL}=require('node:url')
 const assert=require('node:assert/strict')
@@ -36,19 +36,19 @@ exports.run=async (b,create,log,errors,base,protocolOnly=false,website=null)=>{
  code=await host.locator('#copy').textContent()
  }
  const clients=[]
- for(let i=0;i<6;i++){
+ for(let i=0;i<11;i++){
   const c=await create();clients.push(c)
   await c.evaluate(({code,i})=>{
    window.samples=0
-   join({type:'join',code,air:i%3===1,name:['RAVEN','LANTERN','SABLE','INDIGO','FLINT','HARBOR'][i]})
+   join({type:'join',code,air:i%3===1,name:['RAVEN','LANTERN','SABLE','INDIGO','FLINT','HARBOR','SLATE','ASH','ECHO','KITE','BASALT'][i]})
   },{code,i})
   await c.waitForFunction(i=>window.snap?.players.length===i+2,i,{timeout:27000})
  }
  if(protocolOnly){
-  await host.waitForFunction(()=>snap.players.length===7)
+  await host.waitForFunction(()=>snap.players.length===12)
   await host.evaluate(()=>send({type:'start'}))
  }else{
- await host.waitForFunction(()=>document.querySelectorAll('.slot em').length===7&&!document.querySelector('#menu').textContent.includes('等待加入'))
+ await host.waitForFunction(()=>document.querySelectorAll('.slot em').length===12&&!document.querySelector('#menu').textContent.includes('等待加入'))
  await host.click('[data-entry="air"]')
  await host.waitForFunction(()=>document.querySelector('[data-entry="air"]').ariaPressed==='true')
  await capture('lobby')
@@ -129,13 +129,13 @@ exports.run=async (b,create,log,errors,base,protocolOnly=false,website=null)=>{
  else await host.waitForSelector('#rank',{timeout:17000})
  await capture('winner')
  const results=await Promise.all(clients.map(client=>client.evaluate(()=>({winner:snap.winner,seconds:Math.round(snap.time),closes:window.closes,standings:snap.standings?.length,alive:snap.players.filter(p=>p.hp>0).length,online:snap.players.filter(p=>p.online).length}))))
- assert(results.every(x=>x.winner===results[0].winner&&x.alive===1&&x.standings===7&&x.online===7))
+ assert(results.every(x=>x.winner===results[0].winner&&x.alive===1&&x.standings===12&&x.online===12))
  assert.equal(results.reduce((n,o)=>n+o.closes,0),1)
  if(protocolOnly){
   assert.equal(await host.evaluate(()=>snap.winner),results[0].winner)
   await host.evaluate(()=>send({type:'again'}))
  }else await host.click('#again')
- for(const client of clients)await client.waitForFunction(()=>snap.phase==='lobby'&&snap.players.length===7)
+ for(const client of clients)await client.waitForFunction(()=>snap.phase==='lobby'&&snap.players.length===12)
  if(website){
   await host.waitForSelector('#copy:enabled')
   const sound=await host.evaluate(async()=>(await import('/sound.js')).diagnostics())

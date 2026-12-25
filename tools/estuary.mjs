@@ -26,7 +26,7 @@ for(const b of blocks.filter(b=>b.tag==='ring')){
 // Check actual acceleration, step clearance and turning radius, including
 // the old gallery and upper decks. A graph edge alone cannot verify this.
 for(const [i,goal] of loot.entries()){
- const p={...spawns[goal.x>0?5:0],vy:0}
+ const p={...spawns.at(goal.x>0?-1:0),vy:0}
  for(const n of path(p,goal)){
   let j=0
   while(distance(p,n)>.56&&j++<50){

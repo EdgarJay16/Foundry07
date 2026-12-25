@@ -1,8 +1,9 @@
+import {arenaSeats} from './seats.mjs'
 // Only the server selects the final reward and grants ownership.
 export const cap=20
 export const renamePrice=100
 export const maxFriends=80
-export const maxParty=8
+export const maxParty=Math.max(...Object.values(arenaSeats))
 export const maxRequests=24
 // The array index is also the third-person replica's melee appearance.
 export function meleeTitle(L,id){

@@ -1,3 +1,4 @@
+import {capacityFor} from './seats.mjs'
 // A reserved first hex digit routes six-character invitations before assets load.
 export const isSchoolCode=code=>/^A[0-9A-F]{5}$/i.test(code||'')
 const here=typeof location!=='undefined'?new URL(location.href):null
@@ -14,7 +15,7 @@ export async function activateArena(map){
  school=arenaName==='school'
  train=arenaName==='train'
  campus=building
- capacity=train?2:school?4:8
+ capacity=capacityFor(arenaName)
  arenaPath=arenaName==='foundry'?'/':'/'+arenaName
  stageSeconds=school?80:140
  matchSeconds=stageSeconds*3

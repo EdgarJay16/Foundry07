@@ -19,7 +19,7 @@ const train=process.argv.includes('--train'),school=process.argv.includes('--sch
 const map=train?'train':school?'school':'foundry',monitors=new WeakMap()
 const capture=process.argv.includes('--views'),inspect=process.argv.includes('--inspect'),victory=process.argv.includes('--victory')
 const hall=process.argv.includes('--hall')
-if(hall)assert(!train&&!school&&peak&&victory,'Use --hall --profile --victory for a private eight-seat route')
+if(hall)assert(!train&&!school&&peak&&victory,'Use --hall --profile --victory for a private twelve-seat route')
 const level=process.argv.includes('--ultra')?3:process.argv.includes('--high')?2:process.argv.includes('--medium')?1:0,roomGuests=[]
 const integrated=process.argv.includes('--igpu'),edge=process.argv.includes('--edge')
 const prefix=(integrated?'amd-':'')+(edge?'edge-':'')+(level===1?'medium-':'')+(train?'train-':school?'school-':'')+(level===2?'high-':level===3?'ultra-':'')+(local?'local':'live')+(process.argv.includes('--gl')?'-gl':'')+(process.argv.includes('--pair')?'-pair':'')
@@ -252,7 +252,7 @@ try{
  if(victory){
   const code=new URL(await p.evaluate(()=>window.invite)).hash.slice(6)
   assert.equal(code.startsWith('A'),school);assert.equal(code.startsWith('B'),train)
-  for(let i=1;i<(train?2:school?4:8);i++){
+  for(let i=1;i<(train?2:school?4:12);i++){
    const seat=new WebSocket(origin.replace(/^http/,'ws')+(train?'/train':school?'/school':'/'),{origin})
    roomGuests.push(seat)
    await new Promise((resolve,reject)=>{

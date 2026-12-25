@@ -118,7 +118,7 @@ try{
   console.log(arena,kind,'stall resumed in',Date.now()-t,'ms')
  }
  if(process.argv.includes('--stall'))await stall('all')
- const extra=[],capacity=train?2:school?4:8
+ const extra=[],capacity=train?2:school?4:12
  if(process.argv.includes('--crowd')){
   assert(!train)
   for(let n=2;n<capacity;n++){
@@ -129,9 +129,11 @@ try{
    extra.push(seat)
   }
   await owner.waitForFunction(n=>window.qaRoster.length===n&&qaRoster.every(Boolean),capacity)
+  assert.deepEqual(await owner.locator('.slots .slot span').allTextContents(),Array.from({length:capacity},(_,i)=>String(i+1).padStart(2,'0')))
+  assert(await owner.locator('.roomColumn').evaluate(col=>col.scrollHeight<=col.clientHeight+1),'Full roster clipped at 1366×768')
  }
  await owner.click('#start')
- await guest.waitForFunction(n=>window.view?.play&&view.players.length===n,train?2:school?4:8)
+ await guest.waitForFunction(n=>window.view?.play&&view.players.length===n,capacity)
  await owner.waitForFunction(()=>window.view?.play&&view.players[1].online)
  if(train){
   for(const page of [owner,guest])assert.equal(await page.evaluate(()=>view.zone.duel.target),single?1:10)
@@ -154,7 +156,7 @@ try{
   await Promise.all(reconnect.map(p=>p.evaluate(()=>window.qaSocket.close(1000,'shared transport outage'))))
   await guest.waitForFunction(()=>window.qaHost===1&&view.players.filter(p=>p.online).length===1)
   await Promise.all(reconnect.map(p=>p.waitForFunction(()=>window.qaConnections===2&&window.qaJoinCount===2)))
-  await Promise.all(clients.map(p=>p.waitForFunction(()=>window.qaHost===1&&view.players.every(v=>v.online&&!v.bot))))
+  await Promise.all(clients.map(p=>p.waitForFunction(n=>window.qaHost===1&&window.view?.play&&view.players?.length===n&&view.players.every(v=>v.online&&!v.bot),capacity)))
   const ids=await Promise.all(clients.map(p=>p.evaluate(()=>window.qaSeat)))
   assert.deepEqual(ids,Array.from({length:capacity},(_,i)=>i))
   console.log('PASS',capacity,'browser seats, owner +',extra.length,'simultaneous drops and returns, no bot takeover')

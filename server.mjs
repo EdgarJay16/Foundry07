@@ -76,7 +76,7 @@ const num=(x,l=1)=>Number.isFinite(x)?clamp(x,-l,l):0
 const token=()=>randomBytes(18).toString('hex')
 const send=(ws,msg)=>{if(ws?.readyState===1&&ws.bufferedAmount<262144)ws.send(JSON.stringify(msg))}
 const empty=()=>({x:0,z:0,yaw:0,pitch:0})
-const botNames=['ARGON','VESPER','CINDER','LARCH','QUARTZ','KITE','FALCON','ORBIT']
+const botNames=['ARGON','VESPER','CINDER','LARCH','QUARTZ','KITE','FALCON','ORBIT','RAVEN','TUNDRA','SLATE','EMBER']
 const rnum=(a,b)=>a+Math.random()*(b-a)
 function reset(p){
  Object.assign(p,spawns[p.id],{hp:100,armor:spawnArmor,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,moveCone:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})

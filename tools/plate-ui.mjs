@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {mkdtempSync} from 'node:fs'
 import {open} from './online-guard.cjs'
-import {loot} from '../public/world.mjs'
+import {loot,spawns} from '../public/world.mjs'
 const base=loot.length
 await import('./yard.mjs')
 const light=loot.push({x:-120,y:0,z:91.64,t:3})-1
@@ -56,11 +56,11 @@ if(process.argv.includes('--server')){
   const task=async title=>p.waitForFunction(t=>document.querySelector('#pickup .task')?.textContent.includes(t),title)
   const canceled=async()=>p.waitForFunction(()=>!document.querySelector('#pickup .task'))
   await p.click('#create')
-  // Keep the other seven seats still. A bot on the adjacent firing lane
+  // Keep the other seats still. A bot on the adjacent firing lane
   // can otherwise shoot the player before the second UI transaction.
   await wait('#copy:enabled')
   const code=(await p.innerText('#copy')).trim()
-  await Promise.all(Array.from({length:7},async(_,i)=>{
+  await Promise.all(Array.from({length:spawns.length-1},async(_,i)=>{
    const ws=new WebSocket(url.replace('http:','ws:'))
    peers.push(ws)
    await once(ws,'open')

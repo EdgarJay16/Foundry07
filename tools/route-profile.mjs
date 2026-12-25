@@ -13,7 +13,7 @@ const hash=createHash('sha256'),rand=rng(703)
 const sample=()=>({x:rand()*300-150,y:rand()<.65?0:rand()*24-4,z:rand()*200-100})
 let lengths=0,empty=0,times=[]
 for(let j=0;j<loot.length+512;j++){
- const from=j<loot.length?spawns[Number(loot[j].x>0)*5]:sample()
+ const from=j<loot.length?spawns.at(loot[j].x>0?-1:0):sample()
  const to=j<loot.length?loot[j]:sample()
  const begin=performance.now(),list=path(from,to)
  times.push(performance.now()-begin)

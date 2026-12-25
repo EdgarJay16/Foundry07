@@ -1,4 +1,4 @@
-import {train,school,campus,arenaName,activateArena} from './arena.mjs'
+import {train,school,campus,arenaName,activateArena,capacity} from './arena.mjs'
 import {trainBounds,trainGround,trainSpawns,populateTrain} from './train.mjs'
 import {details} from './precision.mjs'
 import {bays} from './cover.mjs'
@@ -289,7 +289,7 @@ function populateWorld(){
  halfWidth=train?trainBounds.halfWidth:school?campus.campusBounds.halfWidth:150
  halfDepth=train?trainBounds.halfDepth:school?campus.campusBounds.halfDepth:100
  initialRadius=train?54:school?Math.ceil(Math.hypot(halfWidth,halfDepth)):185
- spawns=train?trainSpawns:school?campus.campusSpawns:[-126,-90,-54,-18,18,54,90,126].map(x=>({x,y:0,z:93}))
+ spawns=train?trainSpawns:school?campus.campusSpawns:Array.from({length:capacity},(_,i)=>({x:(i+.5-capacity/2)*288/capacity,y:0,z:93}))
  blocks=[];bins=new Map();containers=[];rails=[];lamps=[];stairs=[];machines=[];loot=[]
  towers=train?[]:[-48,51];stacks=train?[]:[-15,-4,7];cars=[];girders=[];markers=[]
  industry={shops:[],columns:[],hoppers:[],cranes:[],braces:[]}

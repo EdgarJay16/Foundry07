@@ -120,7 +120,7 @@ async function run(school,train=false){
  const {capacity,isSchoolCode,isTrainCode,school:actual}=resolve('f07/arena.mjs').namespace
  const {wireVersion,decoder}=resolve('f07/wire.mjs').namespace
  const {guns}=resolve('f07/world.mjs').namespace
- assert.equal(actual,school);assert.equal(capacity,train?2:school?4:8)
+ assert.equal(actual,school);assert.equal(capacity,train?2:school?4:12)
  assert.equal(guns.length,12);assert.equal(guns[11].id,'revolver');assert.equal(guns[9].id,'heavy');assert.equal(guns[10].id,'twin')
  async function connect(intent,first=intent){
   const ws=openRoom(intent,()=>{},(cn,en)=>en),decode=decoder()

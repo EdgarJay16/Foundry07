@@ -6,11 +6,12 @@ import {lootFor} from '../public/distribution.mjs'
 import {gunFor} from '../public/loadout.mjs'
 import {inReach} from '../public/arsenal.mjs'
 import assert from 'node:assert/strict'
-const seats=Array.from({length:8},()=>({air:false}))
+const seats=Array.from({length:12},()=>({air:false}))
 const runs=Number(process.argv[2]||256)
 let misses=0,plateBeforeGun=0,min=Infinity
 for(let i=0;i<runs;i++){
  const seed=741351+i,layout=lootFor(seed),spawns=flightPlan(rng(seed),seats,layout)
+ assert.equal(spawns.length,seats.length)
  for(const s of spawns){
   const p={...s,crouch:0,peek:0},u={yaw:p.yaw,x:Math.sin(s.yaw),z:-Math.cos(s.yaw)}
   const near=layout.filter(l=>!l.inactive&&!l.y&&Math.hypot(l.x-s.x,l.z-s.z)<18)

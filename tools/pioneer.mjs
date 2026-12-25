@@ -34,7 +34,8 @@ for(let i=0;i<rounds;i++){
  seeds.push([seed,layout.map(l=>l.inactive?'-':String.fromCharCode(65+l.t)).join('')])
  const plan=flightPlan(random,[],layout)
  assert.equal(plan.length,capacity)
- for(const p of plan){
+ for(const [i,p] of plan.entries()){
+  for(const q of plan.slice(0,i))assert(Math.hypot(p.x-q.x,p.z-q.z)>=18,'Ground deployments too close, seed '+seed)
   assert(!p.drop&&!blocked(p.x,p.z,p.y,.4,1.9))
   spawns.add(p.x+'/'+p.z)
   const closest=live.filter(l=>gunFor(l.t)>=0&&l.y===0).map(l=>{
