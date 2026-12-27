@@ -50,7 +50,22 @@ export const goods=[
  ['violet','极光','Aurora',240,null,'#c2a0ec','#292746']
 ]
 export const mapTitles={foundry:['铸造厂 07','Foundry 07'],school:['白桦教学楼','Birch Academy'],train:['海峡特快','Strait Express']}
-export function estimateReward(valid,human,won){
+// Only finishSeries supplies the durable wallet inputs. The browser uses
+// the same schedule for local practice, which can never fund an account.
+export const duelPayout=Object.freeze({1:12,10:84,30:210})
+export function estimateReward(valid,human,won,round){
  const scale=valid?(human?1:.35):0
- return {xp:Math.round((won?120:100)*scale),coins:Math.round((won?48:40)*scale)}
+ // Preserve receipts already in the journal when upgrading a running host.
+ let value=won?48:40
+ if(round?.arena==='train'){
+  const target=Number(round.target)
+  value=duelPayout[target]??duelPayout[1]
+ }else if(round?.arena==='foundry'||round?.arena==='school'){
+  const school=round.arena==='school'
+  const time=Math.min(school?240:420,Math.max(0,Math.floor(round.survival)||0))
+  const kills=Math.min(school?3:11,Math.max(0,Math.floor(round.kills)||0))
+  value=school?10+Math.floor(time/8)+7*kills+(won?8:0):
+   12+Math.floor(time/10)+5*kills+(won?10:0)
+ }
+ return {xp:Math.round(value*2.5*scale),coins:Math.round(value*scale)}
 }

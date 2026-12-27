@@ -159,7 +159,7 @@ export function careerLayout(L){
    return `<div><small>${new Date(h.at).toLocaleDateString()}</small><b>${title}</b><span>${h.xp?'+'+h.xp+' XP':'—'}</span>
     <span>${h.coins>=0?'+':''}${h.coins}</span></div>`
   }).join('')||`<p>${L('完成对局后，在这里查看奖励。','Complete a match to see rewards here.')}</p>`}</div>
-   <p>${L('最近八笔收支。至少两名真人参战按全额结算，单人对战 AI 按 35% 结算。','Last eight entries. Two active players earn full rewards. Solo vs AI earns 35%.')}</p>`
+   <p>${L('厂房与教学楼按存活时间、淘汰和胜利结算。列车完成 1 / 10 / 30 胜制分别固定奖励 12 / 84 / 210 铸币。单人对战 AI 按 35% 结算。','Survival, eliminations and victory count on both solo maps. Train series to 1 / 10 / 30 award 12 / 84 / 210 credits. Solo vs AI earns 35%.')}</p>`
  }
  function header(title,closed=false){
   return `<div class="cr-title"><h2 id="careerTitle">${title}</h2>

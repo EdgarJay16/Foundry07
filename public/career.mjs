@@ -1,3 +1,4 @@
+import {arenaName} from './arena.mjs'
 import {levelAt,estimateReward,goods,meleeSkins,normalizeNickname} from './career-catalog.mjs'
 import {careerLayout,icon,emblem,frame,escape} from './career-layout.mjs'
 import {settingsSync} from './settings-sync.mjs'
@@ -85,7 +86,9 @@ export function careerPanel(L,dresser,online,hooks={}){
   if(p||!room||!m.seed||m.players.filter(q=>!q.bot).length!==1)return
   const batch=practice(),id=[room,m.round,m.seed].join('-')
   if(batch.recent.includes(id))return
-  const grant=estimateReward(!!(m.report?.damage||m.report?.items||m.report?.shots),false,m.winner===m.id)
+  const row=m.standings?.find(s=>s.id===m.id)
+  const grant=estimateReward(!!(m.report?.damage||m.report?.items||m.report?.shots),false,m.winner===m.id,
+   {arena:arenaName,kills:row?.kills,survival:row?.survival,target:m.zone?.duel?.forfeit==null?m.zone?.duel?.target:1})
   batch.xp+=grant.xp;batch.coins+=grant.coins
   batch.recent=[id,...batch.recent].slice(0,20)
   try{localStorage.f07practice=JSON.stringify(batch);award={...grant,local:true}}catch{}

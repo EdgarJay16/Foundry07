@@ -81,7 +81,7 @@ const botNames=['ARGON','VESPER','CINDER','LARCH','QUARTZ','KITE','FALCON','ORBI
 const rnum=(a,b)=>a+Math.random()*(b-a)
 function reset(p){
  Object.assign(p,spawns[p.id],{hp:100,armor:spawnArmor,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,moveCone:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})
- delete p.climb;p.patrol=null;p.memory=null;p.lastHeard=-99;p.lostAt=-99;p.lastReport=-99;p.noise=null;p.underFire=-99;p.evade=0;p.stuckTime=0;p.switchAfter=0
+ delete p.climb;p.patrol=null;p.memory=null;p.lastHeard=-99;p.lostAt=-99;p.lastReport=-99;p.noise=null;p.underFire=-99;p.evade=0;p.coverAfter=0;p.hold=0;p.sprint=false;p.stuckTime=0;p.switchAfter=0
  p.lateral=0;p.forward=1
  if(p.bot){p.route=[];p.targetError=[0,0];p.lootNext=0;p.side=p.id%2?1:-1}
 }
@@ -387,24 +387,34 @@ function listenForThreat(r,p){
 // Loot priorities reflect needs and compatibility. Unarmed routes favor the
 // nearest reachable firearm. Once equipped, detours are short and purposeful.
 function supplyGoal(r,p){
- const radius=p.weapon===3?60:17
+ const radius=p.weapon===3?65:21
  let best,score=Infinity
- for(let j=0;j<r.loot.length;j++){
-  const l=r.loot[j]
+ for(let j=0;j<r.loot.length+r.drops.length;j++){
+  const l=itemAt(r,j)
   if(!r.items[j]||Math.abs(p.y-l.y)>1.4)continue
   const x=p.x-l.x,z=p.z-l.z
   if(x*x+z*z>radius*radius||p.weapon!==3&&x*x+z*z<2.25)continue
   const g=gunFor(l.t),a=part(l.t)
   let weight=Infinity
-  if(g>=0&&!has(p,g)){
+  if(l.t===5){
+   const add=supplies(p,l)
+   if(!add)continue
+   if(add.gun>=0&&(p.weapon===3||isSidearm(p.weapon)))weight=-1
+   else if(p.weapon!==3){
+    if((add.wraps||add.med)&&!p.wraps&&!p.med)weight=-3
+    else if((add.plates||add.heavyPlates)&&!p.plates&&!p.heavyPlates)weight=-2
+    else if(add.ammo[p.weapon]&&p.ammo[p.weapon]<guns[p.weapon].mag||add.mounted)weight=1
+    else if(add.gun>=0)weight=4
+   }
+  }else if(g>=0&&!has(p,g)){
    if(p.weapon===3)weight=isSidearm(g)?3:0
    else if(!isSidearm(g)&&primaries.filter(i=>has(p,i)).length<2)weight=isSidearm(p.weapon)?-4:3
   }else if(p.weapon!==3){
    if(isPlate(l.t)){
     const plate=itemLabel(l.t)
-    if(p[plate.key]<plate.limit&&p.armor<armorCap&&!p.plates&&!p.heavyPlates)weight=p.armor<spawnArmor?-3:1
+    if(p[plate.key]<plate.limit&&p.plates+2*p.heavyPlates<(p.armor<armorCap?2:1))weight=p.armor<spawnArmor?-3:1
    }
-   else if((l.t===4||l.t===16)&&!p.med&&!p.wraps)weight=p.hp<75?-3:2
+   else if((l.t===4||l.t===16)&&p.med+p.wraps<(p.hp<85?2:1))weight=p.hp<75?-3:2
    else if(l.t===2&&p.ammo[p.weapon]<guns[p.weapon].mag)weight=-1
    else if(a&&a.allow.includes(p.weapon)&&!(mask(p)&slots[a.slot])&&!p.bag.includes(l.t))weight=1
   }
@@ -414,15 +424,19 @@ function supplyGoal(r,p){
  return best
 }
 function cover(r,p,q){
- const side=Math.atan2(q.z-p.z,q.x-p.x)+p.side*Math.PI/2
- for(const delta of [0,Math.PI,.52,-.55,Math.PI+.62]){
-  const a=side+delta,x=p.x+5.2*Math.cos(a),z=p.z+5.2*Math.sin(a)
+ const side=Math.atan2(q.z-p.z,q.x-p.x)
+ let attempts=0
+ for(const radius of [2.8,4.9,7.3])for(const offset of [1.48,-1.48,2.24,-2.24,Math.PI,.87,-.87]){
+  const a=side+p.side*offset,x=p.x+radius*Math.cos(a),z=p.z+radius*Math.sin(a)
   if(Math.abs(x)>halfWidth-1||Math.abs(z)>halfDepth-1||Math.hypot(x-r.zone.x,z-r.zone.z)>r.zone.r-1)continue
   const y=floor(x,z,p.y)
   if(Math.abs(y-p.y)>.4||blocked(x,z,y,.47))continue
   if(!visible(q,{x,y,z})){
    const route=path(p,{x,y,z})
-   if(route.length&&route.length<11)return route
+   // Snapping a destination to the metre grid can expose it again.
+   const end=route.at(-1)
+   if(end&&distance(end,{x,y,z})<1.1&&route.length<=radius*1.65&&!visible(q,end))return route
+   if(++attempts===3)return null
   }
  }
  return null
@@ -470,14 +484,14 @@ function turnAroundObstacle(p){
 }
 function brain(r,p){
  let u=p.input,z=r.zone,t=r.time,loot=r.loot
- if(t<p.id*.23+.56)return
+ if(t<p.id*.061+.36)return
  if(t>=p.think){
   p.think=t+(p.focus?rnum(.14,.28):rnum(.18,.35))
   let prey=r.players.filter(q=>sense(r,p,q)).sort((a,b)=>distance(a,p)-(a===p.focus?5:0)-distance(b,p)+(b===p.focus?5:0))[0]
   if(prey!==p.focus){
    const known=prey&&p.memory?.id===prey.id&&p.memory.until>t
    if(!prey){p.lostAt=t;p.next=Math.min(p.next,t+.41)}
-   p.focus=prey;p.react=t+(known?rnum(.21,.54):rnum(.43,.87));p.burst=0;p.acquired=t
+   p.focus=prey;p.react=t+(known?rnum(.19,.38):rnum(.34,.69));p.burst=0;p.acquired=t
   }
   if(prey)p.memory={x:prey.x,y:prey.y,z:prey.z,id:prey.id,until:t+5.3}
   else if(!p.memory||p.memory.until<t){
@@ -486,14 +500,22 @@ function brain(r,p){
   }
   const urgent=school&&z.warning===levelOf(p.y)&&z.left<21
   const peril=urgent||outsideZone(p,z)||Math.hypot(p.x-z.x,p.z-z.z)>z.r-(school?1:5)
-  if(prey&&t>p.evade+1&&!peril&&(p.hp<48||p.load||t-p.underFire<1)){
-   let flank=cover(r,p,prey)
-   if(flank){p.route=flank;p.evade=t+1.42;p.next=t+2.4;p.side*=-1}
+  const danger=prey||(p.memory?.until>t&&t-p.underFire<2?p.memory:null)
+  if(peril){p.evade=p.hold=0}
+  else if(danger&&t>=p.coverAfter&&!p.search&&(p.hp<56||p.load||t-p.underFire<1.15||p.armor<armorUnit)){
+   p.coverAfter=t+1.05
+   const flank=cover(r,p,danger)
+   if(flank){
+    p.route=flank;p.side*=-1
+    p.evade=t+.32+flank.length*.17;p.hold=p.evade+1.35
+    p.coverAfter=p.hold+.75;p.next=p.hold
+   }
   }
+  if(!peril&&!prey&&p.heal&&t<p.hold)p.hold=p.next=Math.max(p.hold,t+p.heal+.12)
   // Let movement and exposure disturb the sight picture, while sustained tracking settles.
-  const settled=clamp((t-p.acquired)/2.6,0,1)
+  const settled=clamp((t-p.acquired)/1.78,0,1)
   const precision=[0,6,9].includes(p.weapon)
-  const err=mix(.125,precision?.024:.039,settled)*(1+(prey?.speed||0)*.42)
+  const err=mix(.1,precision?.014:.025,settled)*(1+(prey?.speed||0)*.37)
   p.targetError=[rnum(-err,err),rnum(-err*.74,err*.74)]
   if(t>p.next||peril&&p.next>t+3){
    let radius=z.next.r*(t<320?.87:.45)
@@ -514,7 +536,7 @@ function brain(r,p){
    }
    if(train){
     if(prey&&Math.abs(p.y-prey.y)>1.2)dest={...prey}
-    else if(!unarmed&&!prey){
+    else if(!unarmed&&!prey&&!Number.isFinite(dest.t)){
      // Sweep both decks all the way to the far vestibule. A fresh
      // decision at mid-train must not send the bot back to its own end.
      if(!p.patrol)p.patrol={x:0,z:-Math.sign(p.z||1)*42.5,y:p.y>1.6?3.2:0}
@@ -528,22 +550,23 @@ function brain(r,p){
     const route=floorGuide(p,z)
     if(route&&peril)dest={x:p.side*12,z:-1.5,y:(route.goal-1)*4}
     else if(z.final!==undefined&&t>199)dest={...z.next}
-    else if(!unarmed&&t>30&&!(p.memory&&p.memory.until>t)&&!prey){
+    else if(!unarmed&&!Number.isFinite(dest.t)&&t>30&&!(p.memory&&p.memory.until>t)&&!prey){
      const floorIndex=clamp(Math.round(p.y/4),0,3)
      const next=floorIndex===0?1:floorIndex===3?2:floorIndex+(Math.random()<.5?1:-1)
      dest={x:p.side*rnum(1,15),z:-1.5,y:next*4}
     }else if(!Number.isFinite(dest.t)&&!peril)dest={...dest,x:clamp(dest.x,-19,19),z:clamp(dest.z,-7,7),y:p.y}
    }else if(peril||t>382)dest={...z.next,y:0}
-   if(prey&&!peril&&!p.load&&t>p.evade&&distance(p,prey)>guns[p.weapon].range*.83)
+   if(prey&&!peril&&!p.load&&!Number.isFinite(dest.t)&&t>p.evade&&distance(p,prey)>guns[p.weapon].range*.83)
     dest={x:prey.x,y:prey.y,z:prey.z}
    if(school&&!peril&&(z.sealed&(1<<levelOf(dest.y))||z.warning===levelOf(dest.y)&&z.left<18))dest={x:p.side*8,z:-1.5,y:levelOf(p.y)*4}
    p.route=path(p,dest)
    p.next=t+(!p.route.length?rnum(.58,1.25):peril?2.1:unarmed?1.18:rnum(5,10))
   }
-  if((!prey||p.weapon===3)&&t>=p.lootNext&&!p.heal&&!p.load){
+  if((!prey||p.weapon===3)&&t>=p.lootNext&&!p.heal&&!p.load&&!p.search&&t>=p.evade){
    let found=options(p,p,r.items,r.drops,-1,r.loot,true).find(k=>{
     const i=gunFor(k.l.t)
-    if(isPlate(k.l.t)&&(p.weapon===3||peril))return false
+    if(p.weapon===3)return k.add?.gun>=0
+    if(isPlate(k.l.t)&&peril)return false
     return k.add&&(i<0||!has(p,i)||p.ammo[i]<guns[i].mag)&&(!part(k.l.t)||!p.bag.includes(k.l.t))
    })
    if(found){
@@ -551,11 +574,11 @@ function brain(r,p){
     p.lootNext=t+.55
     if(found.add.gun>=0||isPlate(found.l.t))p.next=t+.27
    }
-   if(!p.load&&p.mags[p.weapon]<capacity(p)*.43)reload(p)
+   if(!p.search&&!p.load&&p.mags[p.weapon]<capacity(p)*.54)reload(p)
   }
   manageKit(r,p,prey)
-  if(!prey&&!p.heal&&!p.load&&!peril){
-   if(p.hp<79&&(p.med||p.wraps))inventory(r,p,{type:p.med&&(p.hp<60||!p.wraps)?'heal':'wrap'})
+  if(!prey&&!p.heal&&!p.load&&!peril&&!p.search&&(!p.route.length||t>=p.evade)){
+   if(p.hp<88&&(p.med||p.wraps))inventory(r,p,{type:p.med&&(p.hp<60||!p.wraps)?'heal':'wrap'})
    else if(p.weapon!==3&&(p.plates||p.heavyPlates)&&p.armor<armorCap&&t-p.underFire>1){
     const heavy=p.heavyPlates&&(!p.plates||armorCap-p.armor>armorUnit)
     inventory(r,p,{type:heavy?'heavyPlate':'plate'})
@@ -563,14 +586,20 @@ function brain(r,p){
   }else if(prey&&p.heal&&itemAction(p.use)?.stat==='armor'&&p.heal>.42)interrupt(p)
  }
  let q=p.focus
- u.gather=!!p.search&&!q
+ u.gather=!!p.search&&(!q||p.weapon===3&&distance(p,q)>4)
  u.fire=false;u.ads=false;u.crouch=false;u.peek=0
  while(p.route.length&&distance(p,p.route[0])<(train?.265:.56))p.route.shift()
  let n=p.route[0]
- u.x=n?n.x-p.x:0;u.z=n?n.z-p.z:0;u.run=true
+ u.x=n?n.x-p.x:0;u.z=n?n.z-p.z:0
+ // A node is a heading, not a throttle. Only brake at the final destination.
+ const step=Math.hypot(u.x,u.z),remaining=step+p.route.length-1
+ if(p.route.length>1&&step>.001){u.x/=step;u.z/=step}
+ p.sprint=remaining>(p.sprint?1.35:3.6)||!!n&&t<p.evade
+ u.run=p.sprint&&!p.load&&!p.heal
  if(!n&&!q&&!p.search&&!p.heal&&!p.load)p.next=Math.min(p.next,t+1.2)
  if(p.search){u.x=u.z=0;u.run=false}
- const engaged=q?.hp>0&&visible(p,q)&&t>=p.evade
+ if(!n&&t<p.hold&&!q)u.crouch=true
+ const engaged=q?.hp>0&&visible(p,q)&&(!n||t>=p.evade)&&(!u.gather)&&(p.weapon!==3||!n||distance(p,q)<3.8)
  if(engaged){
   const d=distance(p,q),inside=Math.hypot(p.x-z.x,p.z-z.z)<z.r-4
   const A=eyePoint(p),B=eyePoint(q)
@@ -581,7 +610,7 @@ function brain(r,p){
   u.ads=p.weapon!==3&&!p.load;u.run=false
   if(t>p.react&&Math.abs(offset)<.058&&Math.abs(u.pitch-elevation)<.113&&d<guns[p.weapon].range){
    u.fire=true
-   if(p.cd<=dt&&!p.load&&!p.heal&&++p.burst>=[2,6,3,2,5,2,1,9,7,4,2,2][p.weapon]){p.burst=0;p.react=t+(p.weapon===6?1.22:rnum(.44,.97));p.side*=-1}
+   if(p.cd<=dt&&!p.load&&!p.heal&&++p.burst>=[2,6,3,2,5,2,1,9,7,4,2,2][p.weapon]){p.burst=0;p.react=t+(p.weapon===6?1.22:rnum(.36,.82));p.side*=-1}
   }
   if(inside&&(!train||Math.abs(p.y-q.y)<1.2&&(d>4||t-p.underFire<1.3))&&d<Math.min(36,guns[p.weapon].range*.86)&&p.weapon!==3){
    const w=p.side*(.55+.22*Math.cos(t*3.6)),v=d<8?-.63:d>25?.36:0
@@ -598,7 +627,7 @@ function brain(r,p){
  }else if(p.memory&&t<p.memory.until&&distance(p,p.memory)<28&&p.weapon!==3){
   const a=Math.atan2(p.memory.x-p.x,p.z-p.memory.z)
   u.yaw+=clamp(angleGap(a,u.yaw)*.26,-.112,.112);u.pitch*=.87
-  if(!n||distance(p,p.memory)<10){u.ads=!p.load&&!p.heal;u.run=false}
+  if(!n||t>=p.evade&&distance(p,p.memory)<10){u.ads=!p.load&&!p.heal;u.run=false}
  }else if(n){
   u.yaw+=clamp(angleGap(Math.atan2(u.x,-u.z),u.yaw)*.29,-.117,.117)
   u.pitch*=.87

@@ -290,6 +290,7 @@ async function buildStage(pool,level,report,practice){
  // Reuse the same wetness field as the ground pass for the footstep mixer.
  let wet
  if(yardVisible){
+ yard.anisotropy=software?1:[2,4,8,12][level]
  const sample=document.createElement('canvas')
  sample.width=1200;sample.height=800
  const ctx=sample.getContext('2d')
@@ -391,34 +392,38 @@ async function buildStage(pool,level,report,practice){
   M.shell.side=T.DoubleSide;M.shell.roughnessNode=float(.83);M.shell.metalnessNode=float(.01);M.glass.roughness=.18;M.glass.metalness=1.25
   const atlas=texture(yard,vec2(positionWorld.x.div(300).add(.5),float(.5).sub(positionWorld.z.div(200))))
   const ns=texture(textures[5]),surf=texture(textures[6]),stone=texture(textures[4])
-  const film=atlas.a.add(surf.a.sub(.5).mul(.41))
-  const softness=fwidth(film).mul(.73).clamp(.036,.21)
+  // Filter subpixel ridges before thresholding. The specular lobe must
+  // widen as a pixel covers more ground, especially at grazing angles.
+  const footprint=length(fwidth(positionWorld.xz))
+  const rangeFade=smoothstep(10,72,length(positionWorld.sub(cameraPosition)))
+  const distanceFade=rangeFade.max(smoothstep(.023,.22,footprint))
+  const film=atlas.a.add(surf.a.sub(.5).mul(mix(.32,.08,distanceFade)))
+  const softness=fwidth(film).mul(.98).add(.057).add(distanceFade.mul(.095)).min(.255)
   const puddle=smoothstep(float(.534).sub(softness),float(.534).add(softness),film)
-  const distanceFade=smoothstep(10,72,length(positionWorld.sub(cameraPosition)))
   let rainGrid=positionWorld.xz.div(1.7),radial=fract(rainGrid).sub(.5)
   const cycle=fract(clock.mul(.64).add(fract(sin(dot(rainGrid.floor(),vec2(37.2,16.7))).mul(4738))))
   const crest=length(radial).sub(cycle.mul(.43))
   let ripple=sin(crest.mul(154)).mul(smoothstep(.015,.083,crest.abs()).oneMinus()).mul(cycle.oneMinus()).mul(.009)
   const fineStone=texture(textures[4],positionWorld.xz.mul(vec2(.652,-.652)).add(.27))
-  const aggregate=fineStone.r.mul(1.14).add(.731)
+  const aggregate=mix(fineStone.r.mul(1.08).add(.748),float(1),distanceFade)
   // The outer damp band darkens porous concrete without mirroring the
   // sky. Only standing water gets a smooth normal and a planar reflection.
   const damp=smoothstep(.32,.565,film)
   const contact=smoothstep(.03,.48,atlas.r)
   const binder=mix(stone.rgb.mul(aggregate),vec3(.77,.407,.051).mul(aggregate),atlas.b)
-  floor.colorNode=binder.mul(atlas.r).mul(float(1).sub(damp.mul(.19)).sub(puddle.mul(.27)))
+  floor.colorNode=binder.mul(atlas.r).mul(float(1).sub(damp.mul(.145)).sub(puddle.mul(.185)))
   floor.aoNode=surf.r.mul(contact.mul(.65).add(.35))
-  floor.normalNode=normalMap(ns,vec2(mix(.565,.076,puddle).mul(distanceFade.mul(.65).oneMinus())))
+  floor.normalNode=normalMap(ns,vec2(mix(.48,.058,puddle).mul(distanceFade.mul(.82).oneMinus())))
   const porous=surf.g.add(fineStone.r.sub(.22).mul(.195)).sub(damp.mul(.12)).clamp(.37,.95)
-  floor.roughnessNode=mix(porous,distanceFade.mul(.115).add(.142),puddle.mul(contact))
+  floor.roughnessNode=mix(porous,distanceFade.mul(.19).add(.198),puddle.mul(contact))
   // Project the plane into the exact frustum that generated the cached reflection,
   // so a pan between reflection frames does not drag the previous frame across the yard.
   const clip=mirrorVP.mul(vec4(positionWorld,1))
   const coord=clip.xy.div(clip.w.max(.001)).mul(vec2(.5,-.5)).add(.5)
   const margin=coord.min(coord.oneMinus())
   const visibility=smoothstep(.004,.047,margin.x.min(margin.y))
-  const reflection=texture(wetRT.texture,coord.add(ns.xy.sub(.5).mul(.054)).add(radial.mul(ripple)))
-  floor.emissiveNode=vec3(1,.371,.107).mul(atlas.g.mul(.344)).mul(aggregate).mul(stone.r.mul(1.78).add(.59)).mul(puddle.mul(.31).oneMinus()).add(lite?vec3(0):reflection.rgb.min(vec3(3.6,2.88,2.2)).mul(puddle).mul(visibility).mul(reflect).mul(atlas.r))
+  const reflection=texture(wetRT.texture,coord.add(ns.xy.sub(.5).mul(.027).add(radial.mul(ripple)).mul(distanceFade.oneMinus())))
+  floor.emissiveNode=vec3(1,.371,.107).mul(atlas.g.mul(.344)).mul(aggregate).mul(stone.r.mul(1.78).add(.59)).mul(puddle.mul(.31).oneMinus()).add(lite?vec3(0):reflection.rgb.min(vec3(3.6,2.88,2.2)).mul(puddle).mul(visibility).mul(distanceFade.mul(.75).oneMinus()).mul(reflect).mul(smoothstep(12,25,cameraPosition.y).oneMinus()).mul(atlas.r))
   // Make large steel sheets vary in world space across repeated UVs.
   const n=normalWorldGeometry.abs(),p=positionWorld.mul(.064)
   let pat=texture(textures[4],p.zy).r.mul(n.x).add(texture(textures[4],p.xy).r.mul(n.z)).add(texture(textures[4],p.xz).r.mul(n.y))
@@ -445,8 +450,8 @@ async function buildStage(pool,level,report,practice){
   const baseSteel=steel.rgb.mul(pat.mul(.89).add(.8)).mul(grain.mul(.43).add(.915))
   M.metal.colorNode=baseSteel.mul(tarnish.oneMinus()).mul(mix(vec3(1),vec3(1.19,.94,.79),oxide))
   const micro=fwidth(steelNormal.xyz).length().mul(.14).min(.16)
-  M.metal.normalNode=normalMap(steelNormal,vec2(distanceFade.mul(.33).oneMinus().mul(.57)))
-  M.metal.roughnessNode=orm.g.max(.38).add(micro).add(oxide.mul(.19)).add(distanceFade.mul(.108)).sub(tarnish.mul(.25)).clamp(.33,.95)
+  M.metal.normalNode=normalMap(steelNormal,vec2(rangeFade.mul(.33).oneMinus().mul(.57)))
+  M.metal.roughnessNode=orm.g.max(.38).add(micro).add(oxide.mul(.19)).add(rangeFade.mul(.108)).sub(tarnish.mul(.25)).clamp(.33,.95)
   M.metal.metalnessNode=orm.b.mul(.77).mul(oxide.mul(.87).oneMinus())
   if(lite){
    M.metal.colorNode=texture(textures[7]).rgb.mul(grain.mul(.43).add(.88))
@@ -809,7 +814,7 @@ async function buildStage(pool,level,report,practice){
   cam.updateProjectionMatrix()
   const moved=play&&(Math.abs(yaw-reflectYaw)>.083||Math.abs(pitch-reflectPitch)>.074||Math.abs(cam.fov-mirror.fov)>2.5)
   const cadence=play?(moved?[1,.074,.049,.032][level]:[1,.19,.12,.071][level])*(busy?1.22:1):.8
-  const updateMirror=yardVisible&&!lite&&!budget.rescue&&(initialized||state.prime)&&cam.position.y>.3&&(!reflectReady||play&&previousView!==id||t-mirrorTime>=cadence)
+  const updateMirror=yardVisible&&cam.position.y<25&&!lite&&!budget.rescue&&(initialized||state.prime)&&cam.position.y>.3&&(!reflectReady||play&&previousView!==id||t-mirrorTime>=cadence)
   if(csm?.camera){
    // During pre-warm the reflection camera can initialize the CSM node
    // first. Keep cascade bounds attached to the actual player's frustum.
@@ -857,12 +862,13 @@ async function buildStage(pool,level,report,practice){
   range?.update()
   if(!practice)updateItems(play,at,items,state.drops,t,state.layout)
   // Also skip IK outside the view on the shadowless path.
-  const trimActors=play&&(lite||busy||budget.rescue)
+  const trimActors=play&&(lite||busy||budget.rescue||!!loc.drop)
   if(trimActors)playerFrustum.setFromProjectionMatrix(projView.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem)
   for(let j=0;j<opponents.length;j++){
    const q=players?.[j]
-   if(trimActors&&q?.id===j&&!q.drop&&(lite||Math.hypot(q.x-at.x,q.z-at.z)>54)){
-    actorHull.center.set(q.x,q.y+.88,q.z)
+   if(trimActors&&q?.id===j&&(q.drop||lite||Math.hypot(q.x-at.x,q.z-at.z)>54)){
+    actorHull.center.set(q.x,q.y+(q.drop?2.9:.88),q.z)
+    actorHull.radius=q.drop?5.4:2.4
     if(!playerFrustum.intersectsSphere(actorHull)){
      opponents[j].update(state,dt,t,true);continue
     }
@@ -913,7 +919,7 @@ async function buildStage(pool,level,report,practice){
   debris.draw(dt,hand,weapon,ads,state.bits||0,state.reload,state.impulse?.age,state.rounds)
   if(flash.intensity>.001)flash.position.copy(debris.tip)
   flash.intensity*=Math.exp(-dt*68)
-  if(cam.position.y<.25){reflectReady=false;reflect.value=0}
+  if(cam.position.y<.25||cam.position.y>=25){reflectReady=false;reflect.value=0}
   // The planar target uses a different depth format. Warm impact
   // geometry on that path too, before its first live shot.
   if(state.prime)debris.prime(true)
@@ -933,7 +939,7 @@ async function buildStage(pool,level,report,practice){
    geo.maskGround(true)
    try{renderer.setRenderTarget(wetRT);renderer.render(scene,mirror)}
    finally{geo.maskGround(false)}
-   reflect.value=.273
+   reflect.value=.236
   }
   renderer.setRenderTarget(rt);renderer.render(scene,cam);initialized=true
   hasGun.value=armed||canopy||showroom||inspect?1:0
@@ -976,6 +982,17 @@ async function buildStage(pool,level,report,practice){
    draw({prime:true,play:true,loc,id:0,players,items:practice?.items??'1'.repeat(loot.length),drops:[],
     yaw:0,pitch:0,ads:0,weapon:loc.weapon,bits:0,loading:0,pace:0,kick:0,sway:0,zone:practice?.zone??{x:0,z:0,r:185}},1/60,0)
    if(yardVisible){
+    // The wing, line segments and first-person risers use independent
+    // pipelines. Submit them before acknowledging the room's ready gate.
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+    // Stay inside the wet-ground pass too. Its depth format needs a
+    // separate set of pipelines when several canopies open in view.
+    const skydiver={...loc,y:18,weapon:3,drop:{stage:3,vx:0,vz:-3,ground:0}}
+    const flight=[skydiver]
+    for(let id=1;id<capacity;id++)flight.push({...skydiver,id,x:loc.x+(id-6)*6,z:loc.z-31,y:13})
+    draw({prime:true,play:true,loc:skydiver,id:0,players:flight,items:'',drops:[],
+     yaw:0,pitch:-.31,ads:0,weapon:3,bits:0,loading:0,pace:0,kick:0,sway:0,zone:{x:0,z:0,r:185}},1/60,.01)
+    report(.79)
     // Prime the opposite side of the hall and each pickup material while the
     // loader is up. Reuse the actual pool rather than temporary preview meshes.
     report(.82)

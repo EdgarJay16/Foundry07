@@ -34,11 +34,17 @@ export function rangeUI(range,L,{lock,leave,settings,changed,weaponLabel}){
  const get=q=>root.querySelector(q)
  const gunName=get('.rangeReport b'),values=root.querySelectorAll('dd'),mods=get('.rangeMods')
  const ammo=get('.rangeAmmo'),count=get('.rangeAmmo b'),reserve=get('.rangeAmmo small'),status=get('.rangeAmmo span')
- let active='',previous=null
+ let active='',previous=null,drawn=null
  function update(locked){
   if(previous!==locked){previous=locked;root.classList.toggle('firing',locked)}
   const i=p.weapon,s=range.scores[i],bits=p.bits
-  const key=[i,bits,range.endless,range.moving,range.armored].join('/')
+  // A frame can arrive much faster than the 30 Hz range simulation.
+  // Avoid DOM writes and recoil/score formatting on identical snapshots.
+  const tenth=Math.ceil(p.load*10)
+  if(drawn&&drawn.i===i&&drawn.bits===bits&&drawn.opts===(+range.endless+2*range.moving+4*range.armored)&&
+   drawn.ammo===p.mags[i]&&drawn.shots===s.shots&&drawn.damage===s.damage&&drawn.hits===s.hits&&drawn.heads===s.heads&&drawn.kills===s.kills&&drawn.melee===p.melee&&drawn.time===p.load)return
+  drawn={i,bits,opts:+range.endless+2*range.moving+4*range.armored,ammo:p.mags[i],shots:s.shots,damage:s.damage,hits:s.hits,heads:s.heads,kills:s.kills,melee:p.melee,time:p.load}
+  const key=[i,bits,p.melee,range.endless,range.moving,range.armored].join('/')
   if(active!==key){
    active=key;gunName.textContent=title(i)
    for(const el of root.querySelectorAll('[data-gun]'))el.setAttribute('aria-pressed',+el.dataset.gun===i)
@@ -58,10 +64,10 @@ export function rangeUI(range,L,{lock,leave,settings,changed,weaponLabel}){
   if(count.textContent!==remaining)count.textContent=remaining
   const info=i===3?'':'/ '+capacity(p)+(range.endless?'':'  ·  ∞')
   if(reserve.textContent!==info)reserve.textContent=info
-  const caption=p.load?L('换弹中 ','Reload ')+p.load.toFixed(1)+' s':title(i)
+  const caption=p.load?L('换弹中 ','Reload ')+(tenth/10).toFixed(1)+' s':title(i)
   if(status.textContent!==caption)status.textContent=caption
   ammo.classList.toggle('isLoading',!!p.load)
-  if(p.load)ammo.style.setProperty('--progress',100*(1-p.load/reloadTime(i,bits))+'%')
+  if(p.load)ammo.style.setProperty('--progress',String(1-p.load/reloadTime(i,bits)))
  }
  function select(i){
   if(range.select(i))changed(false)

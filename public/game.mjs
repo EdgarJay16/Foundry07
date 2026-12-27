@@ -995,7 +995,7 @@ function reticle(p,loc,dt){
  reticleGun=w
  cross.style.setProperty('--gap',(gapBase+moving*unit).toFixed(2)+'px')
 }
-let last=performance.now(),ui=0,focusY,otherSteps={}
+let specRunner=-1,last=performance.now(),ui=0,focusY,otherSteps={}
 function frame(now){
  if(switching||preparing||stageFailed){requestAnimationFrame(frame);return}
  if(!playing&&!replay.active&&window.ready&&now-last<(r.stats.software?31:15.5)){requestAnimationFrame(frame);return}
@@ -1067,6 +1067,7 @@ function frame(now){
   if(!watch&&snapshot.time>0&&debt>0&&(drill?captured():socket?.readyState===1&&now-received<550))advance(loc,u,debt)
   const pace=watch?p.pace:Math.min(1,Math.hypot(loc.vx,loc.vz)/5.07)
   const motionPlayer=players.find(q=>q.id===p.id)
+  specRunner=watch&&!p.ads&&!p.load&&!p.heal&&!p.crouch&&!p.peek&&motionPlayer.speed>(specRunner===p.id ? .73 : .87)?p.id:-1
   const qYaw=watch?motionPlayer.yaw:yaw,qPitch=watch?motionPlayer.pitch:pitch
   const bore=watch?null:shots.aim(yaw,pitch)
   if(!watch)moveCone=movementSpread(p.weapon,moveCone,clamp(Math.hypot(loc.vx,loc.vz)/7.6,0,1),dt)
@@ -1080,8 +1081,10 @@ function frame(now){
   postureSound(aim,loc.crouch,watch||!!(p.drop||p.load||p.heal||loc.climb||bag.visible))
   const impulse=shots.pose(aim,reduced.matches)
   wounded=Math.max(0,wounded-dt*.98);hurt*=Math.exp(-dt*3.5)
-  focusY=focusY===undefined||Math.abs(focusY-loc.y)>1?loc.y:mix(focusY,loc.y,1-Math.exp(-dt*21))
-  let reload=p.load?clamp(1-(p.load-since)/reloadTime(p.weapon,p.bits),0,1):0
+  // Follow the predicted fall directly. A one-metre snap threshold used
+  // to reset the camera's smoothing repeatedly at terminal velocity.
+  focusY=loc.drop||focusY===undefined||Math.abs(focusY-loc.y)>1?loc.y:mix(focusY,loc.y,1-Math.exp(-dt*21))
+  let reload=p.load?clamp(1-(p.load-(drill?(captured()?debt:0):since))/reloadTime(p.weapon,p.bits),0,1):0
   const useDuration=p.heal>0?useDisplay(p.use)?.duration||0:0
   const useProgress=useDuration?clamp(1-(p.heal-since)/useDuration,0,1):0
   const loading=Math.sin(Math.PI*(reload||useProgress))
@@ -1092,7 +1095,7 @@ function frame(now){
   state={play:true,inspectAt,emptyReload:p.load>0&&rounds===0,reduced:reduced.matches,bob,tilt:config.tilt,spectating:watch,rounds,layout:drill?loot:lootFor(snapshot.seed),look:p.look,locale:L,melee:drill?career.melee:p.melee??(watch?0:career.melee),
    use:p.use||'',useProgress,useDuration,
    showParts:!drill&&!watch&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&aim<.24&&!p.drop&&p.weapon!==3&&snapshot.bag.length<bagCap,
-   needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,bore,impulse,kick:0,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:clamp(1-(now-equipAt)/243,0,1),run:watch?(!p.ads&&!p.load&&!p.crouch&&!p.peek&&p.speed>.82):u.run&&!u.fire,reload,healing:p.heal>0}
+   needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,bore,impulse,kick:0,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:clamp(1-(now-equipAt)/243,0,1),run:watch?specRunner===p.id:u.run&&!u.fire,reload,healing:p.heal>0}
   lastCombat=state
   reticle(p,loc,dt)
   if(station)station.update(captured())

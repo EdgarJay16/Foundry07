@@ -49,10 +49,13 @@ def derive(stem):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--yard', action='store_true')
     args = parser.parse_args()
+    if args.yard:
+        sources = ['yard']
     out.mkdir(exist_ok=True)
     with ThreadPoolExecutor(max_workers=3) as workers:
         rows = list(workers.map(derive,sources))
     original, stream, errors = zip(*rows)
     print('Full resolution:',sum(original),'->',sum(stream),'bytes, worst channel RMS',round(max(errors),2))
-    assert sum(stream)<sum(original)*.55
+    if not args.yard:assert sum(stream)<sum(original)*.55

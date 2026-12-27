@@ -40,7 +40,7 @@ const neutral=[
  [0,.232,-.152,-.325,-.318,.073,-.007],
  [0,.246,-.178,-.352,-.427,.05,.164],
  [0,.271,-.194,-.369,-.286,.071,.311],
- [0,.282,-.188,-.369,-.298,.063,.365]
+ [0,.265,-.154,-.392,-.261,.036,.212]
 ]
 const forward=[
  [.033,.036,-.003,.018,.154,-.174,-.148],
@@ -69,7 +69,20 @@ function track(data,skin){
    a*weight[skin],b*roll[skin],c*peak
  ]),[end,0,0,0,0,0,0]]
 }
-const variants=neutral.map((_,skin)=>[track(forward,skin),track(returnStroke,skin)])
+// The toy hits with its end cap. Lift the elbow and drive down, then
+// let the vinyl spring back before settling into the same grip.
+const bonk=[
+ [.038,.019,.032,.017,.19,-.067,-.088],
+ [.081,-.034,.047,-.076,-.19,.164,.125],
+ [.127,-.135,-.013,-.166,-.823,.475,.29],
+ [.157,-.15,-.048,-.172,-.95,.53,.34],
+ [.227,-.087,.004,-.112,-.41,.268,.155],
+ [.318,-.017,-.015,-.029,-.15,.103,.082],
+ [.409,.004,.002,.004,.03,.016,.012]
+]
+const variants=neutral.map((_,skin)=>skin===3?
+ [track(bonk,skin),track(bonk.map(([t,x,y,z,a,b,c])=>[t,x*.78,y*.88,z,a,-b*.56,-c*.8]),skin)]:
+ [track(forward,skin),track(returnStroke,skin)])
 const zero=[0,0,0,0,0,0,0]
 const result=zero.slice()
 export function actionSample(skin,time,back){
@@ -90,9 +103,9 @@ export function actionSample(skin,time,back){
 function compress(gun,far,age){
  const pad=cache.get(gun)?.heads[+far]
  if(!pad)return
- const since=age-.104
+ const since=age-.115
  const ring=since>0&&since<.31?Math.sin(48*since)*Math.exp(-15*since):0
- pad.scale.set(1+.082*ring,1-.102*ring,1+.046*ring)
+ pad.scale.set(1-.164*ring,1+.087*ring,1+.083*ring)
  pad.rotation.z=.14*ring
  pad.position.y=.229-.0036*ring
 }
@@ -104,6 +117,7 @@ const orient=(x,y,z)=>angle.setFromEuler(euler.set(x,y,z,'YXZ'))
 const seat=orient(.301,-.204,-.028).clone()
 const axis=new T.Vector3(-.021,.018,-.095).normalize().applyQuaternion(seat)
 export const palmSeat=new T.Vector3(.054,-.021,.107).applyQuaternion(seat)
+const hammerSeat=palmSeat.clone().add(new T.Vector3(.006,.004,.009))
 const heading=new T.Vector3(),side=new T.Vector3(),offset=new T.Vector3()
 const top=new T.Vector3(0,1,0)
 export function alignGrip(hand,forearm,rotation){
@@ -115,11 +129,13 @@ export function alignGrip(hand,forearm,rotation){
  const gun=hand.prop
  gun.quaternion.setFromUnitVectors(axis,heading)
  gun.quaternion.premultiply(angle.setFromAxisAngle(heading,hand.roll))
- gun.position.copy(hand.wrist).sub(offset.copy(palmSeat).applyQuaternion(gun.quaternion))
+ gun.position.copy(hand.wrist).sub(offset.copy(hand.hammer?hammerSeat:palmSeat).applyQuaternion(gun.quaternion))
  rotation.copy(gun.quaternion).multiply(seat)
 }
 export function wield(gun,skin,elapsed,back,state,pose,tuck,inspect,hand){
- selectMelee(gun,skin)
+ const prop=selectMelee(gun,skin)
+ hand.hammer=skin===3
+ if(hand.hammer)prop.rotation.y=1.11
  const [,x,y,z,a,b,c]=neutral[skin]
  const [,dx,dy,dz,da,db,dc]=actionSample(skin,elapsed,back)
  const lower=Math.max(state.swap||0,state.healing?state.loading:0)
@@ -154,11 +170,12 @@ const handles=[
  [.144,1.166,-.477,-.05,-.594,-.154,.71],
  [.076,1.208,-.449,-.409,-.244,-.529,.786],
  [.161,1.148,-.457,.03,.415,-.17,-.27],
- [.151,1.151,-.465,.04,.229,-.15,-.05]
+ [.196,1.108,-.434,-.23,.22,-.192,-.05]
 ]
 export function carryMelee(gun,skin,age,back,portrait,tilt,hand,body){
  const far=!portrait
- selectMelee(gun,skin,far)
+ const prop=selectMelee(gun,skin,far)
+ if(skin===3)prop.rotation.y=portrait?.83:1.32
  const [,x,y,z,a,b,c]=actionSample(skin,age,back)
  hand.show=portrait
  hand.both=portrait&&skin===1

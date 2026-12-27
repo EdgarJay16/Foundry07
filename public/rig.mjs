@@ -958,8 +958,8 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
    const across=q.lateral||0,forward=q.forward??1,wide=Math.abs(across)
    let p=V(s*(.143+(.032+wide*.051)*stride+.05*crouch)-u*.128*stride*across,
     .109+raise,.015+u*.302*stride*forward+.13*s*(1-stride)+.062*s*wide*stride)
-   let world=root.localToWorld(p),f=floor(world.x,world.z,q.y+.01)
-   if(!airborne)world.y+=clamp(f-q.y,-.164,.22)
+   const world=root.localToWorld(p)
+   if(!airborne)world.y+=clamp(floor(world.x,world.z,q.y+.01)-q.y,-.164,.22)
    const pole=root.localToWorld(V(s*(.173+.092*crouch),.49,-.57))
    const pitch=(-u*.19*stride*forward+.21*raise)*smooth(0,.062,raise)
    const rot=root.quaternion.clone().multiply(turn(pitch,-.087*s-.152*across*stride))

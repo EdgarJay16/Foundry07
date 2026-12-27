@@ -220,7 +220,11 @@ export function finishSeries(room,arena,career,abandoned=false){
   const win=!abandoned&&p.id===room.winner
   const forfeited=abandoned||(!p.ws&&p.hp>0&&!win)
   const valid=!forfeited&&active(p)&&(p.line.active>=5||p.line.kills>0||p.damage>0)
-  return {id:p.account,...p.line,deaths:p.line.deaths+(forfeited&&p.hp>0?1:0),valid,win}
+  // Freeze survival on elimination. Spectating and subsequent rounds
+  // must never add time, and a forfeit cannot mint a full long-series award.
+  const survival=Math.max(0,Math.floor(p.survival)||0)
+  const target=arena==='train'?(room.forfeit==null?room.target||1:1):undefined
+  return {id:p.account,...p.line,survival,target,deaths:p.line.deaths+(forfeited&&p.hp>0?1:0),valid,win}
  })
  career.settle({series,entries,arena,human,at:Date.now()})
 }

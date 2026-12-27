@@ -1,11 +1,12 @@
 """Bake local contact darkening, asphalt repairs and fixture irradiance in the XZ plane."""
 import devcache
-import subprocess,json
+import subprocess,json,os,sys
 from PIL import Image,ImageDraw,ImageFilter
 import numpy as np
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-data=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {blocks,lamps} from './public/world.mjs';console.log(JSON.stringify({blocks,lamps}))"],cwd=root))
+# Always bake the production Foundry layout, even from a school/train test shell.
+data=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {blocks,lamps} from './public/world.mjs';console.log(JSON.stringify({blocks,lamps}))"],cwd=root,env={**os.environ,'F07_MAP':'foundry'}))
 s=12
 size=(300*s,200*s)
 mask=Image.new('L',size);pat=Image.new('L',size)
@@ -72,7 +73,11 @@ for _ in range(124):
             pen.line((a[j],b[j],a[j+1],b[j+1]),130,2)
 scuffs=np.asarray(wear.filter(ImageFilter.GaussianBlur(.81))) * np.float32(1/255)
 erosion=(1-scuffs*(.38+.32*f(1430)))*(.86+f(811)*.23)
-dry=ao*(.47+f(56)*.29+wet*.55)*erosion
+# The red channel also modulates the albedo. Preserve indirect light under
+# projecting edges; AO should not punch opaque holes into the floor.
+dry=np.maximum(.36,(.27+.73*np.clip(ao,0,1))*(.52+f(56)*.24+wet*.47)*erosion)
 pool=l*ao*(.28+.54*erosion+.15*f(130))
-arr=np.stack([(np.clip(v,0,1)*255).astype('uint8') for v in (dry,pool,paint,wet*.99+.009*erosion)],-1)
+arr=np.stack([(np.clip(v,0,1)*255).astype('uint8') for v in (dry,pool,paint,wet*.95+.029*erosion)],-1)
 Image.fromarray(arr).save(root/'public/assets/yard.png')
+# The browser prefers this packed variant on medium and high presets.
+subprocess.run([sys.executable,root/'tools/stream-textures.py','--yard'],check=True)

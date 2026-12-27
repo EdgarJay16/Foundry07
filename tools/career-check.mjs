@@ -11,8 +11,30 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {openStore} from '../ws/career-store.mjs'
 import {WebSocket} from '../ws/wrapper.mjs'
 import {recordDeath,beginSeries,finishSeries,recordActivity} from '../ws/career.mjs'
-import {badges,goods,levelAt,threshold} from '../public/career-catalog.mjs'
+import {badges,goods,levelAt,threshold,estimateReward} from '../public/career-catalog.mjs'
 import {normalizeLook} from '../public/outfit.mjs'
+
+const pay=(arena,survival,kills,won=false,target)=>estimateReward(true,true,won,{arena,survival,kills,target}).coins
+assert.equal(pay('foundry',9,0),12)
+assert.equal(pay('foundry',10,0),13)
+assert.equal(pay('foundry',10,1),18)
+assert.equal(pay('foundry',420,11,true),119)
+assert.equal(pay('school',8,1),18)
+assert.equal(pay('school',999,9,true),69)
+assert.deepEqual(estimateReward(false,true,true,{arena:'train',target:30}),{xp:0,coins:0})
+for(const [target,amount] of [[1,12],[10,84],[30,210]]){
+ assert.equal(pay('train',5,0,false,target),amount)
+ assert.equal(pay('train',555,30,true,target),amount)
+ const p={id:0,account:1,hp:100,ws:true},q={id:1,account:2,hp:100}
+ const duel={players:[p,q],winner:0,target,forfeit:1}
+ beginSeries(duel)
+ for(const actor of duel.players){actor.ws=true;recordActivity(duel,actor,{x:1,z:0},8)}
+ q.ws=null
+ finishSeries(duel,'train',{settle:({entries})=>{
+  assert.equal(entries[0].target,1)
+  assert(!entries[1].valid)
+ }})
+}
 
 const directory=mkdtempSync(join(tmpdir(),'f07-career-'))
 const pass=randomBytes(18).toString('hex')
@@ -29,7 +51,7 @@ assert.equal(api('badge',{index:5}).error,'locked')
 assert.equal(api('equip',{item:'dusk'}).error,'locked')
 for(const item of goods)if(item[4])assert.equal(normalizeLook(item[4]+'00444'),item[4]+'00444')
 for(const [lv] of badges)assert.equal(levelAt(threshold(lv)),lv)
-const alice={id:0,account:1,ws:true},bob={id:1,account:2,ws:true},bot={bot:true,id:2}
+const alice={id:0,account:1,ws:true,survival:160},bob={id:1,account:2,ws:true},bot={bot:true,id:2}
 const room={players:[alice,bob,bot],winner:0}
 let match
 const capture={settle:m=>{match=m}}
@@ -64,6 +86,7 @@ for(const playing of [false,true]){
  assert.deepEqual(match.entries.map(e=>e.id),[1])
 }
 room.players=[alice,bot]
+alice.survival=240
 beginSeries(room)
 recordActivity(room,alice,{x:1,z:0},7)
 recordDeath(room,alice,bot)
@@ -78,10 +101,31 @@ const pending=new DatabaseSync(join(restore,'career.sqlite'))
 // Simulate a restart after recording intent but before crediting a result.
 const missed={...match,series:'synthetic',at:Date.now()}
 pending.prepare('INSERT INTO inbox VALUES(?,?)').run(missed.series,JSON.stringify(missed))
+pending.exec('DROP TABLE login_sessions; DROP TABLE player_settings')
 pending.close()
 store=openStore(restore)
+const original=new DatabaseSync(join(restore,'career.before-settings.sqlite'),{readOnly:true})
+assert.equal(original.prepare('SELECT coins FROM operators WHERE id=1').get().coins,62)
+assert.equal(original.prepare('SELECT count(*) AS n FROM inbox').get().n,1)
+original.close()
 assert.equal(api('login',{name:'echo',pass}).profile.coins,76)
 assert.deepEqual(store.settle(missed),[])
+// Crediting an actual series exercises the full path from counters to both wallets.
+const duel={players:[alice,bob],winner:0,forfeit:null}
+let elapsed=0,paid=0
+for(const [target,coins] of [[1,12],[10,84],[30,210]]){
+ duel.target=target
+ beginSeries(duel)
+ for(const p of duel.players)recordActivity(duel,p,{x:1,z:0},9)
+ for(let i=0;i<target;i++)recordDeath(duel,bob,alice)
+ finishSeries(duel,'train',capture)
+ match.at=Date.now()+(++elapsed)*61000
+ const rewards=store.settle(match)
+ assert.deepEqual(rewards.map(r=>r.coins),[coins,coins])
+ assert.deepEqual(store.settle(match),[])
+ paid+=coins
+ assert.equal(api('profile').profile.coins,76+paid)
+}
 store.close()
 store=openStore(local)
 assert.equal(api('login',{name:'echo',pass}).profile.coins,62)

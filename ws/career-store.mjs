@@ -35,6 +35,17 @@ export function openStore(directory){
  if((directory+sep).toLowerCase().startsWith((pub+sep).toLowerCase()))throw Error('Private directory required')
  const file=join(directory,'career.sqlite'),db=new sqlite.DatabaseSync(file)
  if(db.prepare('PRAGMA user_version').get().user_version>1)throw Error('Unsupported career schema')
+ // Keep a consistent pre-upgrade copy on the host when adding persistent
+ // preferences/sessions to a populated v1 database. Never copy a live WAL by hand.
+ const hasTable=name=>db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)
+ if(hasTable('operators')&&!hasTable('login_sessions')){
+  const prior=join(directory,'career.before-settings.sqlite')
+  if(!existsSync(prior)){
+   const next=prior+'.'+crypto.randomBytes(4).toString('hex')+'.next'
+   db.prepare('VACUUM INTO ?').run(next)
+   renameSync(next,prior)
+  }
+ }
  db.exec(`PRAGMA journal_mode=WAL;
  PRAGMA synchronous=FULL;
  PRAGMA foreign_keys=ON;
@@ -199,7 +210,8 @@ export function openStore(directory){
     const id=e.id
     if(one('SELECT 1 FROM record WHERE who=? AND series=?',id,series))continue
     const recent=one('SELECT COUNT(*) n FROM record WHERE who=? AND at>? AND xp>0',id,at-60000).n
-    const {xp,coins}=estimateReward(e.valid&&recent<3,human,e.win)
+    const {xp,coins}=estimateReward(e.valid&&recent<3,human,e.win,
+     e.survival==null?null:{arena,survival:e.survival,kills:e.kills,target:e.target})
     run('INSERT INTO record VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',id,series,arena,at,e.kills,e.deaths,e.pvpKills,e.pvpDeaths,e.aiDeaths,+e.win,+human,xp,coins)
     run('UPDATE operators SET xp=xp+?,coins=coins+? WHERE id=?',xp,coins,id)
     result.push({id,xp,coins})

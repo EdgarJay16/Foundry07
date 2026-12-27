@@ -57,16 +57,20 @@ if __name__=='__main__':
     assert prior.resolve()!=OUT.parent.resolve()
     steps={'metal':[0,1,1.99,3,4,5.99],'stone':[.008,1.931,3.79,5.80,1.933,.009],'splash':[0,.99,1.99,2.99,4.001,4.99]}
     start={'pistol':.049,'pdw':.004,'blade':.823,'katana':.281,'pan':.014,'bolt':1.532,'release':1.91,'seat':1.785,'hit':.006}
-    shift={'blade':1.29,'katana':1.19,'seat':1.098,'hammer':1.22,'release':1.08,'stone':1.1,'pdw':1.12,'heavy':.94,'pan':1.13}
+    shift={'blade':1.29,'katana':1.19,'seat':1.098,'release':1.08,'stone':1.1,'pdw':1.12,'heavy':.94,'pan':1.13}
     # Start the secondary plate clasp and seat behind the primary attack.
     second={'plate':('seat',.051,.09,.29),'bolt':('bolt',1.026,0,.33),'release':('release',.302,.065,.25),
-            'pan':('knife',.822,0,.31),'hammer':('knife',.813,0,.32),'katana':('knife',.861,0,.24)}
+            'pan':('knife',.822,0,.31),'katana':('knife',.861,0,.24)}
     banks=[k for k in SHOTS if k!='quiet']+list(steps)+['bolt','release','seat','blade','katana','pan','hammer','plate','kill','hit']
     if '--melee' in sys.argv:banks=['blade','katana','pan','hammer']
     for k in banks:
+        if k=='hammer':
+            from toy_hammer import bake
+            bake()
+            continue
         raw,rate=read(source/(('knife' if k=='blade' else k)+'.wav'))
         for i in range(1 if k=='hit' else variations(k)):
-            orig='blade' if k in ['pan','hammer','katana'] else k
+            orig='blade' if k in ['pan','katana'] else k
             name='hit.wav' if k=='hit' else 'field/'+orig+str(i)+'.wav'
             old,f=read(prior/name)
             assert f==RATE
@@ -78,8 +82,8 @@ if __name__=='__main__':
             body=render_take(raw,rate,offset,n,pitch,low,[0,.18,-.07,.08,.09,.15][i],33 if k in SHOTS else 60)
             # The right palm reaches its strike at ~105 ms, not frame zero.
             # Keep the original sleeve motion audible through anticipation.
-            if k in ('hammer','pan'):
-                hold=round((.094 if k=='hammer' else .103)*RATE)
+            if k=='pan':
+                hold=round(.103*RATE)
                 body=np.pad(body[:-hold],(hold,0))
                 body[hold:hold+48]*=np.linspace(0.,1.,48)
             dry=.41 if k in SHOTS else (.19 if k in second else .28)
@@ -103,10 +107,10 @@ if __name__=='__main__':
                 spectrum=sum(gain*np.exp(-.5*(np.log2(bins/f0)/.47)**2) for f0,gain in contour[k])
                 mix=np.fft.irfft(np.fft.rfft(mix,2*n)*10**(spectrum/20))[:n]
             level=min(-16.6,max(-21.7,db(old)))
-            if k in ['katana','blade','pan','hammer']:level=-19
+            if k in ['katana','blade','pan']:level=-19
             if k=='plate':level=-22.1
             data=master(mix,level,k)
-            if k in ('blade','katana','pan','hammer'):
+            if k in ('blade','katana','pan'):
                 block=RATE//100
                 rms=np.std(data[:n//block*block].reshape(-1,block),axis=1)
                 assert 8<=np.argmax(rms)<=15,(k,i,np.argmax(rms))

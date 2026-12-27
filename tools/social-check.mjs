@@ -268,7 +268,7 @@ async function playRoster(host,members,cookies,code){
    assert.equal(diff('wins'),Number(won))
    assert.equal(diff('kills'),p.kills)
    assert.equal(diff('pvpKills'),p.kills)
-   const earned=estimateReward(true,true,won)
+   const earned=estimateReward(true,true,won,{arena:'foundry',kills:p.kills,survival:s.standings.find(e=>e.id===s.id).survival})
    assert.equal(diff('coins'),earned.coins)
    assert.equal(diff('xp'),earned.xp)
    assert.equal(ws.events.filter(e=>e.event==='awarded').length,1)
