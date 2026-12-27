@@ -113,15 +113,27 @@ try{
  })
  const t0=Date.now()
  let next=0,last=-1,check=0,finished=false
+ // The previous HUD may still be mounted under a kill replay. Hidden
+ // choices do not receive keyboard input. Re-check after taking the shot.
+ const state=()=>p.evaluate(()=>({
+  stage:qa.stage,end:!!document.querySelector('#again')?.offsetWidth,
+  draft:document.body.dataset.shot!=='replay'&&!!document.querySelector('#expDraft .perk')?.offsetWidth
+ }))
  const photo=name=>p.screenshot({path:join(dest,map+'-'+name+'.jpg'),quality:90})
  for(;;){
   const elapsed=(Date.now()-t0)*.001
   assert(elapsed<1395/pace+12,'match took too long')
-  const {stage,draft,end}=await p.evaluate(()=>({stage:qa.stage,draft:!!document.querySelector('#expDraft .perk'),end:!!document.querySelector('#again')?.offsetWidth}))
+  const {stage,draft,end}=await state()
   if(!end&&stage&&stage!==last&&draft){
    await photo('phase'+stage)
+   const fresh=await state()
+   if(!fresh.draft||fresh.stage!==stage)continue
    await p.keyboard.press(String(7+(stage%3)))
-   await p.waitForFunction(()=>!document.querySelector('#expDraft .perk'),null,{timeout:4200})
+   await p.waitForFunction(()=>!document.querySelector('#expDraft .perk')||document.body.dataset.shot==='replay',null,{timeout:4200})
+   if(await p.evaluate(()=>document.body.dataset.shot==='replay')){
+    await p.waitForFunction(()=>document.body.dataset.shot!=='replay',null,{timeout:8000})
+    if((await state()).draft)continue
+   }
    last=stage;check++
   }
   if(elapsed>=next||end||seconds&&elapsed>=seconds){
