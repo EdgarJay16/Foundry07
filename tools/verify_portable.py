@@ -40,7 +40,7 @@ def dependencies(expected,table,head):
     assert 'rel="stylesheet"' not in head and 'type="importmap"' not in head
     for style in ('design','customize','operations','base'):
         assert f'<style data-style="{style}.css">' in head,style
-    required={'base.mp3','base-hangar.jpg','melee.png','fittings.png','sectors.jpg','rack.png','front.png','yard.png','sky.jpg','pane.png','campus-day.jpg','halo.png','vapor.png'}
+    required={'base.mp3','base-hangar.jpg','melee.png','fittings.png','sectors.jpg','rack.png','front.png','yard.png','sky.jpg','estuary.jpg','starbay.jpg','pane.png','campus-day.jpg','halo.png','vapor.png'}
     required.update(f'{kind}{n}.png' for kind in 'cnm' for n in (0,1,2,4,5,6))
     required.update(f'{n}.glb' for n in [*range(8),'sleeves','crew','cargo'])
     required.update(f'{n}-far.glb' for n in (0,1,2,4,5,6))
@@ -50,7 +50,7 @@ def dependencies(expected,table,head):
         required.update(f'field/{key}{i}.wav' for i in range(count))
     assert required<=expected.keys(),required-expected.keys()
     for name in ('game','base-stage','melee','weapon-actions','bow','controls','render','navigation','world','portable','portable-core','arena','campus',
-                 'campus-render','train','operations','postcards','preferences','fittings','fitting-sheet','sound','acoustics','wire','backpack'):
+                 'district-render','midway','midway-kit','park-paving','park-zones','plaza','beacon','panels','ridgeline','pumpworks','campus-render','train','operations','postcards','preferences','fittings','fitting-sheet','sound','acoustics','wire','backpack'):
         assert table.get(name+'.mjs'),name
     for name,src in table.items():
         for match in re.finditer(r"""(?:from\s*|import\s*\(?\s*)['"]f07/([^'"]+)['"]""",src):

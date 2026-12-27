@@ -1,3 +1,4 @@
+import {galleryWidth,galleryHeight} from './park-zones.mjs'
 // Horizontal coordinates in metres. Visual trim is generated from these same
 // solids. Keep the objective pads and their approach stairs clear of spawns.
 export function district(coop){
@@ -6,7 +7,7 @@ export function district(coop){
   [0,-33,'进水口','Intake'],[0,33,'船坞','Docks']
  ]:[
   [-33,-27,'旋木广场','Carousel'],[33,27,'糖果街','Candy Lane'],
-  [0,0,'摩天轮','Sky Wheel'],[33,-27,'星光剧场','Starlight'],[-33,27,'飞车站','Coaster']
+  [0,0,'摩天轮','Sky Wheel'],[33,-27,'星光剧场','Starlight'],[-33,27,'飞车站','Speedway']
  ]
  const sites=coop?[[0,48],[4,49],[-4,49],[0,51],[-54,-44],[54,-44],[54,44],[-54,44],[0,-49],[59,0],[-59,0],[29,-49]]:
   [[-60,42],[0,-51],[60,42],[-60,-42],[0,51],[60,-42],[-64,0],[64,0]]
@@ -14,6 +15,12 @@ export function district(coop){
  const views=coop?[[8,9,47,-.16,-.13],[0,2.3,21,0,.09],[-50,4,24,.92,-.04],[34,8,39,-.78,-.12]]:
  [[-15,6,51,.26,.193],[3,2,24,-.13,.29],[-32,3,-14,-.73,.11],[34,4,45,.35,.035]]
  return {width:coop?64:70,depth:56,points,spawns,views}
+}
+// Shared centreline keeps the distant roll attached to the visible train.
+// The renderer and the mixer both use seconds from the performance clock.
+export function coasterPoint(a,offset=0){
+ const radius=1+.031*Math.sin(7*a)
+ return {x:(99*radius+offset)*Math.sin(a),y:14+6*Math.cos(7*a)+4*Math.sin(11*a),z:(84*radius+offset)*Math.cos(a)}
 }
 export function buildDistrict(coop,{box,stair,drop,blocked}){
  const {width:w,depth:d,points}=district(coop)
@@ -57,7 +64,9 @@ export function buildDistrict(coop,{box,stair,drop,blocked}){
    deck(0,s*27,19,10,s)
    deck(s*34,0,10,14,-s)
    for(const a of [-1,1]){
-    solid(s*46,a*28,10,10,6,'pavilion','concrete')
+    const wing=(10-galleryWidth)/2
+    solid(s*46,a*28,10,10,6-galleryHeight,'pavilion','concrete',galleryHeight)
+    for(const j of [-1,1])solid(s*46,a*28+j*(galleryWidth+wing)*.5,10,wing,galleryHeight,'stall','concrete')
     solid(s*18,a*18,5,12,4.6,'relay')
     solid(s*25,a*40,12,5,3,'cargo')
     solid(s*54,a*11,6,4,1.4,'crate')

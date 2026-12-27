@@ -5,6 +5,10 @@ import {join} from 'node:path'
 import assert from 'node:assert/strict'
 const options=process.argv.slice(2),finish=options.includes('--finish')
 let host=await testHost(false,!options.includes('--cloud'))
+if(options.includes('--cloud')&&options.includes('--play')&&!finish){
+ // Keep the input test on real wall time, including the first perk choice.
+ host.env.F07_TEST_SPEED='1';host=await host.restart()
+}
 if(finish){
  assert(!options.includes('--cloud'))
  host.env.F07_TEST_SPEED='30';host=await host.restart()
@@ -62,9 +66,22 @@ try{
     await p.waitForSelector('#expHUD .perk',{timeout:8000})
     await shot(map+'-live')
     console.log(await p.innerText('#expHUD'))
+    const separated=()=>p.evaluate(()=>{
+     const title=document.querySelector('#expStatus .objective')
+     const message=document.querySelector('#message')
+     return !message.offsetHeight||title.getBoundingClientRect().bottom<message.getBoundingClientRect().top
+    })
+    assert(await separated(),'Objective and deployment notice overlap')
+    assert.equal(await p.locator('#expDraft .perk').count(),3)
     await p.keyboard.press('8')
     await p.waitForSelector('#expHUD .installed',{timeout:4500})
     await shot(map+'-picked')
+    assert(await separated(),'HUD and prompt collide')
+    await p.keyboard.down('m')
+    await p.waitForSelector('#expHUD[hidden]',{state:'attached',timeout:3000})
+    await shot(map+'-map')
+    await p.keyboard.up('m')
+    await p.waitForSelector('#expHUD .installed',{timeout:3000})
    }else await shot('school-live')
    if(map==='tide'){
     await p.waitForTimeout(3300)

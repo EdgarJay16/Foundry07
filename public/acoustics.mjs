@@ -1,4 +1,5 @@
 // Geometry-independent mixing calculations. Distances and heights are in metres.
+import {quarter,promenade,underArch} from './park-zones.mjs'
 const sat=x=>Math.max(0,Math.min(1,x))
 export const reports=['rifle','smg','pistol','blade','carbine','scatter','single','belt','pdw','heavy','twin','revolver']
 export const strides=['metal','stone','splash','tile','grate','roof']
@@ -52,7 +53,7 @@ export function transmission(ear,source,kind,school,trace){
 }
 // Resolve at heel contact, never per rendered frame. Use the same footprint
 // as movement, so a boot straddling a stair edge hears the supporting tread.
-export function tread(p,contacts,train,school,practice,wet){
+export function tread(p,contacts,train,school,practice,wet,arena){
  if(practice)return 'stone'
  if(school)return 'tile'
  let support,best=.185
@@ -67,6 +68,10 @@ export function tread(p,contacts,train,school,practice,wet){
   if(['iron','panel','steel','rust','plate'].includes(support.mat)||support.tag==='car')return 'metal'
   if(support.mat==='crete'||support.mat==='concrete')return 'stone'
  }
+ if(Math.abs(p.y)<.1){
+  if(arena==='relay')return !promenade(p.x,p.z)&&quarter(p.x,p.z)===1?'stone':'tile'
+  if(arena==='tide')return Math.abs(Math.abs(p.x)-27)<.22?'grate':'stone'
+ }
  if(p.y<-.28)return 'stone'
  if(p.y>.17)return 'metal'
  return wet?.[4*(Math.floor(4*(p.x+150))+1200*Math.floor(4*(p.z+100)))+3]>135?'splash':'stone'
@@ -80,7 +85,21 @@ export function stepMix(surface,q,local,phase,landing=false){
  const pitch=(landing?.874:.923+pace*.092-.023*duck)*(1+sign*.027)
  return {key,level,pitch,pan:sign*(.095+.059*pace),kit:level*(.087+speed*.156)*(1-.47*duck),kitDelay:.03+.047*(1-pace)}
 }
-export function roomAt(p,school,shops,trace,train=false){
+export function roomAt(p,school,shops,trace,train=false,arena){
+ if(arena==='relay'){
+  // Open midway, with a short local return from the shuttered booths.
+  const kiosk=sat((15-Math.abs(Math.abs(p.x)-46))/8)*sat((13-Math.abs(Math.abs(p.z)-28))/6)
+  const hub=sat(1-Math.hypot(p.x,p.z)/24)
+  const passage=underArch(p.x,p.y||0,p.z)
+  return {inside:Math.max(kiosk*.17,passage),duct:0,late:.042+.041*kiosk+.045*passage,early:.04+.053*kiosk+.078*passage,distant:.071-.055*passage,
+   levels:{draught:.135-.081*passage,rolling:.165-.084*passage,roomtone:.057+.09*passage,duct:.035+.133*hub,vapor:.016,buzz:.064+.031*kiosk}}
+ }
+ if(arena==='tide'){
+  const inside=sat((28-Math.abs(p.x))/7)*sat((20-Math.abs(p.z))/6)
+  const locks=sat((Math.max(Math.abs(p.z)/56,Math.abs(p.x)/64)-.36)*1.64)
+  return {inside,duct:0,late:.075+.126*inside,early:.036+.102*inside,distant:.101-.079*inside,
+   levels:{draught:.171-.11*inside,surf:.077+.23*locks,roomtone:.089+.118*inside,duct:.213,vapor:.153,buzz:.059}}
+ }
  if(train){
   // The bridge runs under the carriage. Fade from the closed cabin to
   // the rushing roof on the stairs without restarting a single source.

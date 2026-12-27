@@ -3,11 +3,14 @@ import * as T from 'three/webgpu'
 // Decoded maps live across matches. Three's sampler copies subscribe to
 // texture disposal, retaining their node graphs after a stage is evicted.
 // Record only subscriptions created synchronously by this stage's draws.
+// Our vendored three.webgpu Sampler keeps one private #dropTexture callback
+// per instance (including clones), so removal uses the original identity.
+// Keep each pair once here as well, even when a sampler alternates targets.
 let active=null
 class AtlasTexture extends T.Texture{
  addEventListener(type,listener){
   if(type==='dispose'&&active?.maps.has(this)&&!this.hasEventListener(type,listener)){
-   active.hooks.push(this,listener)
+   active.hooks.get(this).add(listener)
   }
   super.addEventListener(type,listener)
  }
@@ -59,7 +62,9 @@ export function mapBindings(renderer,textures,probe){
  // The probe was already initialized by PMREMGenerator. Calling
  // initTexture on an existing render target would recreate its storage.
  if(probe instanceof AtlasTexture&&probe.isPMREMTexture)maps.add(probe)
- const hooks=[],scope={maps,hooks}
+ const hooks=new Map()
+ for(const map of maps)hooks.set(map,new Set())
+ const scope={maps,hooks}
  return {
   draw(fn,state,dt,t){
    const previous=active
@@ -67,8 +72,8 @@ export function mapBindings(renderer,textures,probe){
    try{return fn(state,dt,t)}finally{active=previous}
   },
   dispose(){
-   for(let i=0;i<hooks.length;i+=2)hooks[i].removeEventListener('dispose',hooks[i+1])
-   hooks.length=0;maps.clear()
+   for(const [map,set] of hooks)for(const listener of set)map.removeEventListener('dispose',listener)
+   hooks.clear();maps.clear()
   }
  }
 }

@@ -617,6 +617,19 @@ function receive(m){
    }
   }
   if(playing){
+   if(expedition&&m.zone?.ex&&prev?.phase==='play'&&prev.zone?.ex){
+    const before=prev.zone.ex,now=m.zone.ex
+    if(before.i!==now.i){
+     play('ring',.41)
+     announceFor(L('新据点已开启','New objective')+'　·　'+(now.i+1)+' / 8',1.6)
+    }else if(coop&&before.secured<now.secured){
+     play('ring',.37)
+     announceFor(L('修复完成　·　守内圈 20 秒增压','Repaired · Hold inner ring 20s for a boost'),2.6)
+    }else if(coop&&before.boost<now.boost){
+     play('ring',.36)
+     announceFor(L('增压完成　·　全队伤害 +','Boost active · Team damage +')+now.boost*2.5+'%',2.1)
+    }
+   }
    if(expedition&&watch&&me.hp>0){
     watch=false;spec=-1;yaw=me.yaw;pitch=me.pitch;focusY=undefined;aim=debt=hurt=0
     shots.reset(me.weapon);trigger.reset();replay.clear();clearMarkers();pending=[];resetInput()
@@ -629,7 +642,10 @@ function receive(m){
    if(m.time>0)for(let u of pending)advance(p,u,1/30)
    if(!watch&&prev?.phase==='play'&&!me.drop&&(prev.players[m.id]?.drop||prev.time<0&&m.time>=0)){
     equipAt=received;mouse=right=tap=jump=false
-    announceFor(expedition?L('跟随罗盘抵达信标　·　7 / 8 / 9 选择强化','Follow the beacon · 7 / 8 / 9 to draft'):train?L('选择满配武器　·　F 拾取　G 切换','F Take weapon　G Cycle'):L('寻找枪械　·　靠近后按 F 拾取','Find a gun　·　Press F to pick it up'),3.6)
+    if(expedition){
+     announceFor(coop?L('守住信标　·　8 轮完成 5 次修复即可获胜','Hold the beacon · Complete 5 of 8 repairs to win'):
+      L('进入光圈持续得分　·　8 轮总分最高获胜','Hold the ring to score · Highest total after 8 rounds wins'),3.6)
+    }else announceFor(train?L('选择满配武器　·　F 拾取　G 切换','F Take weapon　G Cycle'):L('寻找枪械　·　靠近后按 F 拾取','Find a gun　·　Press F to pick it up'),3.6)
    }
    if(me.drop?.stage===3&&prev?.players[m.id]?.drop?.stage===2)play('rustle',.53)
    self=p

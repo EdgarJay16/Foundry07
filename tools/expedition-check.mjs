@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {start,tick,damage} from './authority.mjs'
 import {arenaName,expedition,coop,matchSeconds} from '../public/arena.mjs'
 import {choices,choose,allies,runTick} from '../public/expedition.mjs'
-import {blocked,spawns,rng,visible,eyePoint,distance} from '../public/world.mjs'
+import {roomAt,tread} from '../public/acoustics.mjs'
+import {contacts,blocked,spawns,rng,trace,visible,eyePoint,distance} from '../public/world.mjs'
 import {path} from '../navigation.mjs'
 import {district} from '../public/district.mjs'
 assert(expedition)
@@ -13,6 +14,32 @@ for(const s of spawns){
   const route=path(s,{x,y:0,z})
   assert(route.length&&distance(route.at(-1),{x,y:0,z})<2)
  }
+}
+const surfaces=(x,z)=>tread({x,y:0,z},contacts,false,false,false,null,arenaName)
+const acoustics=(x,z,y=0)=>roomAt({x,y,z},false,[],trace,false,arenaName)
+if(coop){
+ assert.equal(surfaces(27,9),'grate')
+ assert.equal(surfaces(28,9),'stone')
+ assert(acoustics(0,50).levels.surf>acoustics(0,0).levels.surf)
+}else{
+ assert.equal(surfaces(-56,31),'stone')
+ assert.equal(surfaces(56,31),'tile')
+ assert.equal(surfaces(-1,31),'tile')
+}
+// The four pavilions have a ground-level passage under a real slab.
+if(!coop)for(const x of [-46,46])for(const z of [-28,28]){
+ const hall=acoustics(x,z),outside=acoustics(x-12,z)
+ assert(hall.inside>.95&&hall.early>outside.early&&hall.levels.rolling<outside.levels.rolling)
+ assert(hall.inside>acoustics(x,z,6).inside)
+ for(let d=-5.5;d<=5.5;d+=.25){
+  for(const offset of [-1.35,0,1.35])assert(!blocked(x+d,z+offset,0,.36))
+ }
+ assert(blocked(x,z-3,0,.36)&&blocked(x,z+3,0,.36))
+ assert(trace(x-6,1.54,z,1,0,0,12)>11.99)
+ assert(trace(x,1.54,z,0,0,1,8)<2.01)
+ assert(trace(x,1.54,z,0,1,0,8)<1.75)
+ const route=path({x:x-6,y:0,z},{x:x+6,y:0,z})
+ assert(route.length>=10&&route.every(p=>p.y===0&&Math.abs(p.z-z)<2))
 }
 // Replenishing supplies must never mint more arrows, even on death.
 {

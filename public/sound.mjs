@@ -1,7 +1,8 @@
 import {readPref,putPref} from './player-settings.mjs'
 // Field mixer. Ambient sources stay attached to the audio clock for the life of the page.
 // Network events and rendering never schedule the loop boundaries.
-import {dir,distance,lamps,machines,industry,eyePoint,trace,clamp,halfDepth,halfWidth} from './world.mjs'
+import {coasterPoint} from './district.mjs'
+import {blocks,dir,distance,lamps,machines,industry,eyePoint,trace,clamp,halfDepth,halfWidth} from './world.mjs'
 import {arenaName,school,train,levelOf} from './arena.mjs'
 import {reloadTime} from './loadout.mjs'
 import {reports,strides,velocity,suppressedPitch,reloadPitch,profile,stepMix,roomAt,transmission} from './acoustics.mjs'
@@ -10,7 +11,7 @@ const setting=(v,fallback)=>Number.isFinite(+v)&&v!=null?clamp(+v,0,1):fallback
 let amb=setting(readPref('amb'),.87),fxLevel=setting(readPref('fx'),.85)
 let waking=false,retryWake=0,repairAt=0,repairing=false
 const bank=new Map(),beds=new Map(),lastClip=new Map(),active=new Set(),bags=new Map(),emitters=new Set()
-const layers=['draught',school?'atrium':train?'rolling':'surf','roomtone','duct','vapor','buzz']
+const layers=['draught',school?'atrium':train||arenaName==='relay'?'rolling':'surf','roomtone','duct','vapor','buzz']
 const uiEvents=['click','win','loss','ring','victory','hit']
 const environment=['wren','groan','drip']
 const firearms=[...reports.filter(key=>key!=='blade'),'quiet']
@@ -22,7 +23,16 @@ export const audioCount=layers.length+uiEvents.length+Object.values(library).red
 let fixtures,floorLights,vents,steelwork,soundStage
 function positionSources(){
  soundStage=arenaName
- layers[1]=school?'atrium':train?'rolling':'surf'
+ layers[1]=school?'atrium':train||arenaName==='relay'?'rolling':'surf'
+ if(arenaName==='tide'||arenaName==='relay'){
+  const hall=arenaName==='tide'
+  const sites=blocks.filter(b=>hall?['turbine','pump'].includes(b.tag):['pavilion','relay','cargo'].includes(b.tag))
+  fixtures=sites.flatMap(({x,z,w})=>[-1,1].map(s=>({x:x+s*w/2,y:hall?2.47:3.3,z})))
+  vents=hall?sites.map(({x,z,hi})=>({x,y:hi+.71,z})):[{x:0,y:4.6,z:0}]
+  steelwork=hall?blocks.filter(b=>b.tag==='girder').map(({x,y,z})=>({x,y,z})):vents
+  floorLights=null
+  return
+ }
  fixtures=lamps.map(p=>({x:p.x,y:school?p.h:p.h-.31,z:p.z,floor:levelOf(p.y)}))
  floorLights=school?Array.from({length:4},(_,i)=>fixtures.filter(p=>p.floor===i)):null
  vents=machines.filter(m=>m.type==='pump'||m.type==='kiln').map(m=>({x:m.x,y:m.h-.56,z:m.z}))
@@ -189,7 +199,15 @@ function startBed(name,clip){
  src.buffer=clip;src.loop=true;src.loopStart=0;src.loopEnd=clip.duration
  const g=gain(airBus,0)
  let pan
- if(['duct','vapor','buzz'].includes(name)){
+ if(name==='rolling'&&soundStage==='relay'){
+  const panNode=spatial(coasterPoint(performance.now()*.000157),24,0,true)
+  src.playbackRate.value=.81
+  src.connect(panNode).connect(g)
+  pan=target=>{
+   if(!target)return
+   for(const axis of ['X','Y','Z'])set(panNode['position'+axis],target[axis.toLowerCase()],.08)
+  }
+ }else if(['duct','vapor','buzz'].includes(name)){
   pan=spatialBed(src,g,name==='buzz'?1.8:4)
  }else src.connect(g)
  src.start(context.currentTime+.01,Math.random()*clip.duration)
@@ -208,7 +226,7 @@ async function prepare(){
  // family has a playable take before any additional takes enter the queue.
  // Do not let long environmental loops or end-of-round stings occupy
  // all five connections while the first shots and steps are still silent.
- const floor=train?'metal':school?'tile':'stone'
+ const floor=train?'metal':school||arenaName==='relay'?'tile':'stone'
  const queue=['click','roomtone',floor+'0','blade0','katana0','pan0','hammer0','kit0','hit','gear0','rustle0',
   'draught',...firearms.map(k=>k+'0'),'thud0',...strides.filter(k=>k!==floor).map(k=>k+'0'),
   ...layers.filter(k=>!['draught','roomtone'].includes(k)),...uiEvents.slice(1,-1)]
@@ -435,13 +453,13 @@ export function listen(p,a,b,players,viewer=p.id){
   set(returns.gain,.065);set(hallReflections.gain,0);set(fieldReflections.gain,0)
   return
  }
- const space=roomAt(p,school,industry.shops,trace,train),inside=space.inside
+ const space=roomAt(p,school,industry.shops,trace,train,arenaName),inside=space.inside
  const floor=levelOf(p.y)
  const truck=train?{x:0,y:-.42,z:Math.round(p.z/4.6)*4.6}:null
  const ceiling=train?{...truck,y:2.74}:school?{x:clamp(11*Math.round(p.x/11),1-halfWidth,halfWidth-1),y:floor*4+3.55,
   z:clamp(9*Math.round(p.z/9),1-halfDepth,halfDepth-1),floor}:null
  const vent=truck||ceiling||nearest(vents,p)
- const positions={duct:space.duct?{x:35.69,y:-2.71,z:10*Math.round(p.z/10)}:vent,vapor:vent,buzz:train?ceiling:nearest(school?floorLights[floor]:fixtures,p)||ceiling}
+ const positions={rolling:arenaName==='relay'?coasterPoint(performance.now()*.000157-.07):null,duct:space.duct?{x:35.69,y:-2.71,z:10*Math.round(p.z/10)}:vent,vapor:vent,buzz:train?ceiling:nearest(school?floorLights[floor]:fixtures,p)||ceiling}
  for(let [key,o] of beds){
   set(o.g.gain,space.levels[key],.55)
   if(o.pan)o.pan(positions[key],p,t)
@@ -465,10 +483,12 @@ export function listen(p,a,b,players,viewer=p.id){
  if(!school&&t>nextMetal){
   nextMetal=t+random(11.5,27.5)
   const frame=nearest(steelwork,p)
-  if(frame&&distance(p,frame)<30)play('groan',.28,frame,false,0,.84)
+  if(arenaName==='relay'){
+   if(frame&&distance(p,frame)<26)play('groan',.13,frame,false,0,1.18)
+  }else if(frame&&distance(p,frame)<30)play('groan',.28,frame,false,0,.84)
   else play('groan',.19,{x:p.x+random(-16,16),y:p.y+4,z:p.z+random(-21,21)})
  }
- if(!school&&t>nextDrop){
+ if(!school&&arenaName!=='relay'&&t>nextDrop){
   nextDrop=t+random(.44,4.08)*(inside?.76:1)
   play('drip',.069+inside*.039,{x:p.x+random(-7,7),y:p.y-1,z:p.z+random(-6,6)})
  }

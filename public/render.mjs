@@ -1,5 +1,6 @@
 import {readPref} from './player-settings.mjs'
 import {district} from './district.mjs'
+import {underArch} from './park-zones.mjs'
 import {arenaName,train,school,campus,capacity,expedition,coop} from './arena.mjs'
 import {trainViews} from './train.mjs'
 import {visualBudget,presentationMeter,glTiming,scheduleCascades,foundryShadows,softwareDevice,shadowCoverage} from './performance.mjs'
@@ -205,7 +206,7 @@ async function buildStage(pool,level,report,practice){
  let pendingSize=false
  size()
  report(.12)
- let names=[school?'campus-day.jpg':'sky.jpg','vapor.png','halo.png',yardVisible?'yard.png':'halo.png',...[0,1,2,4,5,6].map(i=>['c'+i+'.png','n'+i+'.png','m'+i+'.png']).flat(),'pane.png','front.png']
+ let names=[school?'campus-day.jpg':expedition?(coop?'estuary.jpg':'starbay.jpg'):'sky.jpg','vapor.png','halo.png',yardVisible?'yard.png':'halo.png',...[0,1,2,4,5,6].map(i=>['c'+i+'.png','n'+i+'.png','m'+i+'.png']).flat(),'pane.png','front.png']
  if(lite&&document.documentElement.hasAttribute('data-compact-textures'))
   names=names.map(x=>/^(?:yard|pane|[cnm][012456])\.png$/.test(x)?'compact/'+x:x)
  else if(location.protocol!=='file:'&&typeof f07Asset==='undefined')
@@ -300,7 +301,7 @@ async function buildStage(pool,level,report,practice){
  wet=ctx.getImageData(0,0,1200,800).data
  }
  function footing(p){
-  return tread(p,worldContacts,train,school,practice,wet)
+  return tread(p,worldContacts,train,school,practice,wet,arenaName)
  }
  for(let i=4;i<textures.length;i++){
   let a=textures[i];if(!a)continue
@@ -313,17 +314,23 @@ async function buildStage(pool,level,report,practice){
  scene.environmentIntensity=school?.63:train?.8:.66;arms.environmentIntensity=.97
  scene.backgroundIntensity=1.03;scene.fog=new T.FogExp2(school?0xc7dfea:0xbec5c5,school?.004:train?.0057:.0061)
  let sun=new T.DirectionalLight(school?0xffedc9:0xffdbac,school?3.42:3.22)
- const sunDirection=(school?V(-.47,.42,1):train?V(-123,68,-88):V(-65,36,-143)).normalize()
+ const sunDirection=(school?V(-.47,.42,1):train?V(-123,68,-88):expedition?(coop?V(-44,39,-129):V(-86,14,-117)):V(-65,36,-143)).normalize()
  sun.position.copy(sunDirection).multiplyScalar(160);sun.castShadow=!lite;sun.shadow.mapSize.setScalar(quality[1])
  sun.shadow.bias=-.00027;sun.shadow.normalBias=.054;sun.shadow.radius=2.1
  const csm=lite?null:new CSMShadowNode(sun,{cascades:quality[2],maxFar:school?56:train?79:131,mode:'practical'})
  if(csm){csm.fade=level>=2;sun.shadow.shadowNode=csm}
  const skyFill=new T.HemisphereLight(0xc1ddfb,0xb5a496,(school?1.48:1.17)+(software?1.28:0))
  if(expedition){
-  scene.fog.color.set(coop?0xb8cac7:0xacc6df);scene.fog.density=coop?.0095:.0087
-  sun.color.set(coop?0xffce91:0xffe4c0);skyFill.color.set(coop?0xb6d6f1:0xc4dcff)
-  scene.environmentIntensity=.8
+  // Keep a cool skylight on the combat plane even on the shadowless path.
+  scene.fog.color.set(coop?0x89a4aa:0x646a99);scene.fog.density=coop?.0079:.0076
+  sun.color.set(coop?0xffd297:0xff9e6b);sun.intensity=coop?3.24:2.15
+  skyFill.color.set(coop?0xb6dafa:0x9abcff)
+  skyFill.groundColor.set(coop?0x879097:0x937989)
+  skyFill.intensity= (coop?1.48:1.56)+(software?1.11:0)
+  scene.backgroundIntensity=coop?1.04:.94
+  scene.environmentIntensity=coop?.79:.74
  }
+ const skyBase=skyFill.intensity
  scene.add(sun,sun.target,skyFill)
  const key=new T.DirectionalLight(0xffe0b0,2.85);key.position.set(-2,3,-4)
  const rim=new T.DirectionalLight(0xc0dcff,1.42);rim.position.set(3,1,1)
@@ -487,10 +494,10 @@ async function buildStage(pool,level,report,practice){
  const geo=expedition||school||train?{smoke:[],surfaces:[]}:build(scene,foundryMaterials(),lite,quality[1],practice?.horizon)
  if(!expedition&&!school&&!train)scene.add(lampGlare(geo.glows,halo))
  const sunGlow=new T.Sprite(new T.SpriteMaterial({map:halo,color:school?0xfff5d4:0xffd598,blending:T.AdditiveBlending,depthWrite:false,fog:false}))
- sunGlow.material.color.multiplyScalar(school?1.92:2.7);sunGlow.scale.set(145,145,1);scene.add(sunGlow)
+ sunGlow.material.color.multiplyScalar(expedition?(coop?1.24:.89):school?1.92:2.7);sunGlow.scale.set(145,145,1);scene.add(sunGlow)
  const disc=new T.Mesh(new T.SphereGeometry(3.75,32,18),new T.MeshBasicMaterial({color:0xffe9ad,fog:false}))
- disc.material.color.multiplyScalar(7);scene.add(disc)
- vaporTrails(scene,geo.smoke,vapor,clock,lite,rand)
+ disc.material.color.multiplyScalar(expedition?3.2:7);scene.add(disc)
+ vaporTrails(scene,updateDistrict?.steam||geo.smoke,vapor,clock,lite,rand)
  const center=uniform(V())
  const dust=lite||train?null:driftingDust(renderer,scene,center,clock,school?384:level*540+512)
  const debris=effects(scene,arms,textures)
@@ -848,7 +855,7 @@ async function buildStage(pool,level,report,practice){
   updateTrain?.(cam,t,budget.rescue,play)
   const sunCoord=sunNDC.copy(sunGlow.position).project(cam)
   shaftUV.value.set(sunCoord.x*.5+.5,.5-sunCoord.y*.5)
-  skyMask.value=sunCoord.z<1?clamp((1.2-Math.max(Math.abs(sunCoord.x),Math.abs(sunCoord.y)))*5,0,1):0
+  skyMask.value=sunCoord.z<1?clamp((1.2-Math.max(Math.abs(sunCoord.x),Math.abs(sunCoord.y)))*5,0,1)*(expedition?.33:1):0
   if(play&&previousView!==id){oldA=yaw;oldB=pitch;reflectReady=false}
   previousView=play?id:undefined
   const pan=Math.atan2(Math.sin(yaw-oldA),Math.cos(yaw-oldA))
@@ -864,9 +871,10 @@ async function buildStage(pool,level,report,practice){
   }
   const at=cam.position
   const blend=1-Math.exp(-dt*4.1),underground=clamp(-at.y/1.57,0,1)
-  const indoor=train?clamp((3.35-at.y)*1.5,0,1):Math.min(clamp((62-Math.abs(at.x))/6,0,1),clamp((27-Math.abs(at.z))/6,0,1),clamp((17-at.y)/3,0,1))
-  ambientGain.value+=((school?1.08:1+.105*indoor+.075*underground)-ambientGain.value)*blend
-  skyFill.intensity+=((school?1.48:train?1.34+.33*indoor:1.17+.18*indoor-.54*underground)-skyFill.intensity)*blend
+  // Keep district lighting independent from the foundry hall's footprint.
+  const indoor=expedition?(coop?clamp((28-Math.abs(at.x))/7,0,1)*clamp((20-Math.abs(at.z))/6,0,1):underArch(at.x,at.y,at.z)):train?clamp((3.35-at.y)*1.5,0,1):Math.min(clamp((62-Math.abs(at.x))/6,0,1),clamp((27-Math.abs(at.z))/6,0,1),clamp((17-at.y)/3,0,1))
+  ambientGain.value+=((expedition?1+.069*indoor:school?1.08:1+.105*indoor+.075*underground)-ambientGain.value)*blend
+  skyFill.intensity+=((expedition?skyBase+.16*indoor:school?1.48:train?1.34+.33*indoor:1.17+.18*indoor-.54*underground)-skyFill.intensity)*blend
   if(yardVisible&&!lite)updateLampLights(at,dt,frame)
   range?.update()
   if(!practice)updateItems(play,at,items,state.drops,t,state.layout)

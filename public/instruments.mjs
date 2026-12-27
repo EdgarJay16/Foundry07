@@ -1,4 +1,6 @@
 import {expedition,coop,train,school,campus,levelOf,floorGuide} from './arena.mjs'
+import {district} from './district.mjs'
+const districts=[district(false).points,district(true).points]
 import {lootFor} from './distribution.mjs'
 import {part,gunFor,quickSlots} from './loadout.mjs'
 import {blocks,towers,clamp,stairs,cars,halfWidth as X,halfDepth as Z} from './world.mjs'
@@ -190,7 +192,18 @@ export function instruments(L){
    ctx.restore()
   }
   if(zone.ex){
-   ctx.fillStyle='#ffb54848';ctx.beginPath();ctx.arc(zone.next.x,zone.next.z,zone.next.r,0,tau);ctx.fill()
+   ctx.fillStyle=coop?'#48ffdf48':'#ffb54848';ctx.beginPath();ctx.arc(zone.next.x,zone.next.z,zone.next.r,0,tau);ctx.fill()
+   if(full){
+    ctx.save()
+    ctx.lineWidth=1.05;ctx.strokeStyle='#09141ede';ctx.lineJoin='round';ctx.textAlign='center';ctx.textBaseline='middle'
+    ctx.font='700 3.5px Segoe UI,Microsoft YaHei'
+    for(const [i,[x,z,cn,en]] of districts[+coop].entries()){
+     const active=i===zone.ex.site,name=(coop?'0'+(i+1)+'  ':'')+L(cn,en)
+     ctx.fillStyle=active?(coop?'#76ffdc':'#ffbc55'):'#e5e9ee'
+     ctx.strokeText(name,x,z-4.2);ctx.fillText(name,x,z-4.2)
+    }
+    ctx.restore()
+   }
    if(coop)for(const q of snapshot.players)if(q.id<4&&q.hp&&q.id!==p.id)point(q.x,q.z,10/scale,'#65ffda')
   }
   // Mark recoverable gear within hearing distance. Never reveal player positions.

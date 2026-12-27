@@ -1,5 +1,10 @@
+import {beacon} from './beacon.mjs'
+import {timberline} from './ridgeline.mjs'
+import {pumpworks} from './pumpworks.mjs'
+import {plaza} from './plaza.mjs'
 import {amusementPark} from './park.mjs'
 import * as T from 'three/webgpu'
+import {positionWorld,normalWorldGeometry,texture,mix,vec2,normalMap,smoothstep,fwidth} from 'three/tsl'
 import {blocks,rng} from './world.mjs'
 import {district} from './district.mjs'
 
@@ -11,10 +16,28 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
  const wall=0x9ca7a8,iron=0x46535b,shadow=0x212f3b,ochre=0xfbb03c,oxide=0xd4472b,paint=coop?0x278f8d:0x3b699d,white=0xf1f1de
  const set=(i,m)=>new T.MeshStandardMaterial({map:textures[i],normalMap:lite?null:textures[i+1],
   normalScale:new T.Vector2(.53,.53),metalnessMap:textures[i+2],roughnessMap:textures[i+2],metalness:m,roughness:.93})
- const concrete=set(4,.09),steel=set(7,.54),glow=new T.MeshBasicMaterial()
- const cube=new T.BoxGeometry(),drum=new T.CylinderGeometry(.5,.5,1,lite?10:18),pin=new T.CylinderGeometry(.5,.5,1,7)
+ const concrete=set(4,.09),steel=set(7,.54),glow=new T.MeshBasicMaterial({color:new T.Color().setScalar(coop?1.88:2.54)})
+ // Fixed architecture uses metre-space coordinates. Small parts and the
+ // moving rides retain object UVs so their wear follows the moving steel.
+ function cladding(slot){
+  const metal=slot===7,m=new T.MeshStandardNodeMaterial()
+  const p=positionWorld
+  const uv=mix(vec2(p.x.add(p.z),p.y),vec2(p.x,p.z.negate()),normalWorldGeometry.y.abs())
+  const st=uv.mul(metal?.184:.244)
+  const paint=texture(textures[slot],st),orm=texture(textures[slot+2],st)
+  const grit=texture(textures[4],st.mul(2.13).add(.17)).r
+  const damp=smoothstep(.06,.94,p.y).oneMinus()
+  m.colorNode=paint.rgb.mul(grit.mul(.66).add(.86)).mul(damp.mul(.34).oneMinus())
+  m.roughnessNode=orm.g.max(metal?.432:.52).add(fwidth(orm.g).mul(.24)).min(.94)
+  m.metalnessNode=orm.b.mul(metal?.39:.044)
+  if(!lite)m.normalNode=normalMap(texture(textures[slot+1],st),vec2(.44))
+  return m
+ }
+ const enamel=cladding(7),stone=cladding(4)
+ const cube=new T.BoxGeometry(),drum=new T.CylinderGeometry(.5,.5,1,lite?10:18),pin=new T.CylinderGeometry(.5,.5,1,6,1,true),bolt=new T.CylinderGeometry(.5,.5,1,7)
  const batches=new Map(),o=new T.Object3D(),up=V(0,1,0)
  function instance(shape,mat,x,y,z,w,h,d,c,q){
+  if(lite&&shape===bolt&&h<.15)return
   const key=shape.id+'-'+mat.id
   if(!batches.has(key))batches.set(key,{shape,mat,transforms:[],colors:[]})
   const a=batches.get(key)
@@ -25,40 +48,18 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
   a.transforms.push(o.matrix.clone());a.colors.push(c)
  }
  function box(x,y,z,w,h,d,c,m=steel){
-  instance(cube,m,x,y,z,w,h,d,c)
+  const cladded=h>.68&&Math.max(w,d)>2.38
+  instance(cube,cladded?(m===steel?enamel:m===concrete?stone:m):m,x,y,z,w,h,d,c)
  }
  function link(a,b,d,c,m=steel,shape=pin){
   const p=V(...a),v=V(...b).sub(p),len=v.length()
   p.addScaledVector(v,.5)
-  instance(shape,m,p.x,p.y,p.z,d,len,d,c,new T.Quaternion().setFromUnitVectors(up,v.normalize()))
+  instance(shape===drum&&d<.33?bolt:shape,m,p.x,p.y,p.z,d,len,d,c,new T.Quaternion().setFromUnitVectors(up,v.normalize()))
  }
- function tank(x,y,z,w,h,c){instance(drum,steel,x,y,z,w,h,w,c)}
+ function tank(x,y,z,w,h,c){instance(w<.38?bolt:drum,steel,x,y,z,w,h,w,c)}
  const {width:W,depth:D,points}=district(coop)
- // Split the slab into aligned courses, with aggregate at actual ground scale.
- const pad=new T.BoxGeometry(1,1,1),uv=pad.attributes.uv
- for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*2,uv.getY(i)*2)
- for(let i=-8;i<8;i++)for(let j=-7;j<7;j++){
-  const x=(i+.5)*W/8,z=(j+.5)*8
-  const tint=new T.Color(coop?0xb6b3a7:0xe3c7a9).multiplyScalar(.86+random()*.19)
-  instance(pad,concrete,x,-.17,z,W/8,.34,8,tint)
-  box(x,.002,z-3.99,W/8,.004,.021,iron)
-  box(x-W/16+.01,.002,z,.02,.004,8,iron)
- }
- for(const [x,z] of points){
-  for(let i=0;i<24;i++){
-   const a=i*Math.PI/12,dx=Math.cos(a),dz=Math.sin(a)
-   link([x+5.8*dx,.009,z+5.8*dz],[x+6.25*dx,.009,z+6.25*dz],.047,i%3?white:ochre,steel,cube)
-  }
-  for(const s of [-1,1]){
-   box(x,.008,z+s*1.1,2.5,.01,.12,white)
-   box(x+s*1.1,.008,z,.12,.01,2,white)
-  }
- }
- for(const s of [-1,1]){
-  for(let i=-10;i<=10;i++){
-   box(s*27,.008,i*5,.15,.01,3,ochre)
-   box(i*5,.008,s*23,3,.01,.15,white)
-  }
+ plaza(scene,{width:W,depth:D,points,blocks,coop,lite,textures,random:rng(8903)})
+ if(coop)for(const s of [-1,1]){
   for(let i=-5;i<=5;i++){
    box(i*11,2.04,s*(D-.37),.4,4.1,.55,iron)
    box(i*11,3.75,s*(D-.68),.28,.23,.11,i%2?0xff9f3d:0xcaffff,glow)
@@ -68,7 +69,8 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
   box(x,y,z,w,h,.07,shadow)
   for(let i=-3;i<=3;i++)box(x,y+i*h/8,z+s*.06,w*.94,.06,.08,wall)
  }
- const park=coop?null:amusementPark(scene,{box,link,instance,tank,steel,concrete,glow,drum,V,lite})
+ const station=coop?pumpworks(scene,{box,link,tank,steel,drum,glow,instance,halo:textures[2],lite}):null
+ const park=coop?null:amusementPark(scene,{box,link,instance,tank,steel,concrete,glow,drum,V,lite,halo:textures[2]})
  for(const b of blocks){
   if(park?.building(b))continue
   const {x,y,z,w,h,d,hi,lo,tag}=b
@@ -76,7 +78,7 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
   const trim=base?[paint,oxide,ochre,iron][Math.floor(random()*4)]:tag==='girder'?ochre:unit?paint:iron
   if(tag==='pipe'){
    link([x,y,z-d/2],[x,y,z+d/2],1.24,oxide,steel,drum)
-   for(let j=-4;j<=4;j+=2)tank(x,y,z+j,1.41,.24,iron)
+   for(let j=-4;j<=4;j+=2)link([x,y,z+j-.105],[x,y,z+j+.105],1.41,iron,steel,drum)
    continue
   }
   if(tag==='seawall'){
@@ -90,7 +92,15 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
    continue
   }
   const solid=b.mat==='concrete'
-  box(x,y,z,w,h,d,solid?wall:trim,solid?concrete:steel)
+  box(x,y,z,unit?w-.54:w,h,d,solid?wall:trim,solid?concrete:steel)
+  if(unit){
+   for(const s of [-1,1]){
+    for(const j of [-1,1])box(x+s*(w/2-.135),y,z+j*(d/2-.19),.279,h,.38,trim)
+    box(x+s*(w/2-.159),hi-.56,z,.29,1.12,d,trim)
+    box(x+s*(w/2-.159),.15,z,.29,.3,d,shadow)
+   }
+   station.unit(b)
+  }
   if(tag==='step'){
    for(const side of [-1,1])box(x+side*(w/2-.21),hi+.005,z,.18,.01,d,ochre)
    continue
@@ -100,25 +110,38 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
     box(x,hi-.21,z+s*d/2,w,.19,.08,ochre)
     box(x+s*w/2,hi-.21,z,.08,.19,d,ochre)
     if(tag==='deck'){
+     if(!coop){
+      for(const y of [.36,2.44]){
+       box(x,y,z+s*(d/2+.048),w,.091,.065,paint)
+       box(x+s*(w/2+.048),y,z,.065,.091,d,paint)
+      }
+      for(let j=1.5;j<w;j+=3.4)box(b.l+j,2.52,z+s*(d/2+.075),1.29,.085,.097,0xf2b045,glow)
+      for(let j=1.5;j<d;j+=3.4)box(x+s*(w/2+.075),2.52,b.n+j,.097,.085,1.28,0x44c1cb,glow)
+     }
      for(let j=1;j<w;j+=2.6)box(b.l+j,y,z+s*d/2,.15,h,.08,iron)
      for(let j=1;j<d;j+=2.6)box(x+s*w/2,y,b.n+j,.08,h,.15,iron)
     }
    }
   }
   if(tag==='girder'){
+   station.girder(b)
    for(const s of [-1,1])box(x,y+s*.67,z,w,.14,1.25,iron)
    for(let k=-23;k<=23;k+=2){
     box(k,y,z,.105,1.35,1.05,oxide)
-    if(k%3===0)box(k,lo-.12,z,1.8,.1,.52,0xffc676,glow)
    }
    continue
   }
   if(tag==='column'){
    for(let k=1;k<h;k+=3){
     box(x,k,z,w+.1,.27,d+.1,white)
-    if(tag==='column')box(x,k-.4,z,w+.07,.44,d+.07,ochre)
+    box(x,k-.4,z,w+.07,.44,d+.07,ochre)
    }
    box(x,.5,z,w+.12,.98,d+.12,wall,concrete)
+   for(const s of [-1,1])for(const k of [-1,1]){
+    box(x+s*(w/2-.08),6.46,z+k*(d/2-.08),.22,11,.22,shadow)
+    box(x+s*(w/2-.27),1.03,z+k*(d/2-.27),.43,.15,.43,shadow)
+    if(!lite)tank(x+s*(w/2-.27),1.18,z+k*(d/2-.27),.172,.175,wall)
+   }
    continue
   }
   for(const s of [-1,1]){
@@ -145,7 +168,7 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
       box(X+s*.03,y,z+t*d*.28,.1,h*.83,.26,white)
      }
      for(let j=0;j<4;j++)box(x+.23*j-.35,1.42,Z+s*.12,.12,.08,.12,j?0x6efde7:0xff6822,glow)
-     for(let j=1;j<d-1;j+=.57)box(X,y,b.n+j,.12,h*.51,.24,iron)
+     for(let j=.62;j<d-.44;j+=.48)if(Math.abs(j-d/2)>1.7)box(X-s*.11,1.61,b.n+j,.36,2.69,.19,iron)
     }
    }
   }
@@ -184,15 +207,7 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
   for(const [name,data,n] of [['position',verts,3],['color',shades,3],['uv',uvs,2]])g.setAttribute(name,new T.Float32BufferAttribute(data,n))
   g.setIndex(triangles);g.computeVertexNormals()
   const ridge=new T.Mesh(g,rock);scene.add(ridge)
-  const fir=new T.ConeGeometry(.5,1,10)
-  for(let i=0;i<(lite?180:450);i++){
-   const a=random()*Math.PI*2,r=81+random()*12,h=7+random()*10,x=r*Math.cos(a),z=r*Math.sin(a)
-   if(Math.abs(x)<W+1&&Math.abs(z)<D+1)continue
-   for(let j=0;j<3;j++){
-    const w=h*(.51-.096*j)
-    instance(fir,concrete,x,h*(.22+j*.18),z,w,h*.5,w,j===2?0x526766:0x324c4c)
-   }
-  }
+  timberline(scene,W,D,lite)
  }
  if(coop)for(let i=0;i<52;i++){
   const a=i*Math.PI/26,r=103+random()*30,x=Math.cos(a)*r,z=Math.sin(a)*r
@@ -206,11 +221,26 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
  if(coop){
   // Service gantries, warm strip lights, manifolds and high glazing gaps.
   for(const s of [-1,1]){
-   for(let i=-22;i<=22;i+=4){
+   for(const level of [0,1]){
+    // Tie rafters and skylight rails back into the gantry beams.
+    box(0,12.32+level*1.63,s*(level?6:16),50,.32,.4,iron)
+    for(let x=-24;x<=24;x+=4){
+     const z=s*(level?6:16)
+     box(x,12.13+level*.97,z,.26,level?2.18:.63,.34,iron)
+     if(level&&x<24)link([x,12,z],[x+4,14,z],.122,ochre)
+    }
+   }
+   for(let i=-24;i<24;i+=4){
     link([i,12.07,s*16],[i+2,14.15,s*6],.17,wall)
     link([i+2,14.15,s*6],[i+4,12.07,s*16],.17,wall)
     box(i,12,s*16,.35,.4,1,ochre)
-    box(i,10.25,s*6,.43,.22,.38,0xffb442,glow)
+    if(!lite){
+     link([i,11.98,s*16],[i+2,12.06,s*6],.113,iron)
+     for(let j=1;j<=4;j++){
+      const f=j/5
+      link([i+2*f,12,s*(16-10*f)],[i+2*f,12+2*f,s*(16-10*f)],.086,iron)
+     }
+    }
    }
    for(let i=-2;i<=2;i++){
     box(i*10,12.14,s*15,9.94,.14,4,paint)
@@ -232,35 +262,22 @@ export function buildDistrictStage(scene,{textures,coop,lite}){
    }
   }
  }else{
-  park.rides()
+  park.rides();park.lightUp()
  }
+ // Finish the port skyline before baking the instance buffers. Late boxes
+ // would otherwise exist only in the CPU lists, leaving floating lights.
+ station?.finish()
  for(const {shape,mat,transforms,colors} of batches.values()){
   const mesh=new T.InstancedMesh(shape,mat,transforms.length),color=new T.Color()
   transforms.forEach((m,i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,color.set(colors[i]))})
-  mesh.castShadow=!lite&&mat!==glow&&shape!==pad;mesh.receiveShadow=!lite&&mat!==glow
+  mesh.castShadow=!lite&&mat!==glow&&shape!==bolt&&shape!==pin;mesh.receiveShadow=!lite&&mat!==glow
   scene.add(mesh)
  }
- const signal=new T.MeshBasicMaterial({color:coop?0x60fdee:0xffb535,transparent:true,opacity:.82,depthWrite:false,side:T.DoubleSide})
- const ring=new T.Mesh(new T.RingGeometry(.978,1,72),signal)
- ring.rotation.x=-Math.PI/2
- const beam=new T.Mesh(new T.CylinderGeometry(.105,.075,38,10),signal)
- const crown=new T.Mesh(new T.OctahedronGeometry(.7),signal)
- const team=coop?Array.from({length:4},()=>new T.Mesh(new T.OctahedronGeometry(.095),signal)):[]
- scene.add(beam,ring,crown,...team)
- return ({zone,players,id,play},t)=>{
+ const guide=beacon(scene,coop)
+ const update=(state,t)=>{
   park?.animate(t)
-  const target=zone?.ex&&zone.next
-  ring.visible=beam.visible=crown.visible=!!(play&&target)
-  for(let j=0;j<team.length;j++){
-   const m=team[j],p=players?.[j]
-   m.visible=!!(play&&p?.hp&&j!==id)
-   if(m.visible)m.position.set(p.x,p.y+2.22-.34*(p.crouch||0),p.z)
-  }
-  if(!ring.visible)return
-  const {x,z,r}=target
-  signal.color.set(coop?(zone.ex.charge>=60?0xffc366:0x60fdee):0xffb535)
-  ring.position.set(x,.037,z);ring.scale.setScalar(r)
-  beam.position.set(x,24,z);crown.position.set(x,5.4+.16*Math.sin(t*2),z)
-  crown.rotation.y=t*1.7
+  guide(state,t)
  }
+ update.steam=station?.steam||[]
+ return update
 }

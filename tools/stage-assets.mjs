@@ -12,15 +12,17 @@ const music=files=>files.filter(f=>f.endsWith('.mp3'))
 const baseModels=['0.glb','3.glb','crew.glb']
 const skins=[4,5,6].flatMap(i=>['c','n','m'].map(c=>c+i+'.png'))
 const baseImages=['base-hangar.jpg',...skins]
-const backgrounds={school:'field/atrium.wav',train:'field/rolling.wav',foundry:'field/surf.wav'}
+const backgrounds={relay:'field/rolling.wav',tide:'field/surf.wav',school:'field/atrium.wav',train:'field/rolling.wav',foundry:'field/surf.wav'}
 const canonical=f=>f.replace(/^(?:compact|stream)\//,'').replace(/^(pane|[cnm][012456])\.jpg$/,'$1.png')
-const artwork=f=>/^(?:(?:stream|compact)\/)?(?:base-hangar|sky|campus-day|vapor|halo|yard|front|pane|[cnm][012456])\.(jpg|png)$/.test(f)
+const artwork=f=>/^(?:(?:stream|compact)\/)?(?:base-hangar|sky|starbay|estuary|campus-day|vapor|halo|yard|front|pane|[cnm][012456])\.(jpg|png)$/.test(f)
 const unique=files=>[...new Set(files)].sort()
 const same=(actual,expected,label)=>assert.deepEqual(unique(actual),unique(expected),label)
 function sceneImages(map,lite){
  const extra={
   foundry:['sky.jpg','yard.png','pane.png',...[0,1,2].flatMap(i=>['c','n','m'].map(c=>c+i+'.png'))],
   school:['campus-day.jpg','c1.png'],
+  relay:['starbay.jpg',...[0,1].flatMap(i=>['c','n','m'].map(c=>c+i+'.png'))],
+  tide:['estuary.jpg',...[0,1].flatMap(i=>['c','n','m'].map(c=>c+i+'.png'))],
   train:['sky.jpg','c0.png','c1.png','m1.png',...(lite?[]:['n1.png'])]
  }
  return [...baseImages,'vapor.png','halo.png','front.png',...extra[map]]
@@ -101,7 +103,7 @@ export function watchStage(page,{cloud=false,local=true,baseline=false}={}){
  async function audio(map,count){
   await inventory()
   const requested=names(),clips=sounds(requested),tracks=music(requested)
-  const beds=Object.values(backgrounds)
+  const beds=unique(Object.values(backgrounds))
   const expected=sounds(files).filter(f=>!beds.includes(f)||f===backgrounds[map])
   const additional=beds.filter(f=>f!==backgrounds[map]&&clips.includes(f))
   assert.equal(count,expected.length,'Map sound bank size')
