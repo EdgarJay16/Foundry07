@@ -5,7 +5,7 @@ import {start,fire,damage,tick,manageKit,snapshot} from './authority.mjs'
 import {decoder} from '../public/wire.mjs'
 import {coop,arenaName,expedition,matchSeconds} from '../public/arena.mjs'
 import {district} from '../public/district.mjs'
-import {rounds as R} from '../public/round-rules.mjs'
+import {rounds as R,waveExtra} from '../public/round-rules.mjs'
 import {startRun,runTick,runGoal,choose,offers,expeditionZone,runLocked,runDeath,runDamage,passParcel,draftMessage} from '../public/expedition.mjs'
 import {draftAction,draftModel} from '../public/draft-controls.mjs'
 import {drawExpedition} from '../public/mission-display.mjs'
@@ -14,6 +14,18 @@ import {prepareBuild} from '../public/augment-procs.mjs'
 import {choices,tier} from '../public/augments.mjs'
 import {lootFor} from '../public/distribution.mjs'
 assert(expedition,'set F07_MAP=tide or relay')
+if(coop){
+ for(let i=0;i<R.count-2;i++){
+  for(const elapsed of [0,89.99,90,145])assert.equal(waveExtra(i,0,elapsed),R.wave.extra[i])
+ }
+ for(const i of [6,7]){
+  assert.equal(waveExtra(i,0,0),2)
+  assert.equal(waveExtra(i,1,89.99),2)
+  assert.equal(waveExtra(i,2,42),3)
+  assert.equal(waveExtra(i,0,90),3)
+  assert.equal(waveExtra(i,3,127),3)
+ }
+}
 const dt=1/30
 const random=rng(5442)
 Math.random=random

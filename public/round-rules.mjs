@@ -8,7 +8,7 @@ export const rounds={
  cycles:{survey:5,blackout:8,scan:3},
  medals:[6,4,3,2,1],takeLimit:2,sealLimit:4,
  points:{take:4,seal:10,deliver:28,catch:3,kill:1,killLimit:4},
- wave:{period:29,rest:8,start:3,max:8,sentinelShield:.44,extra:[0,1,1,2,2,2,3,3],base:.48,growth:.03},
+ wave:{period:29,rest:8,surgeDelay:90,start:3,max:8,sentinelShield:.44,extra:[0,1,1,2,2,2,3,3],base:.48,growth:.03},
  late:[0,0,0,0,0,2,4,6],
  // Each hand offers one mobile weapon, one medium-range and one precision.
  // Values are weapon indexes. Each weapon is issued with an optic and sidearm.
@@ -16,4 +16,12 @@ export const rounds={
  kits:{0:[2,2],1:[1,2],4:[64,2],5:[1,11],6:[2,2],7:[64,2],8:[1,11],9:[64,2],10:[1,11],12:[2,2]},
  // These modifiers are drawn once each per four rounds, with no boundary repeat.
  events:[['静默频段','Blackout'],['紧急空投','Rapid supply'],['快速增援','Rapid returns'],['脉冲扫描','Sonar']],
+}
+
+// In the final two rounds the extra attacker joins after the opening
+// circuits or at 90 seconds, whichever comes first. No active bot despawns.
+export function waveExtra(index,delivered,elapsed){
+ const {count,circuits,wave}=rounds
+ const opening=index>=count-2&&delivered<circuits&&elapsed<wave.surgeDelay
+ return wave.extra[index]-Number(opening)
 }

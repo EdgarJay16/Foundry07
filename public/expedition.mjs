@@ -2,7 +2,7 @@ import {coop,stageSeconds,matchSeconds} from './arena.mjs'
 import {rng,spawns,guns,distance,floor,trace} from './world.mjs'
 import {district} from './district.mjs'
 import {reserve,capacity,freshLoadout} from './loadout.mjs'
-import {rounds as R} from './round-rules.mjs'
+import {rounds as R,waveExtra} from './round-rules.mjs'
 
 import {choices,perks} from './augments.mjs'
 import {prepareBuild,hitScale,taskSpeed,jobProc,killProc,tickBuild} from './augment-procs.mjs'
@@ -326,7 +326,7 @@ function wave(r,t){
  const rest=t<e.rest||elapsed%span>=span-R.wave.rest
  e.calm=rest
  const humans=r.players.reduce((n,p)=>n+Number(!p.bot&&!!p.ws),0)
- return Math.min(R.wave.max,Math.max(1,R.wave.start+humans-1+R.wave.extra[e.i]+(e.elite>=0?1:0)-(rest?3:0)))
+ return Math.min(R.wave.max,Math.max(1,R.wave.start+humans-1+waveExtra(e.i,e.legs,elapsed)+(e.elite>=0?1:0)-(rest?3:0)))
 }
 function combatTick(r,dt){
  const e=r.ex,t=r.time,limit=coop?4+wave(r,t):r.players.length
