@@ -1,3 +1,4 @@
+import {weaponTitle} from './weapon-title.mjs'
 // Vicinity model. Rows bind an immutable world index, transaction revision and
 // content key. Sorting or filtering a panel cannot redirect a pending request.
 import {entries,supplies,options} from './arsenal.mjs'
@@ -61,25 +62,25 @@ export function fieldList(L,s,near,selected,filter){
    let label,icon,detail='',cls='kit'
    if(gun>=0){
     const g=guns[gun]
-    cls='weapon';icon=preview(gun);label=g.name+(!packed&&l.kit?L(' · 满配',' · Fully fitted'):'')
+    cls='weapon';icon=preview(gun);label=weaponTitle(L,gun)+(!packed&&l.kit?L(' · 满配',' · Fully fitted'):'')
     if(g.arrowSpeed)detail=(packed?l.contents.rounds[gun]||0:g.mag)+L(' 支箭 · 不可补充',' arrows · No refills')
     else detail=packed?(l.contents.rounds[gun]||0)+L(' 发 · 需换弹',' rds · reload'):has(s,gun)?L('相同武器 · 回收弹药','Duplicate · ammo'):g.damage+(g.pellets?' × '+g.pellets:'')+L(' 伤害 · ',' DMG · ')+magazine(gun,l.kit)+L(' 发',' rds')
    }else if(mod){
     cls='part';label=L(...mod.name);icon=preview(atlasRow(mod.id))
     const can=mod.allow.includes(selected)&&mountPlan(s,selected,mod.id).draft
     const auto=take?.mounted?.find(m=>m.t===mod.id)
-    detail=auto?L('自动装配 · ','Auto-fit · ')+guns[auto.i].name:can?L('适配 ','Fits ')+guns[selected].name+L(' · 拖放装配',' · drag to fit'):L(...mod.hint)
+    detail=auto?L('自动装配 · ','Auto-fit · ')+weaponTitle(L,auto.i):can?L('适配 ','Fits ')+weaponTitle(L,selected)+L(' · 拖放装配',' · drag to fit'):L(...mod.hint)
     if(auto||can)cls+=' matched'
    }else if(aid){
     label=L(...aid.title)
     icon=supplyMark(aid)
     detail='+'+aid.value+' · '+aid.duration+' s · '+(s[aid.key]||0)+'/'+aid.limit
    }else{
-    label=(r.ammo>=0?guns[r.ammo].name+' ':'')+L('弹药','Ammo')
+    label=(r.ammo>=0?weaponTitle(L,r.ammo)+' ':'')+L('弹药','Ammo')
     icon=ammoIcon;detail=r.ammo>=0&&!has(s,r.ammo)?L('需要对应枪械','Gun required'):L('补充备弹','Reserve rounds')
    }
    rows++
-   const action=swap?L('换下 ','Swap ')+guns[rack].name:take?.mounted?.length?L('拾取并装配','Take + fit'):take?L('拾取','Take'):direct?L('拖放装配','Drag to fit'):L('不可取','Unavailable')
+   const action=swap?L('换下 ','Swap ')+weaponTitle(L,rack):take?.mounted?.length?L('拾取并装配','Take + fit'):take?L('拾取','Take'):direct?L('拖放装配','Drag to fit'):L('不可取','Unavailable')
    return '<button class="offerRow '+cls+'" '+dataset+'data-key="'+r.key+'" '+(able?'draggable="true"':'disabled')+
     (mod?' data-field-part="'+mod.id+'"'+(!take&&direct?' data-fit-only="1"':''):'')+
     (swap?' data-swap="'+rack+'"':'')+'><span class="lootArt">'+icon+'</span><span class="lootDesc"><b>'+label+(r.n?' ×'+r.n:'')+'</b><small>'+detail+'</small></span><em>'+action+'</em></button>'

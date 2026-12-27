@@ -1,4 +1,4 @@
-import {train} from './public/arena.mjs'
+import {expedition,train} from './public/arena.mjs'
 import {blocked,floor,contacts,roadY,halfWidth,halfDepth,stairs} from './public/world.mjs'
 
 // Consecutive indices in a cell represent distinct walkable elevations.
@@ -13,9 +13,16 @@ export function warmNavigation(){
  if(cells)return
  cells=new Uint32Array(width*depth+1)
  const heights=[],surfaces=new Set()
- const surface=b=>{if(b.hi<19&&b.tag!=='rail')surfaces.add(b.hi)}
+ let laneX
+ const surface=b=>{
+  if(b.hi>=19||b.tag==='rail')return
+  // The broadphase reaches beyond the nominal tread width. A node there
+  // would encourage a sprinting pawn to step off the side on descent.
+  if(expedition&&b.tag==='step'&&Math.abs(laneX-b.x)>b.w/2-.52)return
+  surfaces.add(b.hi)
+ }
  for(let z=1-halfDepth;z<halfDepth;z++)for(let x=1-halfWidth;x<halfWidth;x++){
-  surfaces.clear();surfaces.add(roadY(x,z))
+  laneX=x;surfaces.clear();surfaces.add(roadY(x,z))
   contacts(x,z,.22,surface)
   for(const y of surfaces){
    if(train&&(y<0||y>3.21))continue

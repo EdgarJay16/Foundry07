@@ -2,13 +2,16 @@ import {readPref,putPref} from './player-settings.mjs'
 import {hitDisplay,strikeDelayMs} from './hit-marker.mjs'
 import {LastMoment,actionOverlay} from './finale.mjs'
 import {settingsView} from './preferences.mjs'
-import {lobbyHome,bindMaps,sectorText,maps,selectedArena,commitArena} from './operations.mjs'
+import {lobbyHome,bindMaps,ruleButton,sectorText,maps,selectedArena,commitArena} from './operations.mjs'
 import {drawExpedition} from './mission-display.mjs'
+import {draftAction} from './draft-controls.mjs'
 import {expedition,coop,school,train,arenaName,roomSize as capacity,arenaPath,mapForCode,levelOf,outsideZone,floorGuide} from './arena.mjs'
 import {meleeTitle} from './career-catalog.mjs'
 import {duelTarget,victory,launchAction} from './operations.mjs'
 import {parseFriend,joinInfo,friendSocket,hostSignal,stopPeers,roomLink,linkTarget} from './friends.mjs'
 import {WeaponRecoil,movementSpread} from './recoil.mjs'
+import {arrowSpread,bowId,drawLimit,fullDraw,minimumDraw,tension} from './archery.mjs'
+import {bowFeedback} from './bow-feedback.mjs'
 import {LookFilter,readSensitivity,readBob,wrap,maxPitch,stance,held,preferences,protection,setupBindings,gameKeys,label,modified} from './controls.mjs'
 import {customize} from './customize.mjs'
 import {careerPanel} from './career.mjs'
@@ -41,6 +44,8 @@ let page='home',room='',socket,token='',snapshot,me,prev,received=0,self,aim=0,y
 let tap=false,keys={},mouse=false,right=false,jump=false,seq=0,pending=[],debt=0,lastPing=0,rtt=0,watch=false,spec=-1,boot=false,phase,playing=false
 const motion=new MotionBuffer(),link=new LinkMeter(),trigger=new Trigger(),bag=backpack(L,send,lock,suspend)
 const wheel=quickWheel(L,send,play)
+const bowHUD=bowFeedback($('bowMeter'),play)
+let loose=false,stopNock
 let lastWeapon=-1,stopReload,lastGather=0,pickHistory=[],wounded=0,bearing=0,equipAt=0
 const pickupFocus=new PickupFocus(),shots=new WeaponRecoil()
 let moveCone=0,drill=null,station=null
@@ -109,15 +114,15 @@ function canTrade(l){
 function describe(add,offer=false){
  if(!add)return ''
  let line=[]
- if(add.gun>=0&&!offer)line.push(guns[add.gun].name)
- if(add.gun===12&&offer)line.push(L('箭矢有下坠 · 固定 40 支 · 不可补充','Arrow drop · Fixed 40 arrows · No refills'))
+ if(add.gun>=0&&!offer)line.push(weaponLabel(add.gun))
+ if(add.gun===bowId&&offer)line.push(L('按住左键拉弦，松手射击 · R 收弓 · 箭矢不可补充','Hold LMB to draw, release to fire · R Let down · No refills'))
  for(const a of suppliesKit)if(add[a.key])line.push(L(...a.title)+' +'+add[a.key])
  if(!offer)for(const t of add.parts||[]){
   const fit=add.mounted?.find(a=>a.t===t)
-  line.push(L(...part(t).name)+(fit?'  →  '+guns[fit.i].name:''))
+  line.push(L(...part(t).name)+(fit?'  →  '+weaponLabel(fit.i):''))
  }
 
- for(let [i,n] of add.ammo.entries())if(n)line.push((i===add.gun?L('备弹','Reserve'):guns[i].name)+' +'+n)
+ for(let [i,n] of add.ammo.entries())if(n)line.push((i===add.gun?L('备弹','Reserve'):weaponLabel(i))+' +'+n)
  return line.join('　')
 }
 let feedCursor=0
@@ -128,9 +133,11 @@ const html=(s,v)=>{if(rendered[s]!==v){$(s).innerHTML=v;rendered[s]=v}}
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const action=(id,label,primary=false,icon='→')=>'<button class="action '+(primary?'primary':'')+'" id="'+id+'">'+label+'<span>'+icon+'</span></button>'
 const bind=(id,fn)=>{if($(id))$(id).onclick=fn}
-const weaponLabel=i=>[L('精确射手步枪','Marksman rifle'),L('冲锋枪','SMG'),L('手枪','Pistol'),L('战术刀','Knife'),L('自动步枪','Assault rifle'),L('霰弹枪','Shotgun'),L('栓动狙击步枪','Bolt-action rifle'),L('轻机枪','Light machine gun'),L('短突击卡宾枪','Compact carbine'),L('重型战斗步枪','Battle rifle'),L('双管霰弹枪','Double shotgun'),L('左轮手枪','Revolver'),L('复合弓','Compound bow')][i]
+import {augmentCue} from './augment-cue.mjs'
+import {weaponTitle} from './weapon-title.mjs'
+const weaponLabel=i=>weaponTitle(L,i)
 const gallery=briefing(L,weaponLabel)
-const lootLabel=i=>gunFor(i)>=0?guns[gunFor(i)].name+' · '+weaponLabel(gunFor(i)):part(i)?L(...part(i).name):itemLabel(i)?L(...itemLabel(i).title):i===2?L('弹药','Ammunition'):L('战术背包','Field pack')
+const lootLabel=i=>gunFor(i)>=0?weaponLabel(gunFor(i)):part(i)?L(...part(i).name):itemLabel(i)?L(...itemLabel(i).title):i===2?L('弹药','Ammunition'):L('战术背包','Field pack')
 function plateHint(t){
  const a=itemLabel(t)
  return (a.type==='plate'?'5':'6')+L(' 打甲 · +',' to equip · +')+a.value+' · '+a.duration+' s'
@@ -276,18 +283,18 @@ function show(name,force=false){
    return '<div class="slot '+(you?'you':p?p.online?'live':'offline':'empty')+'"><span>'+String(i+1).padStart(2,'0')+'</span>'+(p?escape(p.name):L('等待加入','Open seat'))+'<em>'+(p?(!p.online?L('已断线','Offline'):p.id===snapshot.host?L('房主','Host'):you?L('你','You'):L('就绪','Ready')):'')+'</em></div>'
   }).join('')
   content='<div class="roomColumn"><div class="lobbyCode"><div><small id="copyLabel">'+L('房间码　/　点击复制邀请','ROOM CODE  /  COPY INVITE')+'</small><button id="copy">'+room+'</button></div><div class="count"><b>'+list.filter(p=>p.online).length+'</b> / '+capacity+'</div></div><div class="slots'+(capacity>8?' expanded':'')+'">'+seatCards+'</div><p>'+seats+'</p>'+back()+'</div>'+
-   '<section class="deployDock"><div class="arenaChip"><div>'+L(...maps[arenaName][1])+'</div><strong>'+L(...maps[arenaName][0])+'</strong></div>'+deployment()+(host?launchAction('start',L('开始对局','Deploy')):'<p class="waiting">'+L('等待房主开始对局','Awaiting deployment')+'</p>')+'</section>'
+   '<section class="deployDock"><div class="arenaChip"><div>'+L(...maps[arenaName][1])+'　'+ruleButton(L)+'</div><strong>'+L(...maps[arenaName][0])+'</strong></div>'+deployment()+(host?launchAction('start',L('开始对局','Deploy')):'<p class="waiting">'+L('等待房主开始对局','Awaiting deployment')+'</p>')+'</section>'
  }else if(name==='end'){
   const survival=snapshot.standings?.find(s=>s.id===me.id)?.survival||0
   const scores=snapshot.report||{},win=coop?me.place===1:snapshot.winner===me.id,champ=snapshot.players.find(q=>q.id===snapshot.winner)
   const duel=snapshot.zone.duel
-  const outcome=expedition?(coop?L('泵站修复 ','Restored ')+snapshot.zone.ex.secured+' / 8':L('得分 ','Score ')+snapshot.zone.ex.scores[me.id]+L('　排名 ','  Rank ')+me.place):duel?L('列车对决　','Duel　')+duel.score[me.id]+' – '+duel.score[1-me.id]+(duel.forfeit!=null?L('　·　弃权','  ·  Forfeit'):''):L('排名　','Place　')+(me.place||'—')+' / '+capacity
+  const outcome=expedition?(coop?L('园区复电 ','Restored ')+snapshot.zone.ex.secured+' / 8':L('奖章 ','Medals ')+snapshot.zone.ex.scores[me.id]+L('　排名 ','  Rank ')+me.place):duel?L('列车对决　','Duel　')+duel.score[me.id]+' – '+duel.score[1-me.id]+(duel.forfeit!=null?L('　·　弃权','  ·  Forfeit'):''):L('排名　','Place　')+(me.place||'—')+' / '+capacity
   const stats=[[L('淘汰','Kills'),me.kills],[L('伤害','Damage'),scores.damage||0],
    [L('命中率','Accuracy'),Math.round(100*(scores.hits||0)/Math.max(1,scores.shots||0))+'%'],
-   [L('拾取','Items'),scores.items||0],[L('存活时间','Survival'),time(survival)],[L('对局时长','Duration'),time(snapshot.time)]]
+   expedition?[coop?L('贡献','Contribution'):L('奖章','Medals'),snapshot.zone.ex.scores[me.id]]:[L('拾取','Items'),scores.items||0],[L('存活时间','Survival'),time(survival)],[L('对局时长','Duration'),time(snapshot.time)]]
   content='<div class="matchBanner"><div class="placement">'+L(...maps[arenaName][0])+'　 /　 '+outcome+'</div>'+
    (win?victory(L):'<div class="defeat" role="status">YOU LOSE</div>')+
-   '<div class="laureate">'+(expedition?(coop?L('协同防御','Joint operation'):L('本局最高分','Top score')):win?(train?L('对决优胜','Duel champion'):L('最后的幸存者','Last one standing')):L('本局胜者','Winner'))+'<b>'+escape(coop?(win?L('守卫成功','Secured'):L('防线失守','Overrun')):champ?.name||'—')+'</b></div></div>'+
+   '<div class="laureate">'+(expedition?(coop?L('断电行动','Blackout'):L('密运冠军','Top courier')):win?(train?L('对决优胜','Duel champion'):L('最后的幸存者','Last one standing')):L('本局胜者','Winner'))+'<b>'+escape(coop?(win?L('电力恢复','Power restored'):L('供电中断','Blackout')):champ?.name||'—')+'</b></div></div>'+
    '<section class="debriefPanel"><div class="results">'+stats.map(([label,v])=>'<div>'+label+'<b>'+v+'</b></div>').join('')+'</div>'+
    '<div class="matchActions"><div class="debrief">'+back()+'<button id="rank">'+L('查看排名','Standings')+'　↗</button></div>'+
    (host?launchAction('again',L('原房再战','Rematch')):'<p>'+L('等待房主开启再战','Waiting for rematch')+'</p>')+'</div></section>'
@@ -296,7 +303,7 @@ function show(name,force=false){
  career.mount()
  if(name==='end')career.refresh()
  document.body.classList.toggle('victorious',name==='end'&&(coop?me?.place===1:snapshot?.winner===snapshot?.id))
- if(name==='home')bindMaps(L)
+ if(['home','lobby','field'].includes(name))bindMaps(L)
  if(dedicated&&name==='home'){
   const note=$('menu').querySelector('.disclaimer')
   note.textContent=L('创建房间后点击房间码，即可邀请好友。','Click the room code to invite friends.')
@@ -321,13 +328,12 @@ function show(name,force=false){
  bind('back',leave)
 }
 function deployment(){
- if(expedition)return '<div class="floorEntry">'+L(...maps[arenaName][3])+'</div>'
+ if(expedition||school)return ''
  if(train){
   const n=snapshot.zone.duel?.target||1
-  return '<div class="floorEntry">'+(n===1?L('一命决胜','Single elimination'):L('抢先达到 ','First to ')+n+L(' 分',''))+L('　·　车厢 / 车顶随机　·　四把满配枪','　·　Car or roof　·　4 fitted guns')+'</div>'
+  return '<div class="floorEntry">'+(n===1?L('一命决胜','Single elimination'):L('抢先达到 ','First to ')+n+L(' 分',''))+'</div>'
  }
- if(school)return '<div class="floorEntry">'+L('每层 1 人 · 随机楼层 · 初始仅有近战武器','One per floor · Random floor · Melee only')+'</div>'
- return '<div class="deployment"><div><b>'+L('个人部署','Insertion')+'</b><small>'+L('起始仅有近战武器','Melee only')+'</small></div>'+
+ return '<div class="deployment"><div><b>'+L('个人部署','Insertion')+'</b></div>'+
   '<button data-entry="ground" aria-pressed="'+!air+'">'+L('地面潜入','Ground')+'</button>'+
   '<button data-entry="air" aria-pressed="'+air+'">'+L('跳伞空降','Airborne')+'</button></div>'
 }
@@ -441,11 +447,14 @@ function noteSnapshot(ws,frame){
 function send(data){
  if(socket?.readyState!==1)return
  if(!sessionReady&&!['seen','echo','leave','answer'].includes(data.type))return
+ if(data.type==='weapon'&&(me?.weapon===bowId||data.i===bowId))cancelBow()
  // Bind commands to the deal they came from, even if a delayed frame
  // crosses a train round or a very fast lobby rematch.
  if(snapshot&&data.round===undefined&&data.type!=='echo'&&data.type!=='ping')data.round=snapshot.round
+ if(expedition&&snapshot?.zone?.ex&&data.stage===undefined)data.stage=snapshot.zone.ex.i
  if(data.type==='input'){
   const packet=inputPacket(data,stampAck)
+  if(data.stage!==undefined)packet.stage=data.stage
   if(packet.ack!==undefined){stampAck=null;clearTimeout(ackTimer);ackTimer=null}
   link.input(data.seq,performance.now())
   socket.send(JSON.stringify(packet))
@@ -538,13 +547,18 @@ function markHit(m,now){
  markers.push(m,now)
  if(!m.marks?.length)overlay.hit(m,now)
 }
-function localShot(i,serial){
+function localShot(i,serial,draw=fullDraw){
  if(i===3){swingSerial=serial;swingContact=performance.now()+100}
  inspectAt=0
  stopReload?.();stopReload=null
  const bits=mask(snapshot,i)
  shots.fire(i,bits,aim,pitch)
- play(gunSound(i,bits,me?.melee??career.melee),bits&32?.46:.81,null,false,0,1,i)
+ if(i===bowId){
+  bowHUD.clear()
+  if((drill?me.mags[i]:trigger.remaining)>0)stopNock=play('bowNock',.24,null,false,.437)
+ }
+ const power=i===bowId?tension(draw):1
+ play(gunSound(i,bits,me?.melee??career.melee),(bits&32?.46:.81)*(.61+.39*power),null,false,0,.82+.18*power,i)
  r.muzzle(i,bits)
 }
 function receive(m){
@@ -586,6 +600,7 @@ function receive(m){
   clearMarkers();shots.reset();motion.clear();otherSteps={};room=m.code;token=m.token;sessionStorage.f07=JSON.stringify({code:room,token,invite:remoteInvite||undefined});pending=[];self=null;resetInput();trigger.reset();break
  case 'state':{
   prev=snapshot;snapshot=m;received=performance.now();motion.push(m,received)
+  if(m.round!==prev?.round||m.zone?.ex?.i!==prev?.zone?.ex?.i||m.zone?.ex?.phase!==prev?.zone?.ex?.phase||m.zone?.duel?.pause&&!prev?.zone?.duel?.pause)r?.clearShots?.()
   me=m.players.find(p=>p.id===m.id)
   if(!me)return
   if(m.phase==='lobby'||m.round!==prev?.round)lastCombat=null
@@ -595,6 +610,7 @@ function receive(m){
   if(replay.active&&!alreadyReplaying)overlay.render(true,m.zone?.duel,me,watch)
   if(m.zone?.duel?.pause&&!prev?.zone?.duel?.pause){bag.close();resetInput();stopReload?.();stopReload=null}
   if(m.climb)me.climb=m.climb
+  if(lastWeapon!==me.weapon&&(lastWeapon===bowId||me.weapon===bowId))cancelBow()
   if(lastWeapon!==me.weapon){inspectAt=0;lastWeapon=me.weapon;trigger.reset();equipAt=received;aim=0;stopReload?.();stopReload=null
    if(playing)play('gear',.32)}
   if(phase!==m.phase||m.round!==prev?.round){
@@ -619,15 +635,30 @@ function receive(m){
   if(playing){
    if(expedition&&m.zone?.ex&&prev?.phase==='play'&&prev.zone?.ex){
     const before=prev.zone.ex,now=m.zone.ex
-    if(before.i!==now.i){
+    if(before.i!==now.i||before.phase!==now.phase){
+     // Stage boundaries are not room rematches. Preserve the connection,
+     // input sequence and pointer lock but retire the previous prediction.
+     bag.close();resetInput();trigger.reset();pending=[];stopReload?.();stopReload=null
+     shots.reset(me.weapon);clearMarkers();replay.clear();motion.clear()
+     if(now.phase!==1||before.i!==now.i){yaw=me.yaw;pitch=me.pitch}
+     focusY=undefined;aim=debt=hurt=until=0
+     if(now.phase===0){watch=false;spec=-1;killfeed=[];otherSteps={}}
      play('ring',.41)
-     announceFor(L('新据点已开启','New objective')+'　·　'+(now.i+1)+' / 8',1.6)
+     if(now.phase===1)announceFor(coop?L('恢复两路供电','Restore both circuits'):L('取函　›　验票　›　交付','Take　›　Validate　›　Deliver'),1.4)
     }else if(coop&&before.secured<now.secured){
      play('ring',.37)
-     announceFor(L('修复完成　·　守内圈 20 秒增压','Repaired · Hold inner ring 20s for a boost'),2.6)
+     announceFor(L('复电完成　·　加赛增压','Power restored · Bonus circuit'),1.8)
     }else if(coop&&before.boost<now.boost){
      play('ring',.36)
      announceFor(L('增压完成　·　全队伤害 +','Boost active · Team damage +')+now.boost*2.5+'%',2.1)
+    }else if(before.legs<now.legs){
+     play('ring',.36)
+     announceFor(coop?L('电路接通','Circuit online'):before.owner===me.id?L('交付成功','Delivered'):L('新密函抵达','New dispatch'),1.4)
+    }else if(now.owner===me.id&&before.owner!==me.id){
+     play('ring',.33)
+     announceFor(coop?L('熔芯到手','Core secured'):L('已取函　·　间歇暴露','Acquired · Periodic ping'),1.6)
+    }else if(!coop&&now.step===2&&before.step===1&&me.id===now.owner){
+     play('ring',.33);announceFor(L('验票完成　·　前往出口','Validated · Move to the exit'),1.4)
     }
    }
    if(expedition&&watch&&me.hp>0){
@@ -639,13 +670,10 @@ function receive(m){
    trigger.sync(m,me,pending)
    moveCone=m.moveCone??me.speed??0
    let p=predicted({...me,vx:m.vx,vz:m.vz})
-   if(m.time>0)for(let u of pending)advance(p,u,1/30)
+   if(m.time>0&&!roundPaused())for(let u of pending)advance(p,u,1/30)
    if(!watch&&prev?.phase==='play'&&!me.drop&&(prev.players[m.id]?.drop||prev.time<0&&m.time>=0)){
     equipAt=received;mouse=right=tap=jump=false
-    if(expedition){
-     announceFor(coop?L('守住信标　·　8 轮完成 5 次修复即可获胜','Hold the beacon · Complete 5 of 8 repairs to win'):
-      L('进入光圈持续得分　·　8 轮总分最高获胜','Hold the ring to score · Highest total after 8 rounds wins'),3.6)
-    }else announceFor(train?L('选择满配武器　·　F 拾取　G 切换','F Take weapon　G Cycle'):L('寻找枪械　·　靠近后按 F 拾取','Find a gun　·　Press F to pick it up'),3.6)
+    if(!expedition)announceFor(train?L('选择满配武器　·　F 拾取　G 切换','F Take weapon　G Cycle'):L('寻找枪械　·　靠近后按 F 拾取','Find a gun　·　Press F to pick it up'),3.6)
    }
    if(me.drop?.stage===3&&prev?.players[m.id]?.drop?.stage===2)play('rustle',.53)
    self=p
@@ -698,11 +726,21 @@ function receive(m){
   confirmedHit(m,delay*.001);break
  }
  case 'hurt':hurt=wounded=1;if(self)bearing=Math.atan2(m.x-self.x,self.z-m.z);play('thud',.55);break
+ case 'arrowImpact':{
+  if(!drill)replay.note(m,me?.id,performance.now())
+  const own=m.id===me?.id
+  if(m.normal){
+   const [x,y,z]=m.to
+   if(self&&distance(watch?snapshot.players[spec]||self:self,{x,y,z})<18)play(m.hard?'crack':'thud',own?.24:.32,{x,y:y-1,z})
+  }
+  r.shot(m,own||watch&&spec===m.id)
+  break
+ }
  case 'shot':{
   if(!drill)replay.note(m,me?.id,performance.now())
   let own=m.id===me?.id,w=guns[m.i],loc=snapshot.players.find(p=>p.id===m.id)
   if(own){
-   if(drill||trigger.accept(m.serial))localShot(m.i,m.serial)
+   if(drill||trigger.accept(m.serial))localShot(m.i,m.serial,m.draw)
   }else if(watch&&spec===m.id){
    r.muzzle(m.i,m.bits);shots.fire(m.i,m.bits,aim);play(gunSound(m.i,m.bits,loc?.melee),m.bits&32?.41:.75,null,false,0,1,m.i)
   }else{
@@ -721,7 +759,7 @@ function receive(m){
   feedCursor=m.n||feedCursor+1
   if(m.replay&&(m.age>=5.4||m.round!==snapshot?.round))break
   const attacker=snapshot.players.find(p=>p.id===m.source)
-  const label=m.weapon===3&&attacker?.melee?meleeTitle(L,attacker.melee):guns[m.weapon]?.name||'×'
+  const label=m.weapon===3&&attacker?.melee?meleeTitle(L,attacker.melee):weaponLabel(m.weapon)
   killfeed.unshift({time:performance.now()-(m.age||0)*1000,label:who(m.source)+'　<span>'+(m.head?'✛ ':'')+label+'</span>　'+who(m.target)})
   if(!m.replay&&m.source===me?.id)overlay.kill(snapshot.players[m.target]?.name||'—',m.head);break
  }
@@ -735,16 +773,36 @@ function followNext(m){
  if(!reduced.matches)$('spectate').animate([{opacity:.25,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:180})
 }
 const world=$('world')
-const controlsPaused=()=>preparing||stageFailed||!sessionReady||!!snapshot?.zone?.duel?.pause||replay.active
+const roundPaused=()=>expedition&&snapshot?.zone?.ex?.phase!==1
+const choosingKit=()=>expedition&&snapshot?.zone?.ex?.phase===0&&
+ snapshot.zone.ex.cards[snapshot.id]?.length===snapshot.zone.ex.i
+function chooseKit(type,slot){
+ draftAction(snapshot,type,slot,packet=>{
+  // Browser capture requires a trusted gesture. Reacquire on the pick itself,
+  // not when the subsequent network acknowledgement arrives.
+  if(packet.pick!==undefined&&!document.pointerLockElement)lock()
+  send(packet)
+ })
+}
+const controlsPaused=(look=false)=>preparing||stageFailed||!sessionReady||!!snapshot?.zone?.duel?.pause||replay.active||
+ roundPaused()&&!(look&&snapshot?.zone?.ex?.phase===0&&snapshot.zone.ex.cards[me.id].length>snapshot.zone.ex.i)
 const captured=()=>document.pointerLockElement===world&&!document.hidden&&focused
 let focused=document.hasFocus(),toggleRun=false,locking=false
+function cancelBow(slack=false){
+ mouse=tap=loose=false
+ stopNock?.();stopNock=null
+ trigger.drawTicks=0
+ if(drill)drill.player.drawTicks=0
+ bowHUD.clear(slack)
+}
 function resetInput(){
+ cancelBow()
  inspectAt=0
  wheel.close();keys={};readBag=null;jump=tap=mouse=right=toggleRun=false
  lookFilter.reset(performance.now())
 }
 function suspend(){
- const needsStop=!!(snapshot?.search||mouse||right||tap||jump||Object.values(keys).some(Boolean)||toggleRun||me?.speed)
+ const needsStop=!!(snapshot?.search||mouse||right||tap||loose||jump||Object.values(keys).some(Boolean)||toggleRun||me?.speed)
  resetInput()
  if(!needsStop||!playing||watch||!me?.hp||!self||socket?.readyState!==1)return
  if(snapshot.search)send({type:'cancelSearch'})
@@ -791,7 +849,7 @@ window.addEventListener('auxclick',e=>{
 window.addEventListener('pointercancel',suspend,true)
 window.addEventListener('mousemove',e=>{
  if((right||e.buttons&2)&&guardMouse(e))ownMouse(e)
- if(!playing||controlsPaused()||bag.visible||!captured()||watch||$('settings').open||!me||!self)return
+ if(!playing||!me||controlsPaused(true)||bag.visible||!captured()||watch||$('settings').open||!self)return
  const f=.00208*sensitivity*mix(1,1/Math.pow(magnification(me.weapon,me.bits),.83),aim)
  if(!lookFilter.accept(e.movementX,e.movementY,f,performance.now()))return
  if(wheel.active)return wheel.move(e.movementX,e.movementY)
@@ -802,6 +860,10 @@ window.addEventListener('mousedown',e=>{
   ownMouse(e)
  }
  if(!playing||bag.visible||$('settings').open||drill&&e.target.closest('#practice'))return
+ const deal=expedition&&e.button===0&&e.target.closest?.('#expDraft [data-deal]')
+ if(deal){
+  e.preventDefault();chooseKit(deal.dataset.deal,Number(deal.dataset.slot));return
+ }
  if(e.button!==0&&e.button!==2){e.preventDefault();return}
  if(modified(e)&&!shortCrouch(e)){e.preventDefault();suspend();return}
  if(!captured()){lock();return}
@@ -811,10 +873,14 @@ window.addEventListener('mousedown',e=>{
   tap=mouse=false;send({type:'cancelUse',use:me.use});return
  }
  inspectAt=0
- if(e.button===0)tap=mouse=true;if(e.button===2)right=true
+ if(e.button===0){tap=me.weapon!==bowId;mouse=true}
+ if(e.button===2)right=true
 },true)
 window.addEventListener('mouseup',e=>{
- if(e.button===0)mouse=false
+ if(e.button===0){
+  if(mouse&&me?.weapon===bowId&&captured()&&!controlsPaused()&&!watch&&!bag.visible&&!wheel.active&&!$('settings').open)loose=true
+  mouse=false
+ }
  if(e.button===2)right=false
  if(e.button!==0&&guardMouse(e)){
   ownMouse(e)
@@ -867,6 +933,11 @@ document.addEventListener('keydown',e=>{
  if(c==='Enter'&&page==='home'&&e.target.id==='name')return $('create').click()
   if(c==='Enter'&&!e.isComposing&&page==='join'&&['name','code'].includes(e.target.id))return $('submit').click()
  if(!playing||!focused||document.hidden)return
+ if(c==='KeyR'&&captured()&&!watch&&me?.weapon===bowId){
+  e.preventDefault()
+  if(!e.repeat)cancelBow(true)
+  return
+ }
  if(station?.key(e,captured()))return
  if(c==='Escape'){
   if(drill){if(captured())document.exitPointerLock();return}
@@ -874,12 +945,24 @@ document.addEventListener('keydown',e=>{
   if(!captured())settings()
   return
  }
+ if(expedition&&roundPaused()){
+  if(!combatKeys.has(c)&&!/^Digit[0123789]$/.test(c))return
+  e.preventDefault()
+  if(!e.repeat&&c==='Tab'&&choosingKit()){
+   if(captured()){pauseOnUnlock=false;document.exitPointerLock()}
+   else lock()
+   return
+  }
+  if(!e.repeat&&/^Digit[0123789]$/.test(c)){
+   const n=Number(c[5])
+   chooseKit(n===0?'reroll':n<=3?'gun':'pick',n===0?null:n<=3?n-1:n-7)
+  }
+  if(c==='KeyM')keys.KeyM=true
+  return
+ }
  if(!combatKeys.has(c))return
  e.preventDefault()
  if(e.repeat||controlsPaused()||!self||!drill&&socket?.readyState!==1)return
- if(expedition&&/^Digit[789]$/.test(c)&&!bag.visible&&snapshot.zone?.ex){
-  send({type:'draft',stage:snapshot.zone.ex.i,pick:Number(c[5])-7});return
- }
  if(watch){if(c==='Tab')followNext(snapshot);else if(c==='KeyM')keys.KeyM=true;return}
  if(!captured())return
  if(wheel.active){
@@ -898,12 +981,20 @@ document.addEventListener('keydown',e=>{
   return
  }
  if(c==='KeyV'){
+  if(me.weapon===bowId)cancelBow()
   mouse=right=tap=jump=false;keys.KeyF=false;readBag=null
   if(snapshot.search)send({type:'cancelSearch'})
   wheel.open(snapshot,me);return
  }
+ if(c==='KeyF'&&expedition){
+  keys.KeyF=false
+  const e=snapshot.zone.ex
+  if(e.owner===me.id&&e.pass!==undefined)send({type:'pass',stage:e.i,version:e.pass})
+  return
+ }
  if(c==='KeyF')gather()
  if(c==='KeyG')cycleLoot()
+ if(me.weapon===bowId&&['Digit5','Digit6','KeyJ','KeyH'].includes(c))cancelBow(true)
  if(c==='Digit5'||c==='Digit6')send(me.heal?{type:'cancelUse',use:me.use}:{type:c==='Digit5'?'plate':'heavyPlate'})
  if(c==='KeyJ')send(me.heal?{type:'cancelUse',use:me.use}:{type:'wrap'})
  if(c==='KeyB'||c==='Tab'){bag.open(snapshot,me);return}
@@ -952,13 +1043,16 @@ function hud(p,alive,t){
  }
  compass(p,z)
  vitals(p,watch,snapshot,who)
- html('kitHint',watch?'':'<kbd>B</kbd> '+L('背包','Pack')+'　'+snapshot.bag.length+'/'+bagCap+'　<kbd>V</kbd> '+L('补给轮盘','Quick kit')+
+ html('kitHint',watch?'':'<kbd>B</kbd> '+(expedition?L('配装','Build'):L('背包','Pack')+'　'+snapshot.bag.length+'/'+bagCap)+'　<kbd>V</kbd> '+L('补给轮盘','Quick kit')+
   '<div class="plateReserves"><span><kbd>5</kbd> '+L('小甲','Light')+'　'+snapshot.plates+'/4</span><span><kbd>6</kbd> '+L('大甲','Heavy')+'　'+snapshot.heavyPlates+'/2</span></div>')
  const route=school?floorGuide(p,z):null
  const target=route?(route.dir>0?'↑':'↓')+' '+route.goal+'F':''
  const floorNote=school?'<span class="floorInfo'+(route?.blocked?' sealed':'')+'">'+(levelOf(p.y)+1)+'F'+(target?'　'+target:'')+'</span>':''
  $('expHUD').hidden=!expedition||bag.visible||full
- if(expedition&&z.ex)drawExpedition(L,html,time,snapshot,me)
+ if(expedition&&z.ex){
+  drawExpedition(L,html,time,snapshot,me)
+  augmentCue(L,snapshot,me,play)
+ }
  else if(train){
   const d=z.duel
   html('zone','<b>'+L('第 ','ROUND ')+d.number+L(' 回合','')+'</b>　'+(p.y>2.45?L('车顶','ROOF'):L('车厢','COACH')))
@@ -976,7 +1070,7 @@ function hud(p,alive,t){
  $('ammo').classList.toggle('low',w!==3&&mags[w]<magazine(w,p.bits)*.28)
  const skin=w===3&&(p.melee??(watch?0:career.melee))
  const gunLabel=skin?L('近战','Melee'):weaponLabel(w)
- html('ammo','<div class="gun-name"><small>'+gunLabel+'</small>'+(skin?meleeTitle(L,skin):guns[w].name)+'</div>'+(w===3||mags[w]==null?'':'<b>'+String(mags[w]).padStart(2,'0')+'</b>'+(w===12?'<span> '+L('支箭','arrows')+'</span>':watch?'':'<span> / '+ammo[w]+'</span>')))
+ html('ammo','<div class="gun-name">'+(skin?meleeTitle(L,skin):gunLabel)+'</div>'+(w===3||mags[w]==null?'':'<b>'+String(mags[w]).padStart(2,'0')+'</b>'+(w===12?'<span> '+L('支箭','arrows')+'</span>':watch?'':'<span> / '+ammo[w]+'</span>')))
  let tip=''
  if(watch&&p.load)tip=L('换弹中','Reloading')
  if(!watch&&!f&&!wheel.active){
@@ -1000,7 +1094,7 @@ function hud(p,alive,t){
  const outside=outsideZone(p,z)
  const floorAlert=route?.blocked?L('楼层已封锁　','Floor sealed　')+target:
   route&&z.warning!==undefined&&z.left<=22?L('撤离　','EVAC　')+target+'　'+time(z.left):''
- html('message',socket?.readyState!==1||t-received>900?L('正在恢复连接…','Restoring connection…'):bag.visible?'':!document.pointerLockElement?L('点击进入战斗　·　F1 设置','Click to capture mouse　·　F1 Settings'):elapsed<0?L('即将开始　','Deploying　')+Math.ceil(-elapsed):floorAlert?floorAlert:t<until?announce:outside?(watch?L('安全区外','Outside ring'):L('离开封锁区，进入橙圈！','Get inside the orange ring!')):'')
+ html('message',socket?.readyState!==1||t-received>900?L('正在恢复连接…','Restoring connection…'):bag.visible||choosingKit()?'':!document.pointerLockElement?L('点击进入战斗　·　F1 设置','Click to capture mouse　·　F1 Settings'):elapsed<0?L('即将开始　','Deploying　')+Math.ceil(-elapsed):floorAlert?floorAlert:t<until?announce:outside?(watch?L('安全区外','Outside ring'):L('离开封锁区，进入橙圈！','Get inside the orange ring!')):'')
  html('spectate',watch?L('正在观战　','Spectating　')+'<b>'+who(p.id)+'</b>　<kbd>Tab</kbd> '+L('切换','Next'):'')
  $('stance').textContent=(w===3&&p.ads?L('静步　','SILENT  '):'')+(p.crouch>.25?L('蹲伏　','CROUCH  '):'')+(Math.abs(p.peek)>.3?(p.peek<0?L('◂ 左探','◂ LEAN L'):L('右探 ▸','LEAN R ▸')):'')
 }
@@ -1008,7 +1102,7 @@ function hud(p,alive,t){
 // spread and shot pulse. Post-collision movement has already been filtered.
 const cross=$('cross')
 let gapBase=0,reticleGun=-1
-function reticle(p,loc,dt){
+function reticle(p,loc,dt,draw){
  const w=p.weapon,sight=p.bits&2?'hasScope':p.bits&64?'hasPrism':''
  const hip=guns[w].pellets?'scatter':w===0||w===6||w===12?'precision':w===1?'pdw':guns[w].id
  const name=aim<=.6?hip:aim>.96&&sight?'aim glassAim '+sight:p.bits&67?'aim':'aim iron'
@@ -1019,7 +1113,7 @@ function reticle(p,loc,dt){
  const unit=innerHeight*.64*(1-.17*(loc.crouch||0))
  const rest=cone(w,aim,0,air,heat,p.bits)
  const moving=cone(w,aim,speed,air,heat,p.bits)-rest
- const target=4+rest*unit+6*clamp(1-shots.age*8,0,1)
+ const target=4+(rest+(w===bowId&&draw?arrowSpread(draw):0))*unit+6*clamp(1-shots.age*8,0,1)
  gapBase=reticleGun===w?mix(gapBase,target,1-Math.exp(-28*dt)):target
  reticleGun=w
  cross.style.setProperty('--gap',(gapBase+moving*unit).toFixed(2)+'px')
@@ -1060,6 +1154,7 @@ function frame(now){
   if(!drill&&now-lastPing>1000){lastPing=performance.now();send({type:'ping',at:lastPing})}
   let dx=(keys.KeyD?1:0)-(keys.KeyA?1:0),dz=(keys.KeyW?1:0)-(keys.KeyS?1:0)
   const aiming=right||held(keys,config.scope)
+  if(me.weapon===bowId&&(mouse||loose)&&(!captured()||controlsPaused()||wheel.active||bag.visible||watch||me.heal||me.drop||self.climb||!drill&&now-received>530))cancelBow()
   let u={x:dx*Math.cos(yaw)+dz*Math.sin(yaw),z:dx*Math.sin(yaw)-dz*Math.cos(yaw),yaw,pitch,ads:aiming,...stance(keys,config,toggleRun,mouse||tap||aiming||me.heal||me.load),fire:mouse||tap,gather:!!keys.KeyF,rtt}
   u.treat=me.heal>0
   if(u.treat){u.run=false;u.ads=false;u.fire=false}
@@ -1078,14 +1173,21 @@ function frame(now){
   while(debt>=1/30){
    debt-=1/30
    advanceGun(remaining-debt);remaining=debt
-   if(watch||snapshot.time<0)continue
+   if(watch||snapshot.time<0||roundPaused())continue
    let cmd={...u,...shots.aim(yaw,pitch),seq:++seq,type:'input',jump:jump&&!me.load&&(!u.fire||u.ads)};jump=false;tap=false;u.fire=mouse&&!me.drop&&!wheel.active&&!u.treat
+   if(loose){
+    loose=false
+    if(me.weapon===bowId){
+     cmd.fire=false;cmd.loose=true
+     if((drill?me:trigger).drawTicks<minimumDraw)bowHUD.clear(true)
+    }
+   }
    if(drill){
     if(captured()&&!$('settings').open)drill.step(cmd)
     continue
    }
    send(cmd)
-   if(!me.drop&&!self?.climb&&socket?.readyState===1&&now-received<530&&trigger.step(cmd))localShot(me.weapon,trigger.count)
+   if(!me.drop&&!self?.climb&&socket?.readyState===1&&now-received<530&&trigger.step(cmd))localShot(me.weapon,trigger.count,trigger.released)
    if(snapshot.time>0&&socket?.readyState===1&&now-received<550){pending.push(cmd);if(pending.length>18)pending.shift();advance(self,cmd,1/30)}
   }
   advanceGun(remaining)
@@ -1093,7 +1195,7 @@ function frame(now){
   const players=drill?drill.players:motion.frame(now,snapshot)
   for(const q of players)if(q.heal>0)usePose(q,since)
   let loc=watch?players.find(q=>q.id===p.id):predicted(self)
-  if(!watch&&snapshot.time>0&&debt>0&&(drill?captured():socket?.readyState===1&&now-received<550))advance(loc,u,debt)
+  if(!watch&&!roundPaused()&&snapshot.time>0&&debt>0&&(drill?captured():socket?.readyState===1&&now-received<550))advance(loc,u,debt)
   const pace=watch?p.pace:Math.min(1,Math.hypot(loc.vx,loc.vz)/5.07)
   const motionPlayer=players.find(q=>q.id===p.id)
   specRunner=watch&&!p.ads&&!p.load&&!p.heal&&!p.crouch&&!p.peek&&motionPlayer.speed>(specRunner===p.id ? .73 : .87)?p.id:-1
@@ -1125,8 +1227,13 @@ function frame(now){
    use:p.use||'',useProgress,useDuration,
    showParts:!drill&&!watch&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&aim<.24&&!p.drop&&p.weapon!==3&&snapshot.bag.length<bagCap,
    needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,bore,impulse,kick:0,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:clamp(1-(now-equipAt)/243,0,1),run:watch?specRunner===p.id:u.run&&!u.fire,reload,healing:p.heal>0}
+  if(p.weapon===bowId){
+   const draw=watch?motionPlayer.drawTicks:(mouse||loose)?(drill?p:trigger).drawTicks:0
+   state.drawTicks=draw?Math.min(drawLimit,draw+(watch?0:debt*30)):0
+  }
+  bowHUD.update(state.drawTicks,watch,aim<.75?0:p.bits&2?2:p.bits&64?1:0)
   lastCombat=state
-  reticle(p,loc,dt)
+  reticle(p,loc,dt,state.drawTicks)
   if(station)station.update(captured())
   else if(now-ui>45){ui=now;hud({...p,...loc,yaw:qYaw,pace},live,now)}
  }else listen(train?{x:0,y:2,z:12}:school?{x:0,y:4,z:-5}:{x:27,y:5,z:88},-.37,.057)
@@ -1320,6 +1427,8 @@ async function beginRange(){
  me.look=dresser.saved;me.melee=career.melee;phase='play';playing=sessionReady=true
  show('play')
  function changed(reset){
+  if(me.weapon===bowId||lastWeapon===bowId)cancelBow()
+  lastWeapon=me.weapon
   stopReload?.();stopReload=null
   shots.reset(me.weapon);clearMarkers();r.clearShots()
   equipAt=performance.now();aim=moveCone=0
@@ -1331,7 +1440,7 @@ async function beginRange(){
    yaw=pitch=debt=0;focusY=undefined;otherSteps={};resetInput()
   }else play('gear',.32)
  }
- station=(await import('./range-ui.mjs')).rangeUI(drill,L,{lock,leave,settings,changed,weaponLabel})
+ station=(await import('./range-ui.mjs')).rangeUI(drill,L,{lock,leave,settings,changed})
  shots.reset(me.weapon)
 }
 if(drill)await beginRange()

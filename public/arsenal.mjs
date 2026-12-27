@@ -1,5 +1,6 @@
 // Shared pickup and ballistics rules. Network matches are authoritative on the room server.
 import {movementSpread} from './recoil.mjs'
+import {arrowProfile,arrowSpread,bowId,bowStep,fullDraw,nockTime} from './archery.mjs'
 import {lootFor} from './distribution.mjs'
 import {suppliesKit,itemLabel,isPlate} from './support.mjs'
 import {guns,loot,dir,clamp,trace,eyeHeight,eyePoint} from './world.mjs'
@@ -167,8 +168,9 @@ export function cone(i,sight,speed,air,heat,bits=0){
  const g=guns[i]
  return (g.spread+(g.ads-g.spread)*sight*sight)*(1-(bits&2?.21*sight:bits&64?.13*sight:0))*(bits&16?1-.2*clamp(speed*2.3,0,1):1)*(1+speed*(.39+.42*sight)+(air?1.74:0)+heat*.62)
 }
-export function ballisticRay(p,random=Math.random){
- const r=Math.sqrt(random())*(1-.17*(p.crouch||0))*cone(p.weapon,p.sight,p.moveCone??p.speed,Math.abs(p.vy)>.25,p.heat,mask(p))
+export function ballisticRay(p,random=Math.random,draw=fullDraw){
+ const spread=cone(p.weapon,p.sight,p.moveCone??p.speed,Math.abs(p.vy)>.25,p.heat,mask(p))
+ const r=Math.sqrt(random())*(1-.17*(p.crouch||0))*(spread+(p.weapon===bowId?arrowSpread(draw):0))
  const th=random()*Math.PI*2
  return dir(p.yaw+Math.cos(th)*r,p.pitch+Math.sin(th)*r)
 }
@@ -255,12 +257,12 @@ export function arrowTrace(from,ray,targets,g=guns[12]){
 
 // A target is paired with its pose at shot time. Rooms rewind this pose to
 // compensate for latency, while an offline drill uses the current pose.
-export function resolveShot(p,targets,from,damage,report=true,random=Math.random){
- const i=p.weapon,g=guns[i],[x,y,z]=from
+export function resolveShot(p,targets,from,damage,report=true,random=Math.random,draw=fullDraw){
+ const i=p.weapon,g=i===bowId?arrowProfile(guns[i],draw):guns[i],[x,y,z]=from
  const hits=new Map(),solids=[]
  let miss,flight
  for(let n=0;n<(g.pellets||1);n++){
-  const ray=ballisticRay(p,random),[dx,dy,dz]=ray
+  const ray=ballisticRay(p,random,draw),[dx,dy,dz]=ray
   let d,target,head=false,to,surface={}
   if(g.arrowSpeed){
    ;({d,target,head,surface,to}=arrowTrace(from,ray,targets,g))
@@ -301,18 +303,19 @@ export function resolveShot(p,targets,from,damage,report=true,random=Math.random
  contacts.push(...solids)
  const main=contacts.shift()||miss
  const shot={id:p.id,i,seq:p.seq,serial:p.shot,from,bits:mask(p),...main,extra:contacts.length?contacts:undefined}
- if(flight!==undefined)shot.flight=flight
+ if(flight!==undefined){shot.flight=flight;shot.draw=draw}
  return {hit,shot}
 }
 
 // The local view rig and authoritative room consume the same 30 Hz trigger.
 // Keep fractional time on sustained fire so an 84 ms interval alternates 3 and 2 ticks.
 export const decayDelay=(cd,held)=>cd>0?Math.max(held?-1/30:0,cd-1/30):0
-export const cycleDelay=(cd,i)=>guns[i].delay+Math.max(-1/30+.0001,cd)
+export const cycleDelay=(cd,i)=>i===bowId?nockTime:guns[i].delay+Math.max(-1/30+.0001,cd)
 export class Trigger {
  reset(){
   this.waiting=[]
   this.count=this.confirmed=this.remaining=this.cd=0
+  this.drawTicks=this.drawSeq=this.released=0
  }
  constructor(){this.reset()}
  sync(m,p,pending){
@@ -320,6 +323,7 @@ export class Trigger {
   this.remaining=m.mags[p.weapon]
   this.cd=m.cd
   this.weapon=p.weapon
+  this.drawTicks=p.drawTicks||0;this.drawSeq=m.seq
   this.locked=!!(p.drop||p.load||p.heal||!p.hp||m.time<=0)
   for(const cmd of pending)this.step(cmd,false)
   // A rejected trigger must not suppress the next valid shot. Ordered WebSocket
@@ -329,7 +333,11 @@ export class Trigger {
  }
  step(cmd,emit=true){
   this.cd=decayDelay(this.cd,cmd.fire)
-  if(!cmd.fire||this.cd>0||this.locked||!this.remaining)return false
+  const ready=this.cd<=0&&!this.locked&&this.remaining
+  if(this.weapon===bowId){
+   this.released=bowStep(this,cmd,ready)
+   if(!this.released)return false
+  }else if(!cmd.fire||!ready)return false
   this.cd=cycleDelay(this.cd,this.weapon)
   if(this.weapon!==3)this.remaining--
   this.count++

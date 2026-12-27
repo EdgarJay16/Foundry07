@@ -1,8 +1,7 @@
 import * as T from 'three/webgpu'
 
 const tau=2*Math.PI
-// Flat segmented perimeter, one indexed draw. All marks stay on the inside
-// of the authority's actual radius, even after transition to the inner test.
+// The floor and radius are server supplied, including for dropped cargo.
 function perimeter(){
  const p=[],rgb=[],index=[]
  function strip(a,b,r0,r1,c0,c1,steps=1){
@@ -33,7 +32,7 @@ export function beacon(scene,coop){
  const field=lit.clone()
  field.vertexColors=true
  const ring=new T.Mesh(perimeter(),field)
- const column=new T.CylinderGeometry(.04,.155,36,9,1,true)
+ const column=new T.CylinderGeometry(.04,.115,1.8,9,1,true)
  const beam=new T.Mesh(column,lit)
  const shape=new T.Shape()
  shape.moveTo(-.67,.25);shape.lineTo(0,-.33);shape.lineTo(.67,.25)
@@ -43,24 +42,29 @@ export function beacon(scene,coop){
  scene.add(beam,ring,crown,...team)
  return ({play,zone,players,id,loc},t)=>{
   const target=zone?.ex&&zone.next
-  ring.visible=beam.visible=crown.visible=!!(play&&target)
+  ring.visible=beam.visible=crown.visible=!!(play&&target&&zone.ex.phase!==2)
   for(let j=0;j<team.length;j++){
    const m=team[j],p=players?.[j]
    m.visible=!!(play&&p?.hp&&j!==id)
-   if(m.visible)m.position.set(p.x,p.y+2.22-.34*(p.crouch||0),p.z)
+   if(m.visible){
+    const carries=j===zone?.ex?.owner
+    m.position.set(p.x,p.y+2.22-.34*(p.crouch||0),p.z)
+    m.scale.setScalar(carries?1.55:1);m.material.color.set(carries?0xffbd56:0x59fada)
+   }
   }
   if(!ring.visible)return
-  const {x,z,r}=target
-  const boost=coop&&zone.ex.charge===60
+  const {x,y,z,r}=target
+  const elite=zone.ex.elite>=0
   const dist=loc?Math.hypot(loc.x-x,loc.z-z):70
-  lit.color.set(boost?0xffc366:entry)
+  lit.color.set(elite?0xff6550:zone.ex.site<0?0xffc366:entry)
   field.color.copy(lit.color)
   field.opacity=.66+.08*Math.sin(t*2)
   // Fade the overhead marker at close range. Nothing reaches eye height.
-  lit.opacity=.91*Math.min(1,Math.max(0,(dist-4)/9))
-  ring.position.set(x,.026,z);ring.scale.setScalar(r)
-  beam.position.set(x,24,z)
-  crown.position.set(x,5.53+.11*Math.sin(t*2),z)
+  lit.opacity=.91*Math.min(1,Math.max(0,(dist-2.1)/7))
+  ring.position.set(x,y+.026,z);ring.scale.setScalar(elite?.94:r)
+  beam.visible=!elite
+  beam.position.set(x,y+1.03,z)
+  crown.position.set(x,y+2.58+.09*Math.sin(t*2),z)
   if(loc)crown.rotation.y=Math.atan2(loc.x-x,loc.z-z)
  }
 }

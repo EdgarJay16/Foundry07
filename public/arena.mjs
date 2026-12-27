@@ -1,4 +1,5 @@
 import {capacityFor} from './seats.mjs'
+import {rounds} from './round-rules.mjs'
 // A reserved first hex digit routes six-character invitations before assets load.
 export const isSchoolCode=code=>/^A[0-9A-F]{5}$/i.test(code||'')
 const here=typeof location!=='undefined'?new URL(location.href):null
@@ -20,12 +21,12 @@ export async function activateArena(map){
  roomSize=capacityFor(arenaName)
  capacity=coop?12:roomSize
  arenaPath=expedition?'/?arena='+arenaName:arenaName==='foundry'?'/':'/'+arenaName
- stageSeconds=expedition?165:school?80:140
- matchSeconds=stageSeconds*(expedition?8:3)
+ stageSeconds=expedition?rounds.seconds:school?80:140
+ matchSeconds=stageSeconds*(expedition?rounds.count:3)
 }
 await activateArena(requested)
 export const levelOf=y=>Math.min(3,Math.max(0,Math.floor((y+.6)/4)))
-export const outsideZone=(p,z)=>z.sealed!==undefined?!!(z.sealed&(1<<levelOf(p.y))):z.duel?false:Math.hypot(p.x-z.x,p.z-z.z)>z.r||z.height!==undefined&&Math.abs(p.y-z.y)>z.height
+export const outsideZone=(p,z)=>z.sealed!==undefined?!!(z.sealed&(1<<levelOf(p.y))):z.duel||z.ex?false:Math.hypot(p.x-z.x,p.z-z.z)>z.r||z.height!==undefined&&Math.abs(p.y-z.y)>z.height
 
 // The final floor is announced a stage before the vertical boundary moves.
 // A horizontal circle alone can look safe even while another floor is sealed.

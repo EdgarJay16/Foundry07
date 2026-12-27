@@ -133,7 +133,38 @@ function pits(g){
  }
 }
 export function midway(scene,lite){
- const {paint,face,finish}=panelSheet(scene,lite,4,4),rand=rng(8104)
+ const {paint,face,finish}=panelSheet(scene,lite,4,6),rand=rng(8104)
+ for(let i=0;i<4;i++)paint(20+i,g=>{
+  // Motifs carry the area colour and identity at ground level. Reserve
+  // written names for the landmark above the ticket arcade.
+  const [,,bg,tone]=sectors[i]
+  g.fillStyle=bg;g.fillRect(0,0,512,128)
+  g.strokeStyle=tone;g.lineWidth=3;g.strokeRect(8,8,496,112)
+  for(let j=0;j<12;j++){
+   const x=j*43
+   g.fillStyle=tone+'51'
+   if(i===3){
+    g.beginPath();g.moveTo(x,0);g.lineTo(x+18,0);g.lineTo(x-38,128);g.lineTo(x-56,128);g.fill()
+   }else for(const s of [-1,1])g.fillRect(x+4,62+s*44,24,3)
+  }
+  for(const x of [81,256,431]){
+   g.beginPath();g.arc(x,64,42,0,tau);g.fillStyle=bg;g.fill()
+   icon(g,i,x,64,x===256?35:22)
+  }
+  for(const x of [129,306]){
+   g.fillStyle=tone
+   for(const y of [58,68])g.fillRect(x,y,76,3)
+  }
+ })
+ const upper=[['北 望 台','N O R T H   D E C K'],['南 观 景 廊','S O U T H   D E C K'],
+  ['摩 天 轮','S K Y   W H E E L'],['游 园 指 南','P A R K   G U I D E']]
+ upper.forEach(([zh,en],i)=>paint(16+i,g=>{
+  g.fillStyle=['#5e203b','#104452','#162c50','#4d325a'][i];g.fillRect(0,0,512,128)
+  for(const x of [63,449])icon(g,i===3?1:4,x,65,34)
+  lettering(g,zh,256,48,49,'#ffedcb',308)
+  lettering(g,en,256,96,19,'#ffbf60',304)
+  g.strokeStyle='#ffd377';g.lineWidth=3;g.strokeRect(12,10,488,108)
+ }))
  sectors.forEach((_,i)=>{
   paint(i,g=>frontage(g,i))
   paint(6+i,g=>shopWindow(g,i,rand))
@@ -150,8 +181,8 @@ export function midway(scene,lite){
   for(let k=0;k<26;k++){
    g.fillStyle='#4b5d68';g.fillRect(0,4+k*5,512,1.5)
   }
-  lettering(g,'星  湾',256,58,48,'#aeb8b8')
-  lettering(g,'S T A R B A Y',256,97,17,'#c48b50')
+  g.lineWidth=5;g.strokeStyle='#172133';g.strokeRect(126,4,260,120)
+  g.fillStyle='#101927';g.fillRect(228,77,56,18)
  })
  function front(b,i,nx,nz,w,display){
   const x=b.x+nx*(b.w/2+.075),z=b.z+nz*(b.d/2+.075)
@@ -170,14 +201,14 @@ export function midway(scene,lite){
   }
  }
  function sign(b,i,x,y,z,w,h,nx,nz,display){
-  const name=i===5||b.tag==='pavilion'||display&&Math.abs(b.x)!==18?i:4
+  const name=b.tag==='pavilion'&&nx?i:20+(i&3)
   face(name,x,y,z,w,h,nx,nz,display?1.16:.85)
  }
  function side(i,x,y,z,w,h,nx){
   face([6,13,12,9][i],x,y,z,w,h,nx,0,.74)
  }
  function interior(i,x,y,z,w,h,nz,j){
-  face(j===0?i:j%2===0?15:[6,13,12,9][i],x,y,z,w,h,0,nz,j===0?1:.66)
+  face(j===0?20+i:j%2===0?15:[6,13,12,9][i],x,y,z,w,h,0,nz,j===0?1:.66)
  }
- return {front,checks,sign,side,interior,finish}
+ return {front,checks,sign,side,interior,finish,face}
 }

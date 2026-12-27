@@ -1,70 +1,25 @@
-// Simulate full-length runs at the real 30 Hz step, without rendering or sockets.
+// Deterministic full-length authority matches. No time compression, teleport,
+// free healing, socket or lower-frequency bot decisions. Compare goals, combat
+// and inactivity at the same seed. Draft medium weapons to avoid bow bias.
 import assert from 'node:assert/strict'
-import {start,tick,damage} from './authority.mjs'
-import {arenaName,expedition,coop,matchSeconds} from '../public/arena.mjs'
-import {choices,choose,allies,runTick} from '../public/expedition.mjs'
-import {roomAt,tread} from '../public/acoustics.mjs'
-import {contacts,blocked,spawns,rng,trace,visible,eyePoint,distance} from '../public/world.mjs'
+import {start,tick} from './authority.mjs'
+import {arenaName,expedition,coop,matchSeconds,roomSize} from '../public/arena.mjs'
+import {choices,choose,allies,runGoal} from '../public/expedition.mjs'
+import {rounds as R} from '../public/round-rules.mjs'
+import {rng,visible,eyePoint,distance} from '../public/world.mjs'
 import {path} from '../navigation.mjs'
 import {district} from '../public/district.mjs'
-assert(expedition)
-for(const s of spawns){
- assert(!blocked(s.x,s.z,0,.6),JSON.stringify(s))
- for(const [x,z] of district(coop).points){
-  const route=path(s,{x,y:0,z})
-  assert(route.length&&distance(route.at(-1),{x,y:0,z})<2)
- }
-}
-const surfaces=(x,z)=>tread({x,y:0,z},contacts,false,false,false,null,arenaName)
-const acoustics=(x,z,y=0)=>roomAt({x,y,z},false,[],trace,false,arenaName)
-if(coop){
- assert.equal(surfaces(27,9),'grate')
- assert.equal(surfaces(28,9),'stone')
- assert(acoustics(0,50).levels.surf>acoustics(0,0).levels.surf)
-}else{
- assert.equal(surfaces(-56,31),'stone')
- assert.equal(surfaces(56,31),'tile')
- assert.equal(surfaces(-1,31),'tile')
-}
-// The four pavilions have a ground-level passage under a real slab.
-if(!coop)for(const x of [-46,46])for(const z of [-28,28]){
- const hall=acoustics(x,z),outside=acoustics(x-12,z)
- assert(hall.inside>.95&&hall.early>outside.early&&hall.levels.rolling<outside.levels.rolling)
- assert(hall.inside>acoustics(x,z,6).inside)
- for(let d=-5.5;d<=5.5;d+=.25){
-  for(const offset of [-1.35,0,1.35])assert(!blocked(x+d,z+offset,0,.36))
- }
- assert(blocked(x,z-3,0,.36)&&blocked(x,z+3,0,.36))
- assert(trace(x-6,1.54,z,1,0,0,12)>11.99)
- assert(trace(x,1.54,z,0,0,1,8)<2.01)
- assert(trace(x,1.54,z,0,1,0,8)<1.75)
- const route=path({x:x-6,y:0,z},{x:x+6,y:0,z})
- assert(route.length>=10&&route.every(p=>p.y===0&&Math.abs(p.z-z)<2))
-}
-// Replenishing supplies must never mint more arrows, even on death.
-{
- const p={id:0,bot:false,ws:{readyState:0},last:Date.now()},r={players:[p]}
- start(r)
- p.cards='4';p.owned[12]=true;p.rack[1]=12;p.mags[12]=7;p.ammo[12]=0
- r.time=30;runTick(r,1/30)
- assert.equal(p.ammo[12],0);assert.equal(p.mags[12],7)
- p.armor=0;damage(r,p,300,r.players[4])
- r.time=p.down+.5;runTick(r,1/30)
- assert.equal(p.hp,100);assert.equal(p.mags[12],7)
- if(coop){
-  const [x,z]=r.ex.goal
-  p.x=x;p.z=z
-  r.ex.charge=59.5
-  for(let i=0;i<24;i++){r.time++;runTick(r,1/30)}
-  assert.equal(r.ex.secured,1);assert.equal(r.ex.boost,1)
-  assert.equal(p.mags[12],7);assert.equal(p.ammo[12],0)
- }
-}
+import {lootFor} from '../public/distribution.mjs'
+assert(expedition,'set F07_MAP=tide or relay')
+assert.equal(lootFor(123).length,0)
 const n=Number(process.argv[2])||1
-for(let seed=1;seed<=n;seed++)for(const style of ['objective','hunt','idle']){
+const count=Number(process.argv[3])||1
+assert(count>=1&&count<=roomSize)
+const styles=process.argv[4]?.split(',')||['objective','hunt','idle']
+for(let seed=1;seed<=n;seed++)for(const style of styles){
  Math.random=rng(3026+seed)
- const ws={readyState:0}
- const p={id:0,ws,bot:false,last:Date.now()},r={players:[p]}
+ const clients=Array.from({length:count},(_,id)=>({p:{id,ws:{readyState:0},bot:false,last:Date.now()},route:[],next:0,drift:0,react:0}))
+ const p=clients[0].p,r={players:clients.map(c=>c.p)}
  start(r)
  const cards=choices(r.seed,0,0,'')
  assert.equal(new Set(cards).size,3)
@@ -72,44 +27,93 @@ for(let seed=1;seed<=n;seed++)for(const style of ['objective','hunt','idle']){
  assert.equal(allies(p,r.players[1]),coop)
  assert(!allies(p,r.players[6]))
  const noise=rng(seed)
- let route=[],next=0,stage=-1,ticks=0,at=0,down=0,tracked,react=0,drift=0
- const points=[]
+ let stage=-1,ticks=0,down=0,fights=0,steals=0,prior=0,owner=-1,change=0
+ const points=[],legs=[],times=[],clear=[],costs=[]
+ const stops=new Map(),slowest={seconds:0}
+ const chooseGoal=(s,q)=>style==='hunt'?(q||r.players.filter(x=>x!==s&&x.hp&&!allies(s,x)).sort((a,b)=>distance(a,s)-distance(b,s))[0]||s):runGoal(r,s)
  for(;r.phase==='play'&&ticks<40000;ticks++){
-  const t=r.time,e=r.ex,old=p.hp
+  const t=r.time,e=r.ex
   if(stage!==e.i){
-   stage=e.i;points.push(e.order[stage])
-   choose(r,p,stage,style==='hunt'?1:0)
-   choose(r,p,stage,1);assert.equal(p.cards.length,stage+1)
-   next=0
-  }
-  p.last=Date.now()
-  if(!p.hp&&t>=0)down++
-  if(p.hp&&t>=0&&style!=='idle'){
-   if(t>=next){
-    const q=r.players.filter(q=>q!==p&&!allies(p,q)&&q.hp&&q.grace<t&&visible(p,q)).sort((a,b)=>distance(a,p)-distance(b,p))[0]
-    const target=style==='hunt'&&q?q:{x:e.goal[0],z:e.goal[1],y:0}
-    route=path(p,target);next=t+.68
+   stage=e.i;points.push(e.order[stage]);legs.push(0);times.push(null);prior=0;owner=-1
+   for(const c of clients){
+    choose(r,c.p,stage,1);choose(r,c.p,stage,0)
+    assert.equal(c.p.cards.length,stage+1)
+    c.next=0
    }
-   while(route.length&&distance(p,route[0])<.55)route.shift()
-   const a=route[0]
-   const q=r.players.filter(q=>q!==p&&!allies(p,q)&&q.hp&&visible(p,q)&&q.grace<t).sort((a,b)=>distance(a,p)-distance(b,p))[0]
-   const A=eyePoint(p),B=q?eyePoint(q):a||A
-   const x=B.x-A.x,z=B.z-A.z
-   if(tracked!==q){tracked=q;react=t+.25+noise()*.12}
-   if(!(ticks%6))drift=(noise()-.5)*.046
-   const fire=!!q&&react<t&&t%1.25<.76
-   p.input={x:a?(a.x-p.x)*2:0,z:a?(a.z-p.z)*2:0,yaw:Math.atan2(x,-z)+drift,pitch:q?Math.atan2(B.y-A.y-.31,Math.hypot(x,z)):0,fire,run:!fire,ads:fire}
-   if(Math.hypot(p.x-e.goal[0],p.z-e.goal[1])<e.radius)at++
   }
+  if(e.phase===1){
+   fights++
+   if(!p.hp)down++
+   if(e.legs!==prior){
+    prior=e.legs;legs[stage]=e.legs;times[stage]??=Math.round(t%R.seconds-R.draft)
+   }
+   if(e.owner!==owner){
+    if(e.owner<0&&e.cargo)steals++
+    owner=e.owner
+   }
+  }
+  for(const c of clients){
+   const s=c.p
+   s.last=Date.now()
+   if(e.phase!==1||!s.hp||style==='idle'){
+    c.route=[];c.next=0
+    continue
+   }
+   const q=r.players.filter(q=>q!==s&&!allies(s,q)&&q.hp&&q.grace<t&&visible(s,q)).sort((a,b)=>distance(a,s)-distance(b,s))[0]
+   if(t>=c.next){
+    c.route=path(s,chooseGoal(s,q));c.next=t+(style==='casual'?2.9:.84)
+   }
+   while(c.route.length&&distance(s,c.route[0])<.55)c.route.shift()
+   const a=c.route[0],A=eyePoint(s),B=q?eyePoint(q):a||A
+   const x=B.x-A.x,z=B.z-A.z
+   if(c.tracked!==q){c.tracked=q;c.react=t+(style==='casual'?.55:.28)+noise()*.18}
+   if(!(ticks%6))c.drift=(noise()-.5)*(style==='casual'?.093:.046)
+   const fire=!!q&&c.react<t&&t%1.25<.76
+   const d=a?Math.max(.5,Math.hypot(a.x-s.x,a.z-s.z)):1
+   const yaw=Math.atan2(x,-z)+c.drift,gap=Math.atan2(Math.sin(yaw-s.yaw),Math.cos(yaw-s.yaw))
+   const step=style==='casual'?.13:.19
+   s.input={x:a?(a.x-s.x)/d:0,z:a?(a.z-s.z)/d:0,yaw:s.yaw+Math.max(-step,Math.min(step,gap)),pitch:q?Math.atan2(B.y-A.y-.31,Math.hypot(x,z))+c.drift*.55:0,fire,run:!fire,ads:fire}
+  }
+  const start=performance.now()
   tick(r)
-  if(!old&&p.hp){next=0;route=[]}
+  costs.push(performance.now()-start)
+  // Outside encounters and item use, catch a bot spending multiple seconds
+  // running into an obstacle. Stopping to interact is intentional.
+  if(!(ticks%15))for(const q of r.players){
+   if(!q.bot)continue
+   const u=q.input,old=stops.get(q.id)
+   if(!q.hp||!q.route.length||q.focus||q.heal||q.load||e.phase!==1||e.tapper===q.id||Math.hypot(u.x,u.z)<.25){
+    stops.delete(q.id);continue
+   }
+   if(!old||distance(old,q)>.8)stops.set(q.id,{x:q.x,y:q.y,z:q.z,t})
+   else if(t-old.t>slowest.seconds){
+    Object.assign(slowest,{seconds:+(t-old.t).toFixed(1),bot:q.id,
+     position:[q.x,q.y,q.z].map(Math.round),site:e.site})
+   }
+  }
+  if(e.phase!==change){
+   change=e.phase
+   if(change===2){
+    clear.push(p.points)
+    if(process.argv.includes('--trace'))console.log('  Round',stage+1,'legs',e.legs,'step',e.step,'site',e.site,'owner',e.owner,'awake',e.awake,'tally',r.players.map(q=>q.tally).join('/'),'first',times[stage])
+   }
+  }
  }
- assert.equal(r.phase,'end')
- assert.equal(matchSeconds,1320)
- assert.equal(new Set(points).size,5)
+ assert.equal(r.phase,'end');assert.equal(matchSeconds,1320)
+ assert.equal(ticks,matchSeconds*30);assert.equal(fights,R.count*(R.seconds-R.draft-R.report)*30)
+ assert.equal(new Set(points).size,district(coop).points.length)
  assert(points.every((v,i)=>i===0||v!==points[i-1]))
  assert(r.players.every(q=>q.cards.length===8&&Number.isFinite(q.x+q.y+q.z)))
- assert.equal(p.place===1,coop?r.ex.secured>=5:r.winner===0)
+ const clears=legs.filter(n=>n>=(coop?R.circuits:1)).length
+ if(coop){
+  assert.equal(r.ex.secured,clears)
+  assert.equal(r.ex.boost,legs.filter(n=>n>R.circuits).length)
+ }
+ assert.equal(p.place===1,coop?clears>=R.win:r.winner===0)
  if(style==='idle')assert.notEqual(p.place,1)
- console.log(arenaName,seed,style,'on point',Math.round(at/30),'kills',p.kills,'deaths',p.falls,'down',Math.round(100*down/ticks)+'%','score',p.points,'place',p.place,'secured',r.ex.secured,'bonus',r.ex.boost,'route',points.join(''))
+ assert.equal(r.drops.length,0);assert.equal(r.items.length,0)
+ costs.sort((a,b)=>a-b)
+ console.log(JSON.stringify({map:arenaName,seed,count,style,kills:p.kills,deaths:p.falls,down:Math.round(1000*down/fights)/10,
+  score:p.points,place:p.place,delivered:p.deliveries,total:legs.reduce((a,b)=>a+b,0),clears,
+  first:times,bonus:r.ex.boost,steals,medals:clear,slowest,ms95:+costs[Math.floor(.95*costs.length)].toFixed(3)}))
 }

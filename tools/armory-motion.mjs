@@ -193,15 +193,18 @@ const rates=[30,60,120]
 for(const [id,gun] of guns3.entries()){
  if(id===3)continue
  if(id===12){
-  for(const hz of rates){
-   equip(id,slots[id]);fp.shot(id)
+  for(const hz of rates)for(const ads of [0,1]){
+   equip(id,slots[id]);state.ads=ads;fp.shot(id)
    let last
-   for(let k=0;k<=hz+1;k++){
-    last=sample(hz,'draw CB-40 '+k,last,false)
+   for(let k=0;k<=hz*3;k++){
+    if(k===hz*2)fp.shot(id)
+    state.drawTicks=k>=hz*2?0:Math.max(0,(k/hz-.5)*30)
+    last=sample(hz,'draw CB-40 '+ads+' '+k,last,false)
     const arrow=gun.getObjectByName('F07_Shaft')
-    if(k>hz)assert(arrow.visible)
+    if(k>hz&&k<hz*2||k>hz*2.5)assert(arrow.visible)
     assert(arrow.matrixWorld.elements.every(Number.isFinite))
    }
+   state.drawTicks=0
    scene.remove(gun)
   }
   continue
@@ -357,7 +360,7 @@ assert(maximum.gripMM.value<.1,maximum.gripMM.label+' grip drift')
 assert(maximum.supportMM.value<.1,maximum.supportMM.label+' support drift')
 assert(maximum.coverMM.value<25,maximum.coverMM.label+' cover drift')
 assert(maximum.caseMM.value<3,maximum.caseMM.label+' case drift')
-assert(maximum.rightMps.value<7.1&&maximum.leftMps.value<4.5,'abrupt wrist transition')
+assert(maximum.rightMps.value<7.1&&maximum.leftMps.value<4.5,'abrupt wrist transition '+JSON.stringify([maximum.leftMps,maximum.rightMps]))
 assert(maximum.strikeAngle.value<38&&maximum.guardAngle.value<24,'wrist bent away from forearm')
 assert(maximum.gripAngle.value<50&&maximum.supportAngle.value<55,'excessive wrist angle with gun')
 assert(maximum.strikeRadPerSec.value<23&&maximum.repeatDegrees.value<2.5,'strike motion restarted with a jump')

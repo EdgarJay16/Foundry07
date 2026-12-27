@@ -1,3 +1,4 @@
+import {weaponTitle} from './weapon-title.mjs'
 import * as T from 'three/webgpu'
 import {guns,loot,trace,clamp} from './world.mjs'
 import {part,gunFor} from './loadout.mjs'
@@ -36,7 +37,7 @@ export function pickupGuide(){
     const rank=d*.14-(fit?.61:0)+Math.hypot(screen.x,screen.y)*1.4-(l===prior?.41:0)
     if(rank>cost||trace(at.x,at.y,at.z,x/d,y/d,z/d,d)<d-.15)continue
     choice=l;cost=rank
-    const name=mod?state.locale(...mod.name):guns[gunFor(l.t)].name
+    const name=mod?state.locale(...mod.name):weaponTitle(state.locale,gunFor(l.t))
     mark.lastElementChild.textContent=name+'   '+Math.round(Math.hypot(x,z))+' m'
    }
   }

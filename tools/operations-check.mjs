@@ -104,7 +104,7 @@ window.qaCtrl=()=>{
  const onlyBase=async()=>assert.deepEqual(await p.evaluate(()=>[qaScenes,r.stats.base,document.querySelector('#loading').hidden,!!window.qaFieldAudio]),[['base'],true,true,false])
  await load('/')
  await onlyBase()
- assert.equal(await p.locator('[data-map]').count(),3)
+ assert.equal(await p.locator('[data-map]').count(),5)
  await p.fill('#name','ECHO')
  const ms=await p.evaluate(()=>{
   const before=performance.now()
@@ -177,7 +177,7 @@ window.qaCtrl=()=>{
  await shot('gear')
  assert.ok(await p.locator('.offerRow.matched').count()>0)
  const fitted=await p.locator('.offerRow.weapon').filter({hasText:'满配'}).textContent()
- assert(fitted.includes('V-21')&&fitted.includes('40 发'))
+ assert(fitted.includes('突击步枪')&&fitted.includes('40 发'))
  await p.hover('[data-part="8"]')
  assert.equal(await p.locator('.assembly').getAttribute('data-kit'),'169')
  await shot('preview')
@@ -267,5 +267,5 @@ window.qaCtrl=()=>{
  assert.deepEqual(await p.evaluate(()=>[sent.code,sent.url]),['B023EF','wss://interface.test/train'])
  await onlyBase()
  assert.deepEqual(problems,[])
- console.log('PASS 24 map selections in '+ms.toFixed(1)+' ms with zero reloads. Settings, simulated protected Ctrl+W/Q/E, projection layers, pack, train target, Recon, manual cross-map join and direct invitation verified.')
+ console.log('PASS 40 map selections in '+ms.toFixed(1)+' ms with zero reloads. Settings, simulated protected Ctrl+W/Q/E, projection layers, pack, train target, Recon, manual cross-map join and direct invitation verified.')
 }finally{await b.close()}

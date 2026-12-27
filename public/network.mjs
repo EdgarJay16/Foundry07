@@ -9,6 +9,7 @@ export function inputPacket(u,seen){
  if(u.crouch)packet.crouch=true
  if(u.run)packet.run=true
  if(u.fire)packet.fire=true
+ if(u.loose)packet.loose=true
  if(u.jump)packet.jump=true
  if(u.ads)packet.ads=true
  if(u.gather)packet.gather=true
@@ -94,6 +95,7 @@ export class MotionBuffer{
    const l=a.players[q.id],r=b.players[q.id]
    if(!l||!r||l.hp<=0||Math.abs(r.x-l.x)+Math.abs(r.z-l.z)>3.5)return q
    const k={...q,load:Math.max(0,q.load-ahead)}
+   if(q.drawTicks&&r.drawTicks&&l.weapon===r.weapon)k.drawTicks=mix(l.drawTicks||0,r.drawTicks,f)
    for(let key of ['x','y','z','pitch','travel','peek','crouch','pace','speed','lateral','forward'])k[key]=mix(l[key]||0,r[key]||0,f)
    k.yaw=l.yaw+Math.atan2(Math.sin(r.yaw-l.yaw),Math.cos(r.yaw-l.yaw))*f
    return k

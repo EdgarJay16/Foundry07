@@ -300,9 +300,9 @@ function populateWorld(){
  slabs=school||train?[]:[[(35-halfWidth)/2,0,halfWidth+35,200],[(halfWidth+41)/2,0,halfWidth-41,200],[38,0,6,96],[38,77.6,6,44.8],[38,-77.6,6,44.8]]
 if(expedition){
  const map=district(coop)
- halfWidth=map.width;halfDepth=map.depth;initialRadius=105
+ halfWidth=map.width;halfDepth=map.depth;initialRadius=Math.ceil(Math.hypot(halfWidth,halfDepth))
  towers=[];stacks=[];slabs=[];spawns=map.spawns
- buildDistrict(coop,{box,stair,drop,blocked})
+ buildDistrict(coop,{box,stair})
 }else if(train){
  populateTrain({box,drop,lamp,stairs})
 }else if(school){
@@ -690,6 +690,14 @@ export function move(p,u,dt){
  if(!blocked(x,p.z,Math.max(p.y,floor(x,p.z,p.y)),.36,head))p.x=x;else p.vx=0
  if(!blocked(p.x,z,Math.max(p.y,floor(p.x,z,p.y)),.36,head))p.z=z;else p.vz=0
  let f=floor(p.x,p.z,p.y)
+ // A running capsule can travel farther than one stair tread before
+ // gravity pulls it down 20 cm. Stay planted only on a single descending
+ // tread. Jumping, stepping off a balcony or leaving a side edge still fall.
+ if(expedition&&!u.jump&&p.vy===0&&Math.abs(p.y-f-.2)<.001){
+  contacts(p.x,p.z,.36,b=>{
+   if(b.tag==='step'&&Math.abs(b.hi-f)<.001)p.y=f
+  })
+ }
  if(u.jump&&!p.crouch&&p.y<=f+.01&&p.vy<=0)p.vy=5.8
  let dy=(p.vy-=18*dt)*dt
  if(dy>0&&blocked(p.x,p.z,p.y,.34,head+dy)){dy=0;p.vy=0}

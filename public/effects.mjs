@@ -165,8 +165,13 @@ export function effects(scene,arms,textures){
    e.puff.visible=true;e.life=.57
   }
  }
- function onShot(m){
-  if(m.flight&&!m.body){arrows.launch(m);return}
+ function onShot(m,local){
+  if(m.event==='arrowImpact'){
+   arrows.land(m)
+   if(m.body)contacts.emit(m,m,0)
+   return
+  }
+  if(m.flight){arrows.launch(m,local);return}
   function impact(hit,index){
    contacts.emit(m,hit,index)
    if(hit.body||!hit.normal||m.i===3)return

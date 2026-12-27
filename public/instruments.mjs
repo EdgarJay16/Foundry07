@@ -192,19 +192,45 @@ export function instruments(L){
    ctx.restore()
   }
   if(zone.ex){
-   ctx.fillStyle=coop?'#48ffdf48':'#ffb54848';ctx.beginPath();ctx.arc(zone.next.x,zone.next.z,zone.next.r,0,tau);ctx.fill()
-   if(full){
-    ctx.save()
-    ctx.lineWidth=1.05;ctx.strokeStyle='#09141ede';ctx.lineJoin='round';ctx.textAlign='center';ctx.textBaseline='middle'
-    ctx.font='700 3.5px Segoe UI,Microsoft YaHei'
-    for(const [i,[x,z,cn,en]] of districts[+coop].entries()){
-     const active=i===zone.ex.site,name=(coop?'0'+(i+1)+'  ':'')+L(cn,en)
-     ctx.fillStyle=active?(coop?'#76ffdc':'#ffbc55'):'#e5e9ee'
-     ctx.strokeText(name,x,z-4.2);ctx.fillText(name,x,z-4.2)
-    }
+   const e=zone.ex,points=districts[+coop],mark=zone.next
+   const color=e.elite>=0?'#ff7667':coop&&e.site>=0?'#77ffe2':'#ffc468'
+   point(mark.x,mark.z,mark.r,color+'65')
+   ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round'
+   function pin(x,y,z,col){
+    const dy=y-p.y
+    ctx.save();ctx.translate(x,z);ctx.scale(1/scale,1/scale)
+    ctx.fillStyle='#0a141f';ctx.strokeStyle=col;ctx.lineWidth=4
+    ctx.beginPath();ctx.moveTo(-13,0);ctx.lineTo(0,-14);ctx.lineTo(13,0);ctx.lineTo(0,14);ctx.closePath()
+    ctx.fill();ctx.stroke()
+    if(Math.abs(dy)>1.2){
+     ctx.scale(1,dy>0?1:-1);ctx.lineWidth=3
+     ctx.beginPath();ctx.moveTo(-5,2);ctx.lineTo(0,-4);ctx.lineTo(5,2);ctx.stroke()
+    }else point(0,0,4,col)
     ctx.restore()
    }
-   if(coop)for(const q of snapshot.players)if(q.id<4&&q.hp&&q.id!==p.id)point(q.x,q.z,10/scale,'#65ffda')
+   if(e.ping&&e.owner!==p.id)pin(...e.ping,'#ff7258')
+   pin(mark.x,mark.y,mark.z,color)
+   if(full){
+    ctx.lineWidth=1.05;ctx.strokeStyle='#09141ede'
+    ctx.font='700 3.2px Segoe UI,Microsoft YaHei'
+    for(const [i,[x,z,cn,en,y]] of points.entries()){
+     const active=i===e.site,n=e.route?.indexOf(i)??-1
+     const name=(n<0?'':n+1+'　')+L(cn,en)+(y?'  +'+y+'m':'')
+     // Ground-level halls lie almost under two station galleries.
+     const base=z+(!coop&&y>=10?5:-5)
+     ctx.fillStyle=active?color:n>=0?'#ffdf97':'#e5e9ee'
+     ctx.strokeText(name,x,base);ctx.fillText(name,x,base)
+    }
+   }
+   if(coop)for(const q of snapshot.players)if(q.id<4&&q.id!==p.id){
+    if(q.hp)point(q.x,q.z,10/scale,q.id===e.owner?'#ffce75':'#65ffda')
+    else if(e.down[q.id]>0&&e.phase===1){
+     ctx.lineWidth=4/scale;ctx.strokeStyle='#ffdb91';ctx.beginPath()
+     ctx.moveTo(q.x-10/scale,q.z);ctx.lineTo(q.x+10/scale,q.z)
+     ctx.moveTo(q.x,q.z-10/scale);ctx.lineTo(q.x,q.z+10/scale);ctx.stroke()
+    }
+   }
+   ctx.restore()
   }
   // Mark recoverable gear within hearing distance. Never reveal player positions.
   const loot=lootFor(snapshot.seed)
@@ -259,15 +285,17 @@ export function instruments(L){
   }
   const route=school?floorGuide(p,z):null
   const next=route?{x:route.entry,z:route.z,r:0}:z.next||z
-  const dist=Math.hypot(p.x-next.x,p.z-next.z)-next.r
+  const rise=z.ex?next.y-p.y:0
+  const dist=Math.max(0,Math.hypot(p.x-next.x,p.z-next.z)-next.r)
   let b=Math.atan2(next.x-p.x,p.z-next.z)-p.yaw
   let degrees=Math.atan2(Math.sin(b),Math.cos(b))*180/Math.PI
   const pin=$('pin')
   pin.classList.toggle('stairs',!!route)
-  pin.hidden=route?route.onStairs||dist<1.25:train||school||dist<=0
+  pin.hidden=route?route.onStairs||dist<1.25:train||school||z.ex?.phase===2||dist<=0&&Math.abs(rise)<=1.2
   if(!pin.hidden){
    pin.style.left=clamp(50+degrees*.56,1,99)+'%'
-   put(pin,(degrees< -82?'◂ ':'')+(route?L('楼梯 ','Stairs '):'')+Math.ceil(dist)+' m'+(degrees>82?' ▸':''))
+   const height=rise>1.2?'↑ ':rise< -1.2?'↓ ':''
+   put(pin,(degrees< -82?'◂ ':'')+(route?L('楼梯 ','Stairs '):height)+Math.ceil(Math.hypot(rise,dist))+' m'+(degrees>82?' ▸':''))
   }
  }
  let inventory='',lastArmor=-1,observer=-1

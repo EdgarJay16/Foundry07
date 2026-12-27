@@ -7,7 +7,7 @@ import {midway} from './midway.mjs'
 import {lampGlare} from './optics.mjs'
 
 export function amusementPark(scene,{box,link,instance,tank,steel,concrete,glow,drum,V,lite,halo}){
- const stalls=midway(scene,lite),bulbs=[],rimLights=[]
+ const stalls=midway(scene,lite),bulbs=[],rimLights=[],fixtures=[]
  const scarlet=0xcc3029,cream=0xffedc1,aqua=0x12898c,gold=0xffac1f,plum=0x99405b,navy=0x1a3b50,night=0x162e39,lit=0xffc76a
  const colors=[scarlet,aqua,gold,plum],tau=Math.PI*2
  const palette=(x,z)=>x<0?(z<0?scarlet:aqua):(z<0?navy:plum)
@@ -20,6 +20,34 @@ export function amusementPark(scene,{box,link,instance,tank,steel,concrete,glow,
  const bunting=new T.ConeGeometry(.22,.47,4)
  const roof=steel.clone();roof.side=T.DoubleSide
  const turn=a=>new T.Quaternion().setFromAxisAngle(V(0,1,0),a)
+ // A few nearby bulbs light moving actors and hard-edged trim. The baked
+ // pools below every lamp remain in place as the two active slots change.
+ const pools=Array.from({length:lite?0:2},()=>{
+  const lamp=new T.PointLight(0xffc481,0,7.5,1.89)
+  scene.add(lamp);return {lamp,site:null}
+ })
+ function localLights(view,now){
+  if(!view||!pools.length)return
+  const dt=Math.min(.1,Math.max(0,now-(localLights.last??now)))
+  localLights.last=now
+  let last=null
+  for(const slot of pools){
+   const L=slot.lamp
+   let best=9.5*9.5,site=null
+   for(const light of fixtures){
+    if(light===last)continue
+    const d=view.distanceToSquared(light.p)*(light===slot.site?.77:1)
+    if(d<best){best=d;site=light}
+   }
+   last=site
+   if(site!==slot.site&&L.intensity<.28){
+    slot.site=site
+    if(site){L.position.copy(site.p);L.color.setHex(site.c)}
+   }
+   const strength=site&&site===slot.site?site.power*Math.min(1,(90.25-best)*.024):0
+   L.intensity+=(strength-L.intensity)*(1-Math.exp(-dt*15))
+  }
+ }
  function canopy(x,y,z,r,h,tone){
   for(let i=0;i<16;i++){
    const a=i*tau/16,dx=Math.sin(a),dz=Math.cos(a)
@@ -102,16 +130,88 @@ export function amusementPark(scene,{box,link,instance,tank,steel,concrete,glow,
  }
  const {shop,cover,perimeter}=architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lite,stalls,canopy,attraction})
  function building(b){
-  const {x,y,z,w,h,d,hi,tag}=b
+  const {x,y,z,w,h,d,lo,hi,tag}=b
   if(tag==='seawall'){perimeter(b);return true}
   if(tag==='stall')return true
-  if(tag==='pavilion'||tag==='relay'||tag==='cargo'){shop(b);return true}
+  if(tag==='pavilion'||tag==='relay'||tag==='cargo'){
+   shop(b)
+   for(const side of [-1,1]){
+    const p=V(x,2.29,z+side*(d*.5+.72))
+    fixtures.push({p,c:x<0&&z>0?0x74ddff:x>0&&z>0?0xff8aa1:0xffba69,power:15.5})
+   }
+   return true
+  }
+  if(tag==='strut'){
+   box(x,y,z,w,h,d,navy)
+   for(const j of [-1,1]){
+    box(x,y+j*.95,z,w+.071,.25,d+.071,gold)
+    box(x,y,z+j*d*.5,.13,h*.48,.093,lit,glow)
+   }
+   return true
+  }
+  if(tag==='lookout'||tag==='routeBoard'){
+   // Neon ticket cabinets and the two observation kiosks share corner
+   // extrusions. Keep their signs flush so players can peek around them.
+   const tower=tag==='lookout',under=Math.abs(x)===7&&!tower
+   const color=(tower||under)?z<0?scarlet:aqua:palette(x,z)
+   const band=(x>0?2:0)+(z>0?1:0)
+   box(x,y,z,w,h,d,color)
+   for(const [v,c,t] of [[lo+.16,night,.32],[lo+.38,gold,.089],[hi-.24,navy,.29]]){
+    box(x,v,z,w+.062,t,d+.062,c)
+   }
+   for(const s of [-1,1]){
+    for(const j of [-1,1])box(x+s*(w*.5-.056),y,z+j*(d*.5-.056),.134,h,.134,cream)
+    for(const axis of [0,1]){
+     const nx=s*axis,nz=s*(1-axis),len=(nx?d:w)-.29
+     const X=x+nx*(w/2+.04),Z=z+nz*(d/2+.04)
+     box(X,hi-.18,Z,nx?.07:len,.076,nx?len:.07,lit,glow)
+     if(len<1.48)continue
+     const width=Math.min(len,4.44)
+     const display=nx?nx*x<0:nz*z<0
+     if(tower&&nz&&Math.sign(z)===nz*Math.sign(x)){
+      stalls.face(z<0?16:17,X,y+.21,Z,width,.68,nx,nz,1.14)
+     }else if(display&&len>=2.52){
+      // Deep prize bays belong to the midway; plainer backs face the
+      // service lanes. Cabinet fronts are a graphic, not another sign.
+      const design=under?20+band:band===2?12:band===1?13:6+band
+      stalls.face(design,X,y+.067,Z,width,Math.min(1.36,h-.87),nx,nz,.93)
+      for(const j of [-1,1])box(X+nz*j*width*.31,y+.04,Z-nx*j*width*.31,.066,h-.72,.066,navy)
+     }else{
+      for(let j=-1;j<=1;j++){
+       const v=lo+.647+(h-1.16)*(j+1)*.5
+       box(X,v,Z,nx?.056:width*.85,.066,nx?width*.85:.056,j===0?gold:navy)
+      }
+      if(len>2.08)stalls.face(20+band,X+nx*.038,y+.13,Z+nz*.038,width*.74,.467,nx,nz,.85)
+     }
+     if(tower||len>3)bulbs.push([X+nx*.12,hi-.18,Z+nz*.12,0x974f21,2.43])
+     if(len>2.13)box(X,lo+.52,Z,nx?.076:width,.073,nx?width:.076,gold)
+    }
+   }
+   if(tower){
+    canopy(x,hi+.41,z,1.87,1.48,color)
+    tank(x,hi+.21,z,1,.42,navy)
+   }else if(!under&&Math.abs(x)>20&&Math.abs(z)>7){
+    // Bolted lamps stand above the outer service cabinets. Avoid poles
+    // in the route around them and give the long flanks their own key.
+    const c=band===1?0x68cce5:band===3?0xff9586:0xffbc5b
+    tank(x,hi+.88,z,.144,1.77,night)
+    for(const j of [-1,1]){
+     const P=[x+j*1.19,hi+1.73,z]
+     link([x,hi+1,z],P,.106,night);link([x,hi+1.73,z],P,.126,gold)
+     tank(P[0],P[1],z,.64,.118,navy)
+     ball(P[0],P[1]-.181,z,.41,.32,.41,c,glow)
+     bulbs.push([P[0],P[1]-.29,z,band===1?0x367391:0xa65325,3.89])
+    }
+    fixtures.push({p:V(x,hi+1.33,z),c,power:36})
+   }
+   return true
+  }
   if(tag==='mast'){
    box(x,y,z,w,h,d,scarlet)
    for(const s of [-1,1])box(x,y+s*1.16,z,w+.043,.52,d+.043,cream)
    box(x,.48,z,w+.18,.96,d+.18,navy)
    for(const s of [-1,1]){
-    box(x,3.17,z+s*d*.503,.085,2.2,.037,lit,glow)
+    box(x,3.17,z+s*(d*.5+.022),.085,2.2,.053,lit,glow)
     bulbs.push([x,3.31,z+s*(d*.5+.113),0xc9692e,2.8])
    }
    return true
@@ -188,12 +288,13 @@ export function amusementPark(scene,{box,link,instance,tank,steel,concrete,glow,
  }
  const ironBlue=0x386078
  wheel()
+ const circuit=glow.clone(),live=circuit.color.clone()
  const moving=[rim,lamps].map((parts,i)=>{
   // The rim is a rigid wheel. Upload it once and rotate the parent,
   // only suspended gondolas need per-frame transforms.
   const rigid=parts.filter(p=>!p.offset)
   parts=parts.filter(p=>p.offset)
-  const frame=new T.InstancedMesh(bar,i?glow:steel,rigid.length)
+  const frame=new T.InstancedMesh(bar,i?circuit:steel,rigid.length)
   frame.position.copy(hub)
   frame.castShadow=!i&&!lite
   rigid.forEach(({p,q,size,c},index)=>{
@@ -201,7 +302,7 @@ export function amusementPark(scene,{box,link,instance,tank,steel,concrete,glow,
    frame.setColorAt(index,new T.Color(c))
   })
   scene.add(frame)
-  const mesh=new T.InstancedMesh(bar,i?glow:steel,parts.length)
+  const mesh=new T.InstancedMesh(bar,i?circuit:steel,parts.length)
   mesh.frustumCulled=false
   mesh.castShadow=!i&&!lite
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -246,6 +347,20 @@ export function amusementPark(scene,{box,link,instance,tank,steel,concrete,glow,
     old=p
    }
   }
+  for(const s of [-1,1]){
+   // Pair of scalloped light chains over the two decks. Leave sufficient
+   // clearance for jumping at the exact centre of the capture pad.
+   for(const j of [-1,1]){
+    const Z=s*27+j*.83
+    for(let i=0;i<24;i++){
+     const point=t=>[-6.52+13.04*t,6.19-.61*Math.sin(Math.PI*t),Z]
+     const a=point(i/24)
+     link(a,point((i+1)/24),.032,night)
+     ball(a[0],a[1]-.113,Z,.172,.215,.172,i%4?lit:0x87dbef,glow)
+     if(i%4===1)bulbs.push([a[0],a[1]-.16,Z,0xaf5b1b,2.53])
+    }
+   }
+  }
  }
  function lightUp(){
   stalls.finish()
@@ -255,7 +370,16 @@ export function amusementPark(scene,{box,link,instance,tank,steel,concrete,glow,
  train.frustumCulled=false
  for(let j=0;j<12;j++)train.setColorAt(j,new T.Color(j%2?night:gold))
  scene.add(train)
- function animate(t){
+ let powered=1,lastUpdate=0
+ function animate(t,view,operation){
+  localLights(view,t)
+  // The rim is on emergency power until the team delivers each core.
+  // Keep walkways readable, even when every objective is still offline.
+  const goal=operation?Math.min(1,.19+.37*operation.legs+(operation.step?.078:0)):1
+  powered+=(goal-powered)*(1-Math.exp(-Math.max(0,t-lastUpdate)*2.32))
+  lastUpdate=t
+  circuit.color.copy(live).multiplyScalar(powered)
+  neon.material.opacity=powered
   rot.setFromAxisAngle(Z,t*.051)
   neon.quaternion.copy(rot)
   for(const {mesh,parts,frame} of moving){

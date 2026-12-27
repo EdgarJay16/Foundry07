@@ -194,8 +194,6 @@ body[data-page=home] #menu .operationHome .action{margin:0;padding-inline:1.25re
 #backpack .weaponView{display:block;position:relative;width:min(100%,52vh);aspect-ratio:3;margin:auto;pointer-events:none}
 #backpack .weaponView i{display:block;position:absolute;background-image:var(--fit-sheet);background-repeat:no-repeat}
 #backpack .gearAdvice{font-size:.81rem;line-height:1.42;padding:.55rem .12rem .12rem;color:#ffcd87}
-#backpack .gearAdvice:empty:after{content:"悬停配件预览装配效果，使用数字键或 ← → 选枪";color:#a3b9c7}
-html[lang=en] #backpack .gearAdvice:empty:after{content:"Hover parts to preview. Use 1–3 or ← → to select."}
 #backpack .bagFoot output{flex-shrink:0}
 #backpack .bagFoot small{line-height:1.4;color:#b8cad6}
 #backpack .bagList p{font-size:.86rem;color:#a2b5c2;padding-top:.45rem}

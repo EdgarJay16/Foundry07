@@ -14,10 +14,10 @@ const gl=args.includes('--gl'),full=args.includes('--1080'),test=args.includes('
 const seconds=Number(args.find(a=>a.startsWith('--seconds='))?.split('=')[1]||8)
 assert(Number.isFinite(seconds)&&seconds>=1&&seconds<=1800)
 const maps={
- relay:{
+ tide:{
   wheel:0,core:1,carousel:2,candy:3,
   theatre:[26,2,-21,1.23,.14],arcade:[-7,1.66,34,-.31,.125],
-  spawn:[-60,1.64,42,.96,.035],alley:[13,1.64,-35,.65,.04],
+  spawn:[-4,1.64,51,-.39,.085],alley:[13,1.64,-35,.65,.04],
   ground:[-8,1.65,-3,1.5,-.26],gates:[18,3.4,32,-.61,.054],
   pits:[-28,2.1,21,-1.97,.109],sweets:[27,2,20,1.96,.112],
   gatehouse:[-29,1.68,-22,-1.147,.102],deco:[31,1.68,-28,1.42,.08],
@@ -26,11 +26,21 @@ const maps={
   runway:[-11,1.75,32,0,-.136],court:[28,1.74,35,1.19,-.133],
   exits:[59,1.7,-42,.65,-.09],grid:[-60.4,1.61,35,.19,-.339],tiles:[51,1.67,14,1.03,-.56]
  },
- tide:{
-  yard:0,aisle:1,lock:2,crane:3,
-  pump:[4,1.62,11,1.49,.15],gantry:[44,4.7,-18,-1.06,-.05],
-  spawn:[0,1.63,48,0,.015],shore:[36,1.7,-9,.91,.081],
-  ground:[-4,1.6,15,.23,-.27],valve:[-39,1.63,4,1.5,.04]
+ relay:{
+  hall:0,clock:1,train:2,bridge:3,dispatch:4,lounge:5,mail:6,
+  west:[-58,1.65,5,.47,.152],stairs:[12,1.6,3,2.92,.175],
+  spawn:[-75,1.67,51,1.18,.09],coach:[36,1.64,11,1.19,.05],mosaic:[4,1.77,2,-1.14,-.29]
+ }
+}
+if(args.includes('--portraits')){
+ maps.tide={
+  wheel:0,bridge:[-13,7.4,37,.339,.246],stage:[7.8,6.45,43,-.213,.226],
+  deck:[0,8.16,39,.011,.21],midway:[17,7.2,-41,-2.748,.2],north:[-3,7.34,-45,3.08,.168]
+ }
+ maps.relay={
+  centre:[0,7.3,23,0,.031],diagonal:[9.6,7.4,20.4,-.435,.053],bridge:[-5,7.53,-22.89,2.93,.108],
+  mile:[-6.8,4.1,17.3,.37,.178],east:[18,6.32,7,-1.177,.158],north:[7,5.9,-19,-2.788,.103],
+  offset:[-12,6.7,-17,2.523,.141],track:[-26,8.1,4,1.421,.016]
  }
 }
 const host=await testHost(false,true)
@@ -55,8 +65,30 @@ try{
     else{poses[80]=pos;setView(80)}
    }
   })
+  if(args.includes('--sockets')){
+   const points=await p.evaluate(async id=>{
+    const {points}= (await import('/district.mjs')).district(id==='tide')
+    const draw=r.draw
+    window.showSite=(site,offset)=>{
+     const [x,z,,,y]=points[site]
+     const loc={x:x+offset*.24,y:y+1.64,z:z+offset}
+     const zone={next:{x,y,z,r:2.6},ex:{phase:1,site,progress:55,elite:-1,owner:-1}}
+     r.draw=(s,dt,t)=>draw({...s,loc,zone,play:true,replay:true,id:0,players:[],items:'',drops:[],ads:0,
+      yaw:-Math.atan(.24),pitch:-Math.atan2(1.59,offset),weapon:3},dt,t)
+    }
+    window.endSites=()=>{r.draw=draw}
+    return points
+   },id)
+   for(const site of points.keys()){
+    await p.evaluate(site=>showSite(site,1.95),site)
+    await p.waitForTimeout(440)
+    await p.screenshot({path:join(folder,id+'-socket-'+site+'.jpg'),quality:92})
+   }
+   await p.evaluate(()=>endSites())
+  }
   if(!args.includes('--skip-stills'))for(const [name,pos] of Object.entries(places)){
-   if(args.includes('--overview')&&!['yard','wheel','pump','carousel'].includes(name))continue
+   if(args.includes('--overview')&&!['hall','wheel','clock','carousel'].includes(name))continue
+   if(args.includes('--covers')&&pos!==0)continue
    await p.evaluate(pos=>aim(pos),pos)
    await p.waitForTimeout(520)
    await p.screenshot({path:join(folder,id+'-'+name+'.jpg'),quality:92})

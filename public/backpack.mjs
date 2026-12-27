@@ -1,5 +1,7 @@
+import {weaponTitle} from './weapon-title.mjs'
 import {fieldList,vicinity,preview} from './scavenge.mjs'
-import {arenaName} from './arena.mjs'
+import {build,perks,family} from './augments.mjs'
+import {arenaName,expedition} from './arena.mjs'
 import {meleeTitle} from './career-catalog.mjs'
 import {weaponView,meleeIcon} from './fittings.mjs'
 import {gestures} from './gear.mjs'
@@ -37,8 +39,11 @@ export function backpack(L,send,lock,resetInput){
   if(!p?.hp||p.drop)return
   selected=p.weapon===3?quickSlots(s).find(i=>has(s,i))??3:p.weapon
   priority=prior;filter=0;key='';resetInput()
+  // Mark the inventory visible before releasing capture. A synchronous
+  // pointerlockchange must not also put the pause menu under the pack.
+  panel.showModal()
   if(document.pointerLockElement)document.exitPointerLock()
-  panel.showModal();draw(s,p)
+  draw(s,p)
  }
  function draw(s,p){
   if(!panel.open)return
@@ -46,8 +51,8 @@ export function backpack(L,send,lock,resetInput){
   s={...s,weapon:p.weapon};state=s;player=p
   if(!has(s,selected)||selected===3)selected=p.weapon===3?gunSlots.find(g=>g!==3&&has(s,g))??3:p.weapon
   const i=selected,bits=mask(s,i),keys=quickSlots(s),owned=keys.filter(g=>has(s,g)&&g!==3)
-  const near=vicinity(p,s,priority)
-  const stamp=[filter,near.map(q=>q.i+'-'+(q.l.rev||0)),s.owned,s.rack,s.mods,s.bag,s.mags,s.ammo,...suppliesKit.map(a=>s[a.key]),!!p.heal,!!p.load,p.weapon,p.melee,p.hp,p.armor,i].join('|')
+  const near=expedition?[]:vicinity(p,s,priority)
+  const stamp=[s.zone?.ex?.cards?.[p.id],filter,near.map(q=>q.i+'-'+(q.l.rev||0)),s.owned,s.rack,s.mods,s.bag,s.mags,s.ammo,...suppliesKit.map(a=>s[a.key]),!!p.heal,!!p.load,p.weapon,p.melee,p.hp,p.armor,i].join('|')
   // A refreshed snapshot must not replace the element holding pointer capture.
   if(gunDrag){
    if(gunDrag.signature===gunSignature(s,gunDrag.i))return
@@ -59,8 +64,8 @@ export function backpack(L,send,lock,resetInput){
   const offsets=[...panel.querySelectorAll('.bagBody section')].map(n=>n.scrollTop)
   const left=panel.querySelector('.bagList')?.scrollTop||0
   const hint=panel.querySelector('output')?.textContent||''
-  let head='<div class="bagHead"><div><small>'+L(...{tide:['潮汐泵站','TIDEWORKS'],relay:['星湾游乐园','STARBAY PARK'],foundry:['铸造厂 07','FOUNDRY 07'],school:['白桦教学楼','BIRCH ACADEMY'],train:['海峡特快','STRAIT EXPRESS']}[arenaName])+L('　 /　个人装备','　 /　 PERSONAL KIT')+'</small><h2 id="bagTitle">'+L('战术背包','Field pack')+'</h2></div>'+action('Esc　'+L('返回','Return'),'close',0)+'</div>'
-  const weapons=owned.map(g=>action('<div><kbd>'+(keys.indexOf(g)+1)+'</kbd>　'+guns[g].name+'<small>'+(p.weapon===g?L('手持','ACTIVE'):'')+'</small></div>'+preview(g)+'<span>'+s.mags[g]+(g===12?L(' 支箭',' arrows'):' / '+s.ammo[g])+'</span>','select',g,i===g?'selected':'')).join('')
+  let head='<div class="bagHead"><div><small>'+L(...{tide:['星湾游乐园','STARBAY PARK'],relay:['星港总站','STARPORT CENTRAL'],foundry:['铸造厂 07','FOUNDRY 07'],school:['白桦教学楼','BIRCH ACADEMY'],train:['海峡特快','STRAIT EXPRESS']}[arenaName])+L('　 /　个人装备','　 /　 PERSONAL KIT')+'</small><h2 id="bagTitle">'+L('战术背包','Field pack')+'</h2></div>'+action('Esc　'+L('返回','Return'),'close',0)+'</div>'
+  const weapons=owned.map(g=>action('<div><kbd>'+(keys.indexOf(g)+1)+'</kbd>　'+weaponTitle(L,g)+'<small>'+(p.weapon===g?L('手持','ACTIVE'):'')+'</small></div>'+preview(g)+'<span>'+s.mags[g]+(g===12?L(' 支箭',' arrows'):' / '+s.ammo[g])+'</span>','select',g,i===g?'selected':'')).join('')
   const mounts=slots.map((slot,k)=>{
    const a=attachments.find(a=>bits&a.bit&slot)
    const label=L(...[['瞄具','Optic'],['枪口','Muzzle'],['弹匣','Magazine'],['下挂','Underbarrel']][k])
@@ -71,7 +76,7 @@ export function backpack(L,send,lock,resetInput){
    let a=part(t),same=bits&a.bit,allowed=a.allow.includes(i),n=s.bag.filter(k=>k===t).length
    return '<div class="bagItem" draggable="true" data-part="'+t+'"><div class="partName">'+preview(atlasRow(t))+'<div><b>'+title(a)+(n>1?' ×'+n:'')+'</b><small>'+L(...a.hint)+'</small></div></div>'+
     action(!allowed?L('不兼容','N/A'):same?L('已装配','Fitted'):bits&slots[a.slot]?L('替换','Swap'):L('装配','Fit'),'fit',t,'fit',same||!allowed)+
-    action(L('丢弃','Drop'),'part',t,'discard')+'</div>'
+    (expedition?'':action(L('丢弃','Drop'),'part',t,'discard'))+'</div>'
   }).join('')
   const stat=(label,n)=>'<span>'+label+' <b>'+n+'</b></span>'
   const {vertical,horizontal}=recoilScale(bits)
@@ -86,17 +91,22 @@ export function backpack(L,send,lock,resetInput){
   const supply=(a,j)=>{
    const n=s[a.key]||0,busy=p.heal||p.load||s.search,full=p[a.stat]>=a.cap
    const title=!n?L('未携带','Empty'):full?L('已满','Full'):a.stat==='armor'?L('打甲','Equip'):L('使用','Use')
-   return '<div class="bagItem doseItem '+(n?'stock':'')+'"><span class="supplyIcon">'+supplyIcon(j)+'</span><div><b>'+L(...a.title)+'　'+n+'/'+a.limit+'</b><small>+'+a.value+'　 /　'+a.duration+' s</small></div>'+action(title,'use'+a.type,0,'fit',!n||full||busy)+action(L('丢弃','Drop'),a.type,0,'discard',!n||busy)+'</div>'
+   return '<div class="bagItem doseItem '+(n?'stock':'')+'"><span class="supplyIcon">'+supplyIcon(j)+'</span><div><b>'+L(...a.title)+'　'+n+'/'+a.limit+'</b><small>+'+a.value+'　 /　'+a.duration+' s</small></div>'+action(title,'use'+a.type,0,'fit',!n||full||busy)+(expedition?'':action(L('丢弃','Drop'),a.type,0,'discard',!n||busy))+'</div>'
   }
-  const main=i===3?'<section><h3>'+L('武器','WEAPONS')+'　0 / 2</h3><div class="bagRack">'+action('<div><kbd>4</kbd>　'+(p.melee?meleeTitle(L,p.melee):guns[3].name)+'</div>'+(p.melee?meleeIcon(p.melee):preview(3)),'select',3,'selected')+'</div>'+weaponView(L,3,0,null,false,p.melee)+'<p>'+L('靠近地面的武器，按 F 拾取。','Press F to take a weapon nearby.')+'</p></section>':'<section><h3>'+L('武器','WEAPONS')+'　'+owned.filter(g=>primaries.includes(g)).length+' / 2</h3><div class="bagRack">'+weapons+'</div>'+weaponView(L,i,bits)+'<div class="bagStats">'+spec+'</div>'+
+  const main=i===3?'<section><h3>'+L('武器','WEAPONS')+'　0 / 2</h3><div class="bagRack">'+action('<div><kbd>4</kbd>　'+(p.melee?meleeTitle(L,p.melee):weaponTitle(L,3))+'</div>'+(p.melee?meleeIcon(p.melee):preview(3)),'select',3,'selected')+'</div>'+weaponView(L,3,0,null,false,p.melee)+'<p>'+(expedition?L('下一轮备战时选择装备。','Draft a kit next round.'):L('靠近地面的武器，按 F 拾取。','Press F to take a weapon nearby.'))+'</p></section>':'<section><h3>'+L('武器','WEAPONS')+'　'+owned.filter(g=>primaries.includes(g)).length+' / 2</h3><div class="bagRack">'+weapons+'</div>'+weaponView(L,i,bits)+'<div class="bagStats">'+spec+'</div>'+
    (attachments.some(a=>a.allow.includes(i))?'<div class="mounts">'+mounts+'</div>':'<p>'+L('左轮采用固定机械瞄具，不能安装配件。','The revolver has fixed sights and takes no attachments.')+'</p>')+
-   '<div class="weaponTools">'+action(L('切换到手持','Equip'),'equip',i,'',p.weapon===i)+action(L('丢一匣备弹','Drop ammo'),'ammo',i,'',!s.ammo[i])+action(L('放下武器','Drop gun'),'weapon',i,'discard',i===3)+'</div><div class="gearAdvice" aria-live="polite"></div></section>'
+   '<div class="weaponTools">'+action(L('切换到手持','Equip'),'equip',i,'',p.weapon===i)+ (expedition?'':action(L('丢一匣备弹','Drop ammo'),'ammo',i,'',!s.ammo[i])+action(L('放下武器','Drop gun'),'weapon',i,'discard',i===3))+'</div><div class="gearAdvice" aria-live="polite"></div></section>'
   const right='<section><h3>'+L('补给','SUPPLIES')+'</h3>'+suppliesKit.map(supply).join('')+
-   '<h3>'+L('配件','ATTACHMENTS')+'　'+s.bag.length+' / '+bagCap+'</h3><div class="bagList">'+(mods||'<p>'+L('拾取时优先装入适配的空槽。多余配件放在这里，悬停可预览装配。','Parts fit empty slots automatically. Hover a spare to preview the change.')+'</p>')+'</div></section>'
-  panel.innerHTML=head+'<div class="bagBody">'+fieldList(L,s,near,i,filter)+right+main+'</div><div class="bagFoot"><output aria-live="polite"></output><small>'+L('对局进行中　 /　 双击武器切换　·　拖放配件装配　·　点击槽位拆卸','Match live   /   Double-click to equip   ·   Drag to fit   ·   Click slot to remove')+'</small></div>'
+   '<h3>'+L('配件','ATTACHMENTS')+'　'+s.bag.length+' / '+bagCap+'</h3><div class="bagList">'+(mods||'<p>'+L('无备用配件','No spare parts')+'</p>')+'</div></section>'
+  const deck=s.zone?.ex?.cards?.[p.id]||''
+  const orders=expedition?'<section class="fieldOrders"><h3>'+L('强化','AUGMENTS')+'</h3>'+
+   (build(deck,L).map(({name,tint,n,bonus})=>'<article style="--tone:'+tint+'"><b>'+name+'　× '+n+'</b>'+
+    Array.from(deck,c=>parseInt(c,36)).filter(id=>family(id)[2]===tint).map(id=>'<p>'+L(perks[id][0],perks[id][1])+'<small>'+L(perks[id][2],perks[id][3])+'</small></p>').join('')+
+    bonus.map(t=>'<em>◆　'+t+'</em>').join('')+'</article>').join('')||'<small>—</small>')+'</section>':fieldList(L,s,near,i,filter)
+  panel.innerHTML=head+'<div class="bagBody">'+orders+right+main+'</div><div class="bagFoot"><output aria-live="polite"></output><small>'+L('对局进行中','Match live')+'</small></div>'
   panel.querySelectorAll('.bagBody section').forEach((n,i)=>n.scrollTop=offsets[i]||0)
   panel.querySelector('.bagList').scrollTop=left
-  panel.querySelector('.lootScroll').scrollTop=shelf
+  if(!expedition)panel.querySelector('.lootScroll').scrollTop=shelf
   panel.querySelector('output').textContent=hint
  }
  function message(result){
@@ -123,7 +133,7 @@ export function backpack(L,send,lock,resetInput){
  }
  panel.addEventListener('pointerdown',e=>{
   const card=e.target.closest('.bagRack [data-act="select"]')
-  if(!card||e.button!==0||!e.isPrimary||gunDrag||!state)return
+  if(expedition||!card||e.button!==0||!e.isPrimary||gunDrag||!state)return
   const i=+card.dataset.index
   if(i===3||!has(state,i))return
   gunDrag={x:e.clientX,y:e.clientY,i,id:e.pointerId,card,signature:gunSignature(state,i)}
@@ -140,7 +150,7 @@ export function backpack(L,send,lock,resetInput){
   const active=discardArea(e),i=d.i
   panel.classList.toggle('gun-out',active)
   const parts=attachments.filter(a=>a.bit&state.mods[i]).length
-  d.hint.textContent=guns[i].name+'  ·  '+(state.mags[i]+state.ammo[i])+(i===12?L(' 支箭',' arrows'):L(' 发',' rounds'))+'  ·  '+parts+L(' 件配件',' mods')+'   '+(active?L('松开放下','Release to drop'):L('拖至附近或面板外','Drag outside or to Nearby'))
+  d.hint.textContent=weaponTitle(L,i)+'  ·  '+(state.mags[i]+state.ammo[i])+(i===12?L(' 支箭',' arrows'):L(' 发',' rounds'))+'  ·  '+parts+L(' 件配件',' mods')+'   '+(active?L('松开放下','Release to drop'):L('拖至附近或面板外','Drag outside or to Nearby'))
   d.hint.style.left=Math.max(10,Math.min(innerWidth-d.hint.offsetWidth-10,e.clientX+15))+'px'
   d.hint.style.top=Math.max(10,Math.min(innerHeight-d.hint.offsetHeight-10,e.clientY+14))+'px'
  })
@@ -202,7 +212,7 @@ export function backpack(L,send,lock,resetInput){
   if(c==='equip'){if(player.weapon!==n)send({type:'weapon',i:n});close(true)}
   else if(c.startsWith('use')){send({type:c.slice(3)});close(true)}
   else if(c==='fit'||c==='remove')send({type:'fit',i:selected,t:n,remove:c==='remove'})
-  else send({type:'discard',kind:c,i:n})
+  else if(!expedition)send({type:'discard',kind:c,i:n})
  }
  return {open,draw,close,message,get visible(){return panel.open}}
 }

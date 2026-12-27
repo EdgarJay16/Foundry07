@@ -88,7 +88,7 @@ def styles(public, html, site=False):
 
 def sources(root, site=False):
     public=root/'public'
-    modules={p.name:read(p) for p in public.glob('*.mjs')}
+    modules={p.name:read(p) for p in public.glob('*.mjs') if p.name!='pumpworks.mjs'}
     for p in (public/'vendor').glob('*.js'):
         if p.name not in ['three.module.min.js','three.webgpu.nodes.min.js','peerjs.min.js','CSMHelper.js','CSM.js','CSMShader.js']:
             modules['vendor/'+p.name]=read(p)

@@ -303,13 +303,13 @@ function curlIndex(model,grip,flex){
   return turn=>model.bend(key,Q().setFromAxisAngle(axis,turn))
  })
  const [base,mid,tip]=model.curls
- base(grip?.09:0)
- if(grip)mid(.312+.019*flex)
+ base(grip*.09)
+ if(grip)mid(grip*(.312+.019*flex))
  else model.bend('IndexR1',turn(flex*.236,.014,0))
- tip(grip?.733+.025*flex:0)
+ tip(grip?grip*(.733+.025*flex):0)
 }
 const wrapAxis=V(0,0,1)
-function gloveFlex(model,side,guard,flex,wrap,brace,rack,hold,wheel,single){
+function gloveFlex(model,side,guard,flex,wrap,brace,rack,hold,wheel,single,bow=0){
  if(!model.flex){
   model.flex={}
   for(const key of ['ThumbR0','ThumbR1','MiddleR2','RingR2','LittleR2']){
@@ -363,9 +363,9 @@ function gloveFlex(model,side,guard,flex,wrap,brace,rack,hold,wheel,single){
   f.ThumbL0(-.291*wrap-.178*brace-.122*rack+.26*wheel,.141*wrap+.063*brace-.461*rack-.031*wheel,
    -.036*wrap-.063*brace-.157*rack+.076*hold+.099*wheel)
   f.ThumbL1(-.084*pinch,-.127*hold,.104*pinch)
-  f.IndexL1(0,.043*pinch,.158*pinch+.26*single);f.IndexL2(0,.01*pinch,.171*pinch+.22*single)
-  f.MiddleL1(0,.021*pinch,.216*pinch+.21*single);f.MiddleL2(0,.011*pinch,.247*pinch+.19*single)
-  f.RingL1(0,-.019*pinch,.294*pinch);f.RingL2(0,.017*pinch,.283*pinch)
+  f.IndexL1(0,.043*pinch,.158*pinch+.26*single+.17*bow);f.IndexL2(0,.01*pinch,.171*pinch+.22*single+.53*bow)
+  f.MiddleL1(0,.021*pinch,.216*pinch+.21*single+.12*bow);f.MiddleL2(0,.011*pinch,.247*pinch+.19*single+.37*bow)
+  f.RingL1(0,-.019*pinch,.294*pinch);f.RingL2(0,.017*pinch,.283*pinch+.2*bow)
   f.LittleL1(0,-.042*pinch,.335*pinch);f.LittleL2(0,.013*pinch,.348*pinch)
  }
 }
@@ -529,11 +529,19 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
  }
  if(id===12){
   if(left){
-   p.set(-.079,-.084,.004)
-   rotate=turn(.239,-.146,-.87)
+   // The fore-end grip points along the barrel. Roll the wrist so the
+   // knuckles stack along the vertical riser and the thumb opposes them.
+   if(fp){
+    p.set(-.086,-.118,.005)
+    rotate=turn(1.132,-.10,-.932)
+    hold=1
+   }else{
+    p.set(-.079,-.084,.004)
+    rotate=turn(.239,-.146,-.87+.08*motion.extend)
+   }
   }else{
-   p.set(.117+.057*motion.fetch,-.048-.168*motion.fetch,motion.nock+.071)
-   rotate=turn(.09+.4*motion.fetch,.08,-.13)
+   p.set(.128+.047*motion.fetch+.0018*motion.tremble,-.052-.168*motion.fetch,motion.grasp+.083)
+   rotate=turn(.09-.10*motion.fetch,.08+.078*motion.extend,-.13-.16*motion.extend)
   }
  }
  const guard=left&&id===3&&motion.hand
@@ -554,8 +562,8 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
   model.chain(['Humerus'+side,'Radius'+side,'Palm'+side],dest,pole,orientation,grip)
  }else model.arms.grasp(side,dest,orientation,guard?.show&&!guard.both,grip||(guard&&!guard.show?guard:null))
  if(fp)gloveFlex(model,side,id===3,id===3?motion.hand.guard:flex,wrapRail,brace,rack,hold,
-                  motion.wheel&&!motion.touch?take:0,motion.single?take*(1-smooth(.547,.634,pull)):0)
- if(!left)curlIndex(model,id===3,flex)
+                  motion.wheel&&!motion.touch?take:0,motion.single?take*(1-smooth(.547,.634,pull)):0,id===12?1:0)
+ if(!left)curlIndex(model,id===12?motion.clasp:id===3,id===12?motion.pull:flex)
  else if(!fp)for(let f of ['Middle','Ring','Little','Index'])model.bend(f+'L1',turn(-.16*Math.sin(take*Math.PI)-.11*rack,.04*rack,0))
 }
 export function firstPerson(scene,asset,weapons,kit){
@@ -584,7 +592,7 @@ export function firstPerson(scene,asset,weapons,kit){
   const pose=carry.step(state,dt,t)
   const age=elapsed
   const inspect=inspection.step(state,t,dt,age)
-  const motion=mechanics[id](id,p,press,impulse?.age??age,state.rounds,state.emptyReload,inspect)
+  const motion=mechanics[id](id,p,press,impulse?.age??age,state.rounds,state.emptyReload,inspect,state.drawTicks,dt)
   elapsed+=dt
   press=Math.max(0,press-dt*17)
   const aim=dir(state.yaw,state.pitch)
@@ -611,6 +619,13 @@ export function firstPerson(scene,asset,weapons,kit){
   gun.rotation.x+=pose.pitch-.33*lower-.41*tuck
   gun.rotation.y+=pose.yaw+tuck*.37
   gun.rotation.z+=pose.roll+.087*motion.cycle
+  if(id===12){
+   const extension=(1-ads)*motion.extend
+   gun.position.x-=.037*extension
+   gun.position.y+=.026*extension
+   gun.position.z-=.042*extension
+   gun.rotation.z+=.14*extension
+  }
   presentAction(gun,state,motion)
   inspect.pose(gun,id)
   // Apply all hand, stock and action motion before resolving the palms.
@@ -1028,7 +1043,7 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   if(id===3&&!state.portrait)hand.wrist.y+=gun.position.y-wristY
   if(!dead&&id!==3)model.arms.clearance(gun)
   gun.updateWorldMatrix(true,false)
-  let motion=animate[id](id,progress,recoil,elapsed,q.rounds)
+  let motion=animate[id](id,progress,recoil,elapsed,q.rounds,false,null,q.drawTicks,dt)
   if(id===3)motion.hand=hand
   elapsed+=dt
   for(let side of sides)reach(model,side,gun,id,progress,motion,false,recoil)

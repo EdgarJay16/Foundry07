@@ -53,7 +53,7 @@ async function player(first){
   if(c.deal!==m.round){c.deal=m.round;c.stage=-1;c.route=[];c.seq=0;c.next=0}
   if(c.stage!==e.i){
    c.stage=e.i;c.next=0
-   c.send({type:'draft',round:m.round,stage:e.i,pick:(m.id+e.i)%3})
+   c.send({type:'draft',round:m.round,stage:e.i,pick:(m.id+e.i)%3,gunSlot:1})
   }
  })
  await once(s,'open')
@@ -65,7 +65,7 @@ function drive(c){
  const m=c.state
  if(m?.phase!=='play'||m.time<0||c.s.readyState!==1)return
  const p=m.players[m.id],goal=m.zone.next,t=m.time
- if(!p.hp){c.route=[];c.next=0;return}
+ if(!p.hp||m.zone.ex.phase!==1){c.route=[];c.next=0;return}
  if(t>=c.next){
   c.route=path(p,goal);c.next=t+.92
  }
@@ -75,7 +75,7 @@ function drive(c){
  const a=eyePoint(p),b=target?eyePoint(target):dest||a
  const dx=b.x-a.x,dz=b.z-a.z,fire=!!target&&t%1.37<.8
  const scale=dest?1/Math.max(.56,Math.hypot(dest.x-p.x,dest.z-p.z)):0
- c.send({type:'input',seq:++c.seq,round:m.round,yaw:Math.atan2(dx,-dz)+.016*Math.sin(t*5.4),
+ c.send({type:'input',seq:++c.seq,round:m.round,stage:m.zone.ex.i,yaw:Math.atan2(dx,-dz)+.016*Math.sin(t*5.4),
   pitch:target?Math.atan2(b.y-a.y-.31,Math.hypot(dx,dz)):0,x:dest?(dest.x-p.x)*scale:0,z:dest?(dest.z-p.z)*scale:0,run:!fire,fire,ads:fire})
 }
 const pct=(a,f)=>{a.sort((x,y)=>x-y);return +(a[Math.floor(a.length*f)]||0).toFixed(2)}

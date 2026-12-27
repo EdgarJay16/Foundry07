@@ -1,49 +1,132 @@
-import {coop,stageSeconds} from './arena.mjs'
+import {coop} from './arena.mjs'
 import {district} from './district.mjs'
-import {perks,choices,events} from './expedition.mjs'
-const locations=[district(false).points,district(true).points]
-const eventNotes=[
- ['占点每秒额外 1 分','+1 point per second'],
- ['控制半径 8 米','8 m control radius'],
- ['重返时间缩短','Shorter redeploy'],
- ['每次淘汰 5 分','5 points per kill']
-]
-const color=['#ffab70','#abcbff','#5cdcc9','#feb6b9','#b0d1ff','#ffe19e','#ffb283','#a7e1e2']
+import {offers} from './expedition.mjs'
+import {rounds as R} from './round-rules.mjs'
+import {weaponTitle} from './weapon-title.mjs'
+import {bowIcon} from './fittings.mjs'
+import {family,perks,combo,build,tier} from './augments.mjs'
+import {draftModel} from './draft-controls.mjs'
+
+const sites=[district(false).points,district(true).points]
+const escape=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])
+const marker=n=>String(n).padStart(2,'0')
+function site(id,L,height=false){
+ const p=sites[+coop][id]
+ return p?L(p[2],p[3])+(height&&p[4]?' ↑'+p[4]+'m':''):L('掉落位置','Drop')
+}
+function eventTag(e,L){
+ return [
+  coop?L('敌方伤害 −12%','Raid damage −12%'):L('位置脉冲 8s','Ping 8s'),
+  L('每 20s 补给','Supply every 20s'),
+  L('增援 ','Return ')+R.rapid+'s',
+  coop?L('互动加速 50%','Interact +50%'):L('位置脉冲 3s','Ping 3s')
+ ][e.event]
+}
+function prompt(m,p,L){
+ const e=m.zone.ex,mine=p.id===e.owner,who=id=>escape(m.players[id]?.name)
+ if(e.phase===0)return [L('备战','Draft'),site(e.site,L),L(...R.events[e.event]),eventTag(e,L)]
+ if(e.phase===2)return [L('战报','Results'),coop?L('断电行动','Blackout'):L('密函争夺','Dispatch'),'',L('下一轮自动部署','Automatic deployment')]
+ let verb='',note='',target=site(e.site,L)
+ if(coop){
+  if(e.rest){verb=L('整备','Regroup');note=e.rest+'s'}
+  else if(e.elite>=0){verb=L('击破','Break');target=L('精英守卫','Sentinel');note=L('夺取熔芯','Recover core')}
+  else if(!e.step){verb=L('启动','Start');note=e.calm?L('敌方重整','Raid lull'):L('发电机','Generator')}
+  else if(e.owner<0){verb=L('取回','Recover');note=L('熔芯','Core')}
+  else if(mine){verb=L('送电','Deliver');note=L('你持有熔芯','You have the core')}
+  else if(!e.awake){verb=L('协助接电','Link up');note=L('需要你到场','You are needed')}
+  else{verb=L('护送','Escort');note=who(e.owner)}
+ }else{
+  if(e.lure){verb=L('信号干扰','Jammed');target=L('上次脉冲','Last ping');note=e.lure+'s'}
+  else if(e.owner<0){verb=e.step?L('夺回','Recover'):L('抢夺','Take');note=e.step===2?L('已验票','Stamped'):L('密函','Dispatch')}
+  else{
+   verb=mine?(e.step===1?L('验票','Validate'):L('交付','Deliver')):L('拦截','Intercept')
+   note=mine?L('持函　暴露倒计时 ','You · Pulse in ')+e.pulse+'s':who(e.owner)+'　'+L('脉冲 ','Ping ')+e.pulse+'s'
+  }
+ }
+ const tip=coop?e.legs<R.circuits?L('电路 ','Circuits ')+e.legs+'/'+R.circuits:e.legs===R.circuits?L('加赛　全队增伤','Bonus · Team boost'):L('增压 +','Boost +')+e.boost*2.5+'%':
+  L('本轮 ','Round ')+e.live[p.id]+'　/　'+L('最高 ','Best ')+Math.max(...e.live)
+ if(!p.hp)return [L('重返 ','Return ')+e.down[p.id]+'s',target,verb,tip]
+ const pass=mine&&e.pass!==undefined?'<b>F　'+(coop?L('交接 / 放下','Pass / Drop'):L('放下诱敌','Drop decoy'))+'</b>':eventTag(e,L)
+ return [verb,target,note,tip+'　·　'+pass]
+}
+function plan(m,L){
+ const e=m.zone.ex
+ if(!e.route)return ''
+ return e.route.map((x,i)=>'<span><b>'+marker(i+1)+'</b>'+site(x,L,true)+'</span>').join('<i>›</i>')
+}
+let lastDeal='',condenseAt=0
+function draft(m,L,accent){
+ const e=m.zone.ex,id=m.id,deck=e.cards[id],hand=e.hands?.[id]
+ const {gun,swapped,waiting}=draftModel(m)
+ if(deck.length!==e.i){
+  const signature=[m.round,m.seed,id,e.i].join('/'),now=performance.now()
+  if(signature!==lastDeal){lastDeal=signature;condenseAt=now+1500}
+  const selected=parseInt(deck.at(-1),36)
+  const bonus=combo(deck.slice(0,-1),selected,L)
+  return '<section class="dealResult '+accent+(now>=condenseAt?' compact':'')+'"><header>'+L('配装完成','Loadout ready')+'<time></time></header>'+
+   '<strong>'+weaponTitle(L,m.players[id].weapon)+'　·　'+L(...perks[selected].slice(0,2))+'</strong>'+
+   (bonus?'<div class="dealLink">'+L('联动　','Linked　')+bonus+'</div>':'')+
+   '<footer>'+plan(m,L)+'</footer></section>'
+ }
+ if(!hand?.length)return ''
+ const guns=offers(m.seed,e.i)
+ const level=tier(e.i)+1
+ const source=globalThis.f07Asset?.('rack.png')||'assets/rack.png'
+ const labels=[L('机动','Mobile'),L('火力','Assault'),L('精确','Precise')]
+ return '<section class="dealHand '+accent+'" data-swap="'+swapped+'" style="--armKit:url(&quot;'+source+'&quot;)">'+
+  '<header><b>'+L('配装','Loadout')+'　'+['Ⅰ','Ⅱ','Ⅲ'][level-1]+'</b>'+
+  '<small>'+L('1–3 指定武器　 7–9 确认强化　 Tab 光标','1–3 Weapon　 7–9 Confirm perk　 Tab Cursor')+'</small><time></time></header>'+
+  '<div class="dealColumns">'+hand.map((n,i)=>{
+   const [cn,en,zh,us]=perks[n]
+   const [name,title,tint]=family(n),extra=combo(deck,n,L),w=guns[i],active=gun===i
+   const redraw=swapped<0&&i===(gun<0?1:gun)
+   return '<article style="--tone:'+tint+'" class="'+(active?'locked':'')+'">'+
+    '<button type="button" class="dealGun" data-deal="gun" data-slot="'+i+'" aria-pressed="'+active+'">'+
+    '<kbd>'+(i+1)+'</kbd><b>'+weaponTitle(L,w)+'</b><small>'+(active?'✓':labels[i])+'</small>'+
+    (w===12?bowIcon(2):'<i style="--row:'+w+'"></i>')+'</button>'+
+    '<button type="button" class="perk" data-deal="pick" data-slot="'+i+'"'+(waiting?' disabled':'')+'>'+
+    '<kbd>'+(7+i)+'</kbd><b>'+L(cn,en)+'</b><em>'+L(name,title)+'</em>'+
+    '<small>'+L(zh,us)+'</small><span class="dealLink">'+(extra?'↗ '+extra:'')+'</span></button>'+
+    (swapped<0?'<button type="button" class="redraw" data-deal="reroll" data-slot="'+i+'"'+(waiting?' disabled':'')+'>'+
+      (redraw?'<kbd>0</kbd>':'↻')+L('换一张','Reroll')+'</button>':
+     '<div class="spent">'+(swapped===i?'↻ '+L('已重抽','Redrawn'):'')+'</div>')+
+   '</article>'
+  }).join('')+'</div><footer>'+plan(m,L)+'</footer></section>'
+}
+function report(m,L,accent){
+ const e=m.zone.ex,id=m.id,award=e.awards?.[id]||0
+ const title=coop?(e.legs>=R.circuits?L('电力恢复','Restored'):L('电路中断','Offline')):
+  e.victor===id?L('本轮第一','Round won'):e.victor>=0?L('领先　','Leader　')+escape(m.players[e.victor].name):L('本轮结束','Round ended')
+ const data=coop?L('交付熔芯 ','Cores ')+e.legs+'　·　'+L('累计复电 ','Restored ')+e.secured+'/'+R.win:
+  L('行动分 ','Round points ')+e.live[id]+'　·　'+L('奖章 +','Medals +')+award
+ const follow=e.next?e.next.map((x,i)=>'<span><b>'+marker(i+1)+'</b>'+site(x,L,true)+'</span>').join('<i>›</i>'):''
+ return '<section class="dealResult '+accent+'"><header>'+L('第 ','Round ')+marker(e.i+1)+L(' 轮','')+'<time></time></header>'+
+  '<strong>'+title+'</strong><div>'+data+'</div>'+
+  (follow?'<footer>'+L('下一轮','Next')+follow+'</footer>':'')+'</section>'
+}
 export function drawExpedition(L,html,time,m,me){
  const z=m.zone,e=z.ex,id=me.id,deck=e.cards[id]||''
- const [x,y,cn,en]=locations[+coop][e.site]
- const inside=Math.hypot(me.x-x,me.z-y)<=z.next.r&&me.hp>0
  const accent=coop?'tide':'relay'
- const title=L(cn,en)
- html('zone','<b>'+title+'</b> '+(e.i+1)+'/8　'+time(z.left))
- const leader=Math.max(...e.scores),score=e.scores[id]
+ const stage=[L('备战','Draft'),L('行动','Live'),L('战报','Results')][e.phase]
+ html('zone','<b>'+stage+'</b> '+(e.i+1)+'/8　'+time(z.left))
  html('score','<div><b>'+time(e.left)+'</b>'+L('剩余','Left')+'</div>'+(coop?
-  '<div><b>'+e.secured+'/8</b>'+L('修复 ≥5','Need 5')+'</div>':
-  '<div><b>'+score+'</b>'+L('我的得分','Score')+'</div><div><b>'+leader+'</b>'+L('最高','Best')+'</div>'))
- const secured=e.charge===60,boost=e.bonus===20
- const extra=boost?L('全队伤害 +','Team damage +')+e.boost*2.5+'%':L('内圈增压 ','Inner ring ')+e.bonus+'/20'
- const intro=coop?(secured?extra:L('修复 ','Repair ')+Math.floor(e.charge)+'/60'):
-  score<leader?L('落后 ','Gap ')+(leader-score)+L(' 分',' pts'):score?L('当前领先','In the lead'):L('占点得分','Hold to score')
- const status=me.hp?(inside?(coop&&boost?L('已增压','Boosted'):L('控制区内','Holding')):L('前往','Reach')):L('重返 ','Return ')+e.down[id]+'s'
- const progress=coop?(secured?e.bonus/20:e.charge/60):z.left/stageSeconds
- html('expStatus','<div class="objective '+accent+(inside?' holding':'')+'">'+
-  '<div class="exMain"><b>'+status+'</b><strong>'+title+'</strong><span>'+intro+'</span></div>'+
-  '<div class="exBar"><i style="width:'+Math.round(progress*100)+'%"></i></div>'+
-  '<div class="exEvent">'+L(...events[e.event])+'　·　'+L(...eventNotes[e.event])+'</div></div>')
- // Preserve the choice elements across score updates and countdown ticks.
- // Otherwise re-inserting their HTML restarts the entry animation every second.
- const options=deck.length===e.i?choices(m.seed,id,e.i,deck):[]
- const draft=options.length?'<aside class="'+accent+'"><div class="pickTitle">'+L('选择强化','DRAFT')+
-  '<span>'+L('超时默认首项','Auto-pick first')+'</span><time></time></div>'+options.map((n,i)=>{
-   const [cn,en,zh,us]=perks[n]
-   return '<div class="perk" style="--tone:'+color[n]+'"><kbd>'+(7+i)+'</kbd><b>'+L(cn,en)+
-     (deck.includes(String(n))?' Ⅱ':'')+'</b><small>'+L(zh,us)+'</small></div>'
-  }).join('')+'</aside>':''
- html('expDraft',draft)
- if(draft){
-  const clock=document.querySelector('#expDraft time'),text=e.draft+' s'
+  '<div><b>'+e.secured+'/8</b>'+L('复电 ≥5','Need 5')+'</div>':
+  '<div><b>'+e.scores[id]+'</b>'+L('奖章','Medals')+'</div><div><b>'+Math.max(...e.scores)+'</b>'+L('最高','Best')+'</div>'))
+ const [verb,target,note,info]=prompt(m,me,L)
+ const active=e.phase===1&&e.tap===id
+ const delta=z.next.y-me.y
+ const lift=e.phase!==2&&Math.abs(delta)>R.height?' <span class="lift">'+(delta>0?'↑':'↓')+Math.round(Math.abs(delta))+'m</span>':''
+ const progress=active?e.progress:e.phase===1?(coop?Math.min(1,e.legs/R.circuits):e.step/2)*100:
+  100*z.left/(e.phase===2?R.report:R.draft)
+ html('expStatus','<div data-phase="'+e.phase+'" class="objective '+accent+(active?' holding':'')+'">'+
+  '<div class="exMain"><b>'+verb+'</b><strong>'+target+lift+'</strong><span>'+note+'</span></div>'+
+  '<div class="exBar"><i style="width:'+Math.round(progress)+'%"></i></div>'+
+  '<div class="exEvent">'+info+'</div></div>')
+ html('expDraft',e.phase===0?draft(m,L,accent):e.phase===2?report(m,L,accent):'')
+ if(e.phase!==1){
+  const clock=document.querySelector('#expDraft time'),text=z.left+' s'
   if(clock&&clock.textContent!==text)clock.textContent=text
  }
- const built=Array.from(new Set(deck)).map(n=>'<span style="--tone:'+color[n]+'">'+L(perks[n][0],perks[n][1])+(deck.indexOf(n)!==deck.lastIndexOf(n)?' ×2':'')+'</span>').join('')
+ const built=build(deck,L).map(a=>'<span style="--tone:'+a.tint+'">'+a.name+' ×'+a.n+(a.n>1?' ↗':'')+'</span>').join('')
  html('expKit',built?'<div class="installed">'+built+'</div>':'')
 }

@@ -2,6 +2,7 @@
 // bounced fixture light into two modest canvases at entry. The shader keeps
 // the roughness and aggregate at metre scale independently of the atlas.
 import * as T from 'three/webgpu'
+import {terminalFloor} from './terminal-floor.mjs'
 import {parkPaving,seal} from './park-paving.mjs'
 import {float,vec2,positionWorld,texture,mix,normalMap,smoothstep,fwidth,length} from 'three/tsl'
 
@@ -16,7 +17,7 @@ export function plaza(scene,{coop,width:W,depth:D,points,blocks,textures,lite,ra
   return ctx
  }
  const g=plate(lite?1024:2048),light=plate(512)
- const chalk='#dfdfc5',paint='#e3a14c'
+ const chalk='#dfdfc5'
  function box(x,z,w,d,col){
   g.fillStyle=col;g.fillRect(x-w/2,z-d/2,w,d)
  }
@@ -32,37 +33,8 @@ export function plaza(scene,{coop,width:W,depth:D,points,blocks,textures,lite,ra
   light.fillStyle=wash;light.fillRect(-1,-1,2,2);light.restore()
  }
  const amber='255,129,50',mint='56,169,180'
- if(coop){
-  box(0,0,W*2,D*2,'#57585c')
-  for(let x=-W;x<W;x+=4)for(let z=-D;z<D;z+=4){
-   const value=154+Math.floor(random()*23)
-   box(x+2,z+2,3.95,3.95,'rgb('+value+','+(value+2)+','+(value-2)+')')
-  }
-  // Drain runs interrupt the concrete. At distance these filter into
-  // a dark flush line, not thousands of receding coplanar bars.
-  for(const s of [-1,1]){
-   for(const side of [-1,1]){
-    box(27*s+side*.23,0,.083,D*2,'#ceb383')
-    box(0,23*s+side*.3,W*2,.084,'#cfccc3')
-   }
-   box(s*27,0,.32,D*2,'#373c40')
-   for(let i=-D;i<D;i+=.18)box(s*27,i,.32,.073,'#839394')
-   for(let i=-10;i<=10;i++)box(i*6,s*23,3.35,.16,paint)
-   for(let i=-9;i<=9;i+=2){
-    box(7*s,i*6,.14,7,paint)
-    box(54*s,i*6,.19,3.2,chalk)
-   }
-   for(let j=-1;j<=1;j+=2){
-    box(13*s,17.76*j,10,.22,paint)
-    for(let i=-4;i<=4;i++){
-     g.save();g.translate(13*s+i,17.38*j);g.rotate(-s*j*.61)
-     box(0,0,.49,.76,paint);g.restore()
-    }
-    pool(s*13,j*18,6,4,amber)
-    pool(s*23,j*7,5,7,mint)
-   }
-  }
- }else{
+ if(!coop)terminalFloor(g,W,D,box,circle,pool,random)
+ else{
   // Staggered pavers, bands of coloured terrazzo and inlaid brass.
   box(0,0,W*2,D*2,'#4d4657')
   for(let i=-D;i<D;i++)for(let j=-W-2;j<W;j+=2){
@@ -71,39 +43,49 @@ export function plaza(scene,{coop,width:W,depth:D,points,blocks,textures,lite,ra
   }
   parkPaving(g,W,D,box,circle,random)
  }
- for(const [i,[x,z]] of points.entries()){
+ if(coop)for(const [i,[x,z,,,y]] of points.entries()){
+  if(y>0)continue
   g.save();g.translate(x,z)
   g.globalAlpha=.8
-  if(coop){
-   circle(0,0,5.7,.17,chalk)
-   for(let k=0;k<28;k++)circle(0,0,6,.36,k%2?paint:'#313a40',k*tau/28,(k+1)*tau/28)
-   box(0,0,2.82,1.84,'#34535b')
-   g.font='900 1.43px Arial';g.textAlign='center';g.fillStyle=chalk;g.fillText('0'+(i+1),0,.5)
-  }else{
-   seal(i,g,circle)
-  }
+  seal(i,g,circle)
   g.restore()
   for(let j=0;j<24;j++){
    const a=tau*j/24
-   circle(x,z,coop?6.46:5.05,.23,chalk,a-.021,a+.021)
+   circle(x,z,5.05,.23,chalk,a-.021,a+.021)
   }
  }
  // Penumbra follows the true collider outlines, including on low settings.
  for(const {x,z,w,d,lo,h,tag} of blocks){
+  if(tag==='deck'){
+   if(lo<5)for(let k=4;k>=0;k--)box(x,z,w+k*.49,d+k*.49,'rgba(12,20,28,.046)')
+   for(const s of [-1,1]){
+    if(w>=d)for(let X=x-w/2+2;X<x+w/2;X+=4.6)pool(X,z+s*(d/2-.55),3.15,3.42,s<0?mint:amber)
+    else for(let Z=z-d/2+2;Z<z+d/2;Z+=5.8)pool(x+s*(w/2-.55),Z,3.42,3.15,mint)
+   }
+  }
   if(lo>.05||tag==='step')continue
   for(let j=10;j>=0;j--){
    const n=.009*j*j*Math.min(1,h*.46)+.035
    box(x,z,w+2*n,d+2*n,'rgba(12,16,23,'+(.127-j*.011)+')')
   }
-  if(!coop&&['stall','cargo','relay'].includes(tag)){
+  if(coop&&['stall','cargo','relay','routeBoard'].includes(tag)){
+   const east=x>0,south=z>0
+   const spill=east?(south?'251,96,136':'242,165,87'):south?'56,185,220':'255,137,54'
    for(const s of [-1,1]){
-    pool(x,z+s*(d/2+.51),w*.73,4.27,amber)
-    pool(x+s*(w/2+.45),z,4.3,d*.62,s<0?'211,80,77':mint)
+    pool(x,z+s*(d/2+.64),w*.78,4.75,spill)
+    pool(x+s*(w/2+.56),z,4.98,d*.68,s<0?spill:mint)
+    if(tag==='routeBoard'&&Math.abs(x)>20&&Math.abs(z)>7)pool(x+s*1.2,z,5.6,4.5,spill)
    }
   }
-  if(!coop&&tag==='mast')pool(x,z,4.35,4.35,amber)
+  if(coop&&tag==='mast')pool(x,z,5.75,5.75,amber)
+  if(!coop&&['office','ticker','lift','column'].includes(tag)){
+   for(const s of [-1,1]){
+    pool(x,z+s*d*.56,Math.max(2,w*.69),3.6,x>0?amber:mint)
+    pool(x+s*w*.51,z,3.25,Math.max(2,d*.68),amber)
+   }
+  }
  }
- if(!coop)for(const {x,z,tag} of blocks){
+ if(coop)for(const {x,z,tag} of blocks){
   if(tag!=='pavilion')continue
   for(const j of [-1,0,1])pool(x+4*j,z,3.2,2.37,x<0&&z>0?mint:amber)
  }
@@ -120,7 +102,7 @@ export function plaza(scene,{coop,width:W,depth:D,points,blocks,textures,lite,ra
  const fade=smoothstep(.022,.19,length(fwidth(positionWorld.xz)))
  let wet=smoothstep(.29,.67,orm.g.oneMinus().mul(.64).add(scuff.mul(.85)))
  let rough=orm.g.clamp(.44,.79),joint=float(0)
- if(!coop){
+ if(coop){
   // Separate asphalt, glazed tiles, polished stone and brick with physical
   // roughness. Keep the axis promenade and compass clear of quadrant seams.
   const x=positionWorld.x,z=positionWorld.z
@@ -149,13 +131,28 @@ export function plaza(scene,{coop,width:W,depth:D,points,blocks,textures,lite,ra
    rough=rough.add(joint.mul(.16)).min(.94)
   }
  }
+ if(!coop){
+  // Polished floor in the halls, satin tread plates in each vestibule.
+  // Limit coat reflections in the distance as the tile footprint narrows.
+  const track=smoothstep(2.46,2.54,positionWorld.x.abs().sub(36).abs()).oneMinus()
+  if(!lite){
+   const dist=positionWorld.xz.div(2).add(.5).fract().sub(.5).abs().mul(2)
+   joint=smoothstep(.003,length(fwidth(positionWorld.xz)).mul(.4).add(.014),dist.x.min(dist.y)).oneMinus().mul(track.oneMinus()).mul(fade.oneMinus())
+  }
+  wet=wet.mul(.49).add(.19).mul(joint.mul(.86).oneMinus())
+  rough=rough.mul(.87).add(track.mul(.19)).add(joint.mul(.22)).min(.92)
+  slab.metalnessNode=track.mul(.43)
+ }
  const pattern=texture(slab.map).rgb
  slab.colorNode=pattern.mul(joint.mul(.38).oneMinus()).mul(stone.rgb.mul(2.7).add(.36)).mul(scuff.add(.84)).mul(wet.mul(.19).oneMinus())
  slab.aoNode=smoothstep(.001,.18,pattern.r).mul(.39).add(.61)
- slab.roughnessNode=mix(rough,fade.mul(.21).add(coop?.224:.25),wet)
+ slab.roughnessNode=mix(rough,fade.mul(.21).add(coop?.255:.31),wet)
  if(!lite)slab.normalNode=normalMap(texture(textures[5],uv),vec2(mix(.43,.095,wet).mul(fade.mul(.86).oneMinus())))
- slab.emissiveNode=fixture.mul(stone.r.add(.063)).mul(wet.add(.65)).mul(coop?1:2.15)
- if(!coop)slab.emissiveNode=slab.emissiveNode.add(pattern.mul(stone.r).mul(.42))
+ slab.emissiveNode=fixture.mul(stone.r.add(.063)).mul(wet.add(.65)).mul(coop?2.98:1.27)
+ if(coop)slab.emissiveNode=slab.emissiveNode.add(pattern.mul(stone.r).mul(.42))
  const plane=new T.Mesh(new T.PlaneGeometry(W*2,D*2),slab)
  plane.rotation.x=-Math.PI/2;plane.receiveShadow=!lite;scene.add(plane)
+ // Reuse the same baked irradiance field on walls. This adds one filtered
+ // lookup and does not allocate lights or update uniforms every frame.
+ return texture(slab.emissiveMap,positionWorld.xz.mul(vec2(.5/W,-.5/D)).add(.5)).rgb
 }

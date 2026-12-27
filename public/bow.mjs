@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {fatigue,tension} from './archery.mjs'
 
 const V=(...v)=>new T.Vector3(...v)
 const up=V(0,1,0)
@@ -138,15 +139,23 @@ export function compoundBow(low=false){
    }
   }
   const y=.326*s
+  // Keep the hub and outer cable race in the static batch. The near rig's
+  // eccentric, spokes and offset track rotate together on the axle.
+  let rotor
   rod(alloy,[-.029,y,.061],[.029,y,.061],.011)
   rod(bronze,[-.031,y,.061],[.031,y,.061],.0065,.0065,6)
   band(carbon,[0,y,.066],.061,.006,true)
   band(bronze,[.004,y,.066],.054,.0026,true)
   if(!low){
+   const wheel=new T.Group()
+   wheel.name=s===1?'F07_CamUpper':'F07_CamLower'
+   wheel.position.set(0,y,.061)
+   root.add(wheel)
+   rotor=stock(wheel,false)
    // Offset inner track, keyed eccentric and bearing caps.
-   band(alloy,[-.005,y+s*.008,.072],.038,.0033,true)
+   rotor.band(alloy,[-.005,s*.008,.011],.038,.0033,true)
    band(carbon,[-.003,y,.061],.02,.004,true)
-   plate(alloy,0,.008,[[y+s*.002,.06],[y+s*.022,.058],[y+s*.044,.076],[y+s*.026,.092],[y+s*.011,.078]])
+   rotor.plate(alloy,0,.008,[[s*.002,-.001],[s*.022,-.003],[s*.044,.015],[s*.026,.031],[s*.011,.017]])
    for(const sign of [-1,1]){
     rod(carbon,[sign*.024,y,.061],[sign*.03,y,.061],.012)
     rod(bronze,[sign*.03,y,.061],[sign*.033,y,.061],.008)
@@ -155,13 +164,15 @@ export function compoundBow(low=false){
   }
   for(let j=0;j<5;j++){
    const angle=j*2*Math.PI/5
-   rod(alloy,[0,y,.061],[0,y+.061*Math.cos(angle),.066+.061*Math.sin(angle)],.006,.004)
+   if(rotor)rotor.rod(alloy,[0,0,0],[0,.061*Math.cos(angle),.005+.061*Math.sin(angle)],.006,.004)
+   else rod(alloy,[0,y,.061],[0,y+.061*Math.cos(angle),.066+.061*Math.sin(angle)],.006,.004)
   }
+  rotor?.join()
   rod(rubber,[.013,y,.047],[.053,0,.039+s*.008],.0011)
   rod(rubber,[.053,0,.039+s*.008],[.02,-y,.085],.0011)
   const line=new T.Mesh(new T.CylinderGeometry(.0011,.0011,1,5),cord)
   line.name=s===1?'F07_Top':'F07_Bottom'
-  root.add(span(line,V(0,y,.127),V(.053,.01,.22)))
+  root.add(span(line,V(0,y,.127),V(.053,.01,.127)))
  }
  join()
  const sight=stock(sights,low)
@@ -177,8 +188,8 @@ export function compoundBow(low=false){
  for(const x of [-1,1])
   arrow.rod(cord,[x*.005,0,-.03],[x*.004,0,-.084],.006,.0014,3)
  arrow.join()
- shaft.position.set(.053,.01,.22)
- shaft.rotation.y=.154
+ shaft.position.set(.053,.01,.127)
+ shaft.rotation.y=Math.atan2(.053,.223)
  return root
 }
 // Draw missed shafts on the same arc used by the server. Solid impacts
@@ -201,14 +212,21 @@ export function arrowEffects(scene,g){
   for(const arrow of slots)arrow.ttl=0
   active=batch.visible=false;batch.count=0
  }
- function launch(m){
+ function launch(m,local=false){
   if(!(m.flight>0))return
   const a=slots[cursor++%slots.length]
+  a.id=m.id;a.serial=m.serial;a.local=local
   a.start.fromArray(m.from)
   a.line.fromArray(m.to).sub(a.start)
   a.duration=m.flight;a.time=0
-  a.ttl=m.flight+(m.normal&&a.line.lengthSq()>1?8:0)
+  a.ttl=m.flight+(m.normal&&a.line.lengthSq()>1?8:.12)
   active=true
+ }
+ function land(m){
+  const a=slots.find(q=>q.ttl>0&&q.id===m.id&&q.serial===m.serial)
+  if(!a)return
+  a.ttl=m.normal&&a.line.lengthSq()>1?8:0
+  a.time=a.duration
  }
  function draw(dt){
   if(!active)return
@@ -217,6 +235,7 @@ export function arrowEffects(scene,g){
    if(a.ttl<=0||(a.ttl-=dt)<=0)continue
    active=true
    const u=Math.min(1,(a.time+=dt)/a.duration),drop=.5*g.gravity*a.duration*a.duration
+   if(a.local&&a.line.lengthSq()*u*u<.81)continue
    object.position.copy(a.start).addScaledVector(a.line,u)
    object.position.y+=drop*u*(1-u)
    back.copy(a.line).negate()
@@ -230,7 +249,7 @@ export function arrowEffects(scene,g){
   batch.visible=batch.count>0
   if(batch.visible)batch.instanceMatrix.needsUpdate=true
  }
- return {clear,launch,draw,prime(enabled){batch.visible=enabled;batch.count=enabled?1:0}}
+ return {clear,launch,land,draw,prime(enabled){batch.visible=enabled;batch.count=enabled?1:0}}
 }
 function smooth(a,b,x){
  const t=Math.max(0,Math.min(1,(x-a)/(b-a)))
@@ -238,18 +257,34 @@ function smooth(a,b,x){
 }
 export function bowAction(root){
  const top=root.getObjectByName('F07_Top'),bottom=root.getObjectByName('F07_Bottom')
+ const upper=root.getObjectByName('F07_CamUpper'),lower=root.getObjectByName('F07_CamLower')
  const shaft=root.getObjectByName('F07_Shaft')
- const motion={cycle:0,phase:{carry:0,rack:0},nock:.22,fetch:0}
- return (id,p,press,t,count)=>{
+ const end=V(),a=V(0,.326,.127),b=V(0,-.326,.127)
+ const motion={cycle:0,phase:{carry:0,rack:0},nock:.127,grasp:.127,fetch:0,pull:0}
+ let lastAge=10,release=0
+ return (id,p,press,t,count,empty,inspect,ticks=0,dt=1/30)=>{
   t=Number.isFinite(t)?t:10
-  const pull=count===0?0:1-smooth(0,.041,t)+smooth(.52,1.005,t)
-  motion.nock=.117+.103*pull+.014*Math.sin(170*t)*Math.exp(-22*t)
-  motion.fetch=smooth(.07,.22,t)*(1-smooth(.29,.535,t))
-  const end=V(.053,.01,motion.nock)
-  span(top,V(0,.326,.127),end);span(bottom,V(0,-.326,.127),end)
+  // String and draw hand part at release. The string snaps forward while
+  // the hand continues back, then dips to pick up the next arrow.
+  if(t<lastAge&&t<.24)release=motion.pull
+  lastAge=t
+  const q=tension(ticks)
+  const target=count===0?0:.56*q+.44*smooth(0,1,q)
+  const pull=motion.pull=t<.24?0:target<motion.pull?Math.max(target,motion.pull-dt*5.8):target
+  const pulse=release*(1-smooth(0,.047,t)+.105*Math.sin(170*t)*Math.exp(-22*t))
+  const held=pull+pulse
+  motion.extend=pull+release*(1-smooth(.021,.231,t))
+  motion.nock=.127+.121*held
+  motion.grasp=.127+.121*pull+(.121*release+.027*smooth(0,.071,t))*(1-smooth(.07,.24,t))
+  motion.fetch=count===0?smooth(.064,.245,t):smooth(.064,.204,t)*(1-smooth(.249,.451,t))
+  motion.clasp=1-.84*smooth(.009,.069,t)*(count===0?1:1-smooth(.16,.34,t))
+  motion.tremble=fatigue(ticks)*(.59*Math.sin(39*t)+.41*Math.sin(57*t))
+  end.set(.053+.0018*motion.tremble,.01,motion.nock)
+  span(top,a,end);span(bottom,b,end)
+  if(upper){upper.rotation.x=1.89*held;lower.rotation.x=-1.89*held}
   shaft.visible=count!==0&&t>.333
   shaft.position.copy(end)
-  shaft.position.y-=.188*motion.fetch;shaft.position.x+=.044*motion.fetch
+  shaft.position.y-=.168*motion.fetch;shaft.position.x+=.044*motion.fetch
   shaft.rotation.y=Math.atan2(.053,.096+motion.nock)
   shaft.rotation.x=-.34*motion.fetch
   return motion

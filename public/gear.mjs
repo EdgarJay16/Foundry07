@@ -1,10 +1,11 @@
+import {weaponTitle} from './weapon-title.mjs'
 import {reloadTime,part,slots,magazine,has,magnification,recoilScale,sightRate,sightSway,attachments,mountPlan,quickSlots} from './loadout.mjs'
 import {guns} from './world.mjs'
 import {handling} from './recoil.mjs'
 
 export function comparison(L,weapon,bits,a,remove=false){
  const other=attachments.find(o=>o.slot===a.slot&&(bits&o.bit))
- if(!a.allow.includes(weapon))return L('适配武器　','Compatible　')+a.allow.map(i=>guns[i].name).join(' / ')
+ if(!a.allow.includes(weapon))return L('适配武器　','Compatible　')+a.allow.map(i=>weaponTitle(L,i)).join(' / ')
  if(!remove&&other===a)return L('同款配件已装配','Already installed')
  const after=(bits&~slots[a.slot])|(remove?0:a.bit)
  const changes=[

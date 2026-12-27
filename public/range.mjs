@@ -1,6 +1,8 @@
 // Local practice only. This module never receives a socket or a room.
 import {guns,move,clamp,eyePoint,box,blocks} from './world.mjs'
 import {spawnArmor} from './support.mjs'
+import {bowId,bowStep} from './archery.mjs'
+import {launchArrow,advanceArrow} from './arrow-flight.mjs'
 import {freshLoadout,capacity,part,slots,reloadTime,armorCap} from './loadout.mjs'
 import {advanceHandling,applyDamage,resolveShot,cycleDelay,decayDelay} from './arsenal.mjs'
 
@@ -43,7 +45,7 @@ export function createRange(emit=()=>{},random=Math.random){
   ...origin(),id:n+1,name:distance+' m',weapon:3,bits:0,load:0,ads:false,
   offset,distance,span,x:line.x+offset,z:line.z-distance,yaw:Math.PI,forward:0,lateral:0
  }))
- const scores=guns.map(emptyScore)
+ const scores=guns.map(emptyScore),arrows=[]
  const state={
   player:p,targets,scores,players:[p,...targets],id:p.id,time:1,items:'',zone:{x:0,z:0,r:0},
   owned:p.owned,mags:p.mags,mods:p.mods,bag:p.bag,get heat(){return p.heat},
@@ -56,8 +58,10 @@ export function createRange(emit=()=>{},random=Math.random){
   q.hp=100;q.armor=state.armored?armorCap:0;q.respawn=0
  }
  function ready(reset=false){
+  arrows.length=0
   if(reset||p.weapon!==12)p.mags[p.weapon]=capacity(p)
   p.cd=.21;p.ads=false;p.load=p.sight=p.moveCone=p.heat=0
+  p.drawTicks=p.drawSeq=0
   for(const target of targets)restore(target)
  }
  function select(i){
@@ -99,23 +103,20 @@ export function createRange(emit=()=>{},random=Math.random){
    if(!q.span||!q.hp)continue
    const x=state.moving?line.x+q.offset+Math.sin((state.time-1)*1.5)*q.span:q.x
    const delta=x-q.x
+   const old=q.previous??={}
+   old.x=q.x;old.y=q.y;old.z=q.z
    q.x=x;q.travel+=Math.abs(delta)
    q.speed=Math.abs(delta)/(dt*7.6);q.pace=q.speed*1.5;q.lateral=-Math.sign(delta)
    q.sink=q.pace*(.061-.025*Math.cos(q.travel*5.12))
    q.stride=Math.sin(q.travel*2.56)*q.pace;q.lean=.045*q.pace
   }
  }
- function fire(){
-  const i=p.weapon,score=scores[i]
-  if((!state.endless||i===12)&&i!==3)p.mags[i]--
-  p.cd=cycleDelay(p.cd,i);p.shot++;score.shots++
-  const {x,y,z}=eyePoint(p)
-  const poses=targets.filter(q=>q.hp>0).map(q=>[q,q])
-  const {hit,shot}=resolveShot(p,poses,[x,y,z],(q,n)=>{
-   const result=applyDamage(q,n)
-   if(result.kill){q.respawn=state.time+1.06;score.kills++}
-   return result
-  },true,random)
+ function damage(score,q,n){
+  const result=applyDamage(q,n)
+  if(result.kill){q.respawn=state.time+1.06;score.kills++}
+  return result
+ }
+ function confirm(score,shot,hit){
   const board=shot.tag==='paper'||shot.extra?.some(h=>h.tag==='paper')
   if(hit||board)score.hits++
   if(board)score.paper++
@@ -124,11 +125,37 @@ export function createRange(emit=()=>{},random=Math.random){
    if(hit.head)score.heads++
    emit(hit)
   }
+ }
+ function fire(draw){
+  const i=p.weapon,score=scores[i]
+  if((!state.endless||i===bowId)&&i!==3)p.mags[i]--
+  p.cd=cycleDelay(p.cd,i);p.shot++;score.shots++
+  const {x,y,z}=eyePoint(p)
+  if(i===bowId){
+   const arrow=launchArrow(p,[x,y,z],draw,random)
+   arrows.push(arrow)
+   emit({event:'shot',...arrow.shot})
+   return
+  }
+  const poses=targets.filter(q=>q.hp>0).map(q=>[q,q])
+  const {hit,shot}=resolveShot(p,poses,[x,y,z],(q,n)=>damage(score,q,n),true,random)
+  confirm(score,shot,hit)
   emit({event:'shot',...shot})
  }
  function step(u){
   state.time+=dt
   updateTargets()
+  if(arrows.length){
+   const score=scores[bowId]
+   for(let j=arrows.length-1;j>=0;j--){
+    const result=advanceArrow(arrows[j],dt,targets,(q,n)=>damage(score,q,n))
+    if(!result)continue
+    arrows.splice(j,1)
+    if(!result.impact)continue
+    confirm(score,result.impact,result.hit)
+    emit({event:'arrowImpact',...result.impact})
+   }
+  }
   p.yaw=u.yaw;p.pitch=u.pitch;p.seq=u.seq
   p.ads=!!u.ads&&!p.load
   const x=p.x,z=p.z
@@ -138,6 +165,11 @@ export function createRange(emit=()=>{},random=Math.random){
   advanceHandling(p,dt)
   p.cd=decayDelay(p.cd,u.fire)
   if(p.load>0&&(p.load-=dt)<=0){p.load=0;p.mags[p.weapon]=capacity(p)}
+  if(p.weapon===bowId){
+   const draw=bowStep(p,u,p.cd<=0&&!p.load&&!p.climb&&p.mags[bowId])
+   if(draw)fire(draw)
+   return
+  }
   if(p.cd>0||p.load||p.climb)return
   if(!p.mags[p.weapon])reload()
   else if(u.fire)fire()

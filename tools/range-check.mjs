@@ -13,7 +13,7 @@ const lobby=lobbyHome(a=>a,false,false,()=>'')
 for(const id of ['create','join','enterRange'])assert(lobby.includes('id="'+id+'"'))
 const before=blocks.length,events=[]
 let stage
-const range=createRange(e=>{events.push(e);if(e.event==='shot')stage.shot(e)},()=>0)
+const range=createRange(e=>{events.push(e);if(e.event==='shot'||e.event==='arrowImpact')stage.shot(e)},()=>0)
 assert.equal(blocks.length,before)
 const p=range.player
 // Only record the numeric 2D drawing calls used to label meshes, no rendering.
@@ -36,7 +36,11 @@ function ticks(n,u={}){
 }
 const last=type=>events.findLast(e=>e.event===type)
 const aim=(x,z,h)=>({yaw:Math.atan2(x-p.x,p.z-z),pitch:Math.atan2(line.y+h-p.y-1.57,Math.hypot(x-p.x,z-p.z))})
-const shotAt=(q,h=1.17)=>ticks(1,{...aim(q.x,q.z,h),ads:true,fire:true})
+const shotAt=(q,h=1.17)=>{
+ const target={...aim(q.x,q.z,h),ads:true}
+ if(p.weapon===12)ticks(23,{...target,fire:true})
+ ticks(1,{...target,fire:p.weapon!==12,loose:p.weapon===12})
+}
 const centre=range.targets.find(q=>q.distance===10)
 range.setOption('moving')
 for(const q of range.targets){
@@ -73,8 +77,10 @@ for(const i of rack){
  if(i===3)p.z=centre.z+1.65
  events.length=0;shotAt(centre)
  assert.equal(last('shot').i,i)
- assert.equal(last('shot').victim,centre.id)
- assert.equal(last('shot').count,guns[i].pellets||1)
+ if(i===12){assert.equal(range.scores[i].hits,0);ticks(5)}
+ const contact=last(i===12?'arrowImpact':'shot')
+ assert.equal(contact.victim,centre.id)
+ assert.equal(contact.count,guns[i].pellets||1)
  assert.equal(range.scores[i].hits,1)
  assert.equal(range.scores[i].shots,1)
  assert.equal(p.mags[i],capacity(p)-Number(i!==3))

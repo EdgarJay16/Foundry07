@@ -69,8 +69,8 @@ export function tread(p,contacts,train,school,practice,wet,arena){
   if(support.mat==='crete'||support.mat==='concrete')return 'stone'
  }
  if(Math.abs(p.y)<.1){
-  if(arena==='relay')return !promenade(p.x,p.z)&&quarter(p.x,p.z)===1?'stone':'tile'
-  if(arena==='tide')return Math.abs(Math.abs(p.x)-27)<.22?'grate':'stone'
+  if(arena==='tide')return !promenade(p.x,p.z)&&quarter(p.x,p.z)===1?'stone':'tile'
+  if(arena==='relay')return Math.abs(Math.abs(p.x)-36)<2.5?'metal':'tile'
  }
  if(p.y<-.28)return 'stone'
  if(p.y>.17)return 'metal'
@@ -86,7 +86,7 @@ export function stepMix(surface,q,local,phase,landing=false){
  return {key,level,pitch,pan:sign*(.095+.059*pace),kit:level*(.087+speed*.156)*(1-.47*duck),kitDelay:.03+.047*(1-pace)}
 }
 export function roomAt(p,school,shops,trace,train=false,arena){
- if(arena==='relay'){
+ if(arena==='tide'){
   // Open midway, with a short local return from the shuttered booths.
   const kiosk=sat((15-Math.abs(Math.abs(p.x)-46))/8)*sat((13-Math.abs(Math.abs(p.z)-28))/6)
   const hub=sat(1-Math.hypot(p.x,p.z)/24)
@@ -94,11 +94,17 @@ export function roomAt(p,school,shops,trace,train=false,arena){
   return {inside:Math.max(kiosk*.17,passage),duct:0,late:.042+.041*kiosk+.045*passage,early:.04+.053*kiosk+.078*passage,distant:.071-.055*passage,
    levels:{draught:.135-.081*passage,rolling:.165-.084*passage,roomtone:.057+.09*passage,duct:.035+.133*hub,vapor:.016,buzz:.064+.031*kiosk}}
  }
- if(arena==='tide'){
-  const inside=sat((28-Math.abs(p.x))/7)*sat((20-Math.abs(p.z))/6)
-  const locks=sat((Math.max(Math.abs(p.z)/56,Math.abs(p.x)/64)-.36)*1.64)
-  return {inside,duct:0,late:.075+.126*inside,early:.036+.102*inside,distant:.101-.079*inside,
-   levels:{draught:.171-.11*inside,surf:.077+.23*locks,roomtone:.089+.118*inside,duct:.213,vapor:.153,buzz:.059}}
+ if(arena==='relay'){
+  // Broad clock hall, low ceiling below bridges, narrow passages through
+  // the coaches. Shorten the return as the listener leaves the open nave.
+  const x=Math.abs(p.x),z=Math.abs(p.z),y=p.y||0
+  const coach=sat((4.2-Math.abs(x-36))*.46)*sat(3.6-y)
+  const bridge=sat((7.2-Math.abs(z-25))*.5)*sat((60-x)*.5)
+  const gallery=sat((11-Math.abs(x-67))*.5)*sat((41-z)*.5)
+  const low=Math.max(coach,sat(4.7-y)*Math.max(bridge,gallery),gallery*sat(9.75-y)*sat((11-z)*.5))
+  const platform=sat((14-Math.abs(x-36))*.085)
+  return {inside:1,duct:0,late:.245-.109*low,early:.114+.073*low,distant:.095-.047*low,
+   levels:{draught:.05,atrium:.136-.06*low,roomtone:.136+.077*low,duct:.09+.052*low,vapor:.017+.037*platform,buzz:.047}}
  }
  if(train){
   // The bridge runs under the carriage. Fade from the closed cabin to

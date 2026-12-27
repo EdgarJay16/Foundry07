@@ -3,7 +3,7 @@
 body[data-page=home] #menu .operationHome .order .action{min-width:0;width:100%;padding-inline:clamp(.48rem,1vw,1rem);font-size:1.04rem;white-space:nowrap}
 #menu .operationHome .order #enterRange{border-color:#ecb76999;background:#19252be8;color:#ffd38b}
 #menu .operationHome .order #enterRange:hover{color:#fff1d5;border-color:#ffbc51;background:#614520}
-body[data-range] #hud>div:not(#cross){display:none}
+body[data-range] #hud>div:not(#cross):not(#bowMeter){display:none}
 body[data-range] #perf{top:0;right:2vw;bottom:auto}
 body[data-range] #toast{bottom:25vh}
 #practice{--panel:linear-gradient(108deg,#0b151ff5,#162732e8);--rim:1px solid #c6e2e832;--gold:#ffbf61;--deck:clamp(5.6rem,10.5vh,7.6rem);position:absolute;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}
@@ -48,7 +48,7 @@ body[data-range] #toast{bottom:25vh}
 #practice .rangeRack button:hover{border-color:#ffca7d}
 .rangeRack kbd{position:absolute;top:.3rem;left:.45rem;font:600 .8rem Consolas,monospace;color:#dae6ec}
 .rangeRack i{display:block;width:96%;aspect-ratio:3;background:var(--rack) center calc(var(--row)*100%/20) / 100% 2100% no-repeat;filter:drop-shadow(0 .18rem .16rem #0008)}
-.rangeRack b{font-size:.87rem;letter-spacing:.018em}
+.rangeRack b{font-size:clamp(10px,.91vw,.78rem);line-height:1.1;text-wrap:balance;overflow-wrap:anywhere}
 #practice.firing{--deck:clamp(3.7rem,6.8vh,5rem)}
 #practice.firing .rangeRack{width:min(92vw,71rem)}
 #practice.firing .rangeRack button{padding:.26rem .3rem;gap:0}
@@ -59,7 +59,7 @@ body[data-range] #toast{bottom:25vh}
  #menu .operationHome .order .action span{font-size:1.1rem}
  .rangeReport dl{gap:.85rem}
  .rangeHint{left:2vw;transform:none;font-size:.77rem}
- .rangeRack b{font-size:.74rem}
+ .rangeRack b{font-size:clamp(9px,.98vw,.74rem)}
  .rangeSetup{padding:.72rem}
 }
 @media(max-width:800px),(max-height:540px){

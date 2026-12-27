@@ -35,7 +35,8 @@ function burst(i,hz,bits=0,ads=0){
   motion.advance(next-t);t=next
   if(cmdTime<=next){
    const aim=motion.aim(0,0)
-   if(trigger.step({seq:++seq,fire:true})){
+   const loose=i===12&&(seq===23||seq===61)
+   if(trigger.step({seq:++seq,fire:!loose,loose})){
     motion.fire(i,bits,ads)
     close(aim.pitch,motion.aim(0,0).pitch)
     close(aim.yaw,motion.aim(0,0).yaw)

@@ -7,6 +7,7 @@ import {rng,blocks,floor,blocked,climbPlan,move} from '../public/world.mjs'
 import {advance,predicted} from '../public/deploy.mjs'
 import {duelStarts,lootFor} from '../public/distribution.mjs'
 import {supplies,transfer} from '../public/arsenal.mjs'
+import {bowId} from '../public/archery.mjs'
 import {freshLoadout,gunFor,magazine,part,slots,attachments,bagCap} from '../public/loadout.mjs'
 import {LastMoment} from '../public/finale.mjs'
 Math.random=rng(89127)
@@ -62,7 +63,11 @@ if(train){
     const g=gunFor(l.t),p={...freshLoadout(),armor:0}
     transfer(p,l,supplies(p,l))
     assert.equal(p.mods[g],l.kit);assert.equal(p.mags[g],magazine(g,l.kit))
-    assert(p.ammo[g]>0)
+    if(g===bowId){
+     assert.equal(p.mags[g],40)
+     assert.equal(p.ammo[g],0)
+     assert.equal(supplies(p,{t:2}),null)
+    }else assert(p.ammo[g]>0)
     for(const slot of slots)assert.equal(!!(l.kit&slot),attachments.some(a=>a.bit&slot&&a.allow.includes(g)))
    }
    return rack.slice(0,4).map(l=>l.t+'-'+l.kit).sort()

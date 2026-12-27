@@ -1,0 +1,80 @@
+/* Encounter cards sit below the combat objective, clear of the reticle. */
+#expHUD .exBar i{transition:width .11s linear}
+#expHUD .objective[data-phase="2"] .exBar i{background:#eff6ff}
+#expHUD .dealHand,#expHUD .dealResult{
+ position:absolute;left:50%;top:33%;transform:translateX(-50%);width:min(69vw,78vh * 1.8,1040px);
+ padding:.8em 1em .9em;box-sizing:border-box;box-shadow:0 .5em 3em #01091266;
+ background:linear-gradient(125deg,#101f2bf5,#071523ef);border-block:1px solid #bbe0f526;
+ border-left:3px solid var(--ex);animation:deal-in .23s ease-out;
+ font:600 clamp(12px,1.72vh,19px)/1.32 'Segoe UI','Microsoft YaHei',sans-serif;letter-spacing:.02em
+}
+#expHUD .dealHand header,#expHUD .dealResult header,#expHUD .dealHand footer,#expHUD .dealResult footer{
+ display:flex;position:static;inset:auto;justify-content:flex-start;gap:1em;align-items:center;line-height:1.52;color:var(--ex)
+}
+#expHUD:has(.dealHand,.dealResult)~#cross{visibility:hidden}
+#expHUD .dealHand header b,#expHUD .dealHand time{font-weight:800;font-size:1.18em}
+#expHUD .dealHand footer,#expHUD .dealResult footer{margin-top:.75em;justify-content:center;color:#dceaf3;font-size:.91em}
+#expHUD footer b{font:700 1em monospace;margin-right:.58em;color:var(--ex)}
+#expHUD footer i{font:1.48em/1 monospace;color:#87a0b2}
+#expHUD .dealColumns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.68em;margin-top:.65em}
+#expHUD .dealColumns article{display:flex;flex-flow:column;background:#90adc213;border-bottom:2px solid var(--tone)}
+#expHUD .dealColumns button{
+ color:#edf5fa;cursor:pointer;pointer-events:auto;font:inherit;letter-spacing:inherit;
+ margin:0;border:none;border-radius:0;box-shadow:none;text-align:left;width:100%;min-width:0;min-height:0;
+ transform:none;background:#11233244;transition:background .12s ease-out
+}
+#expHUD .dealColumns button:enabled:hover,#expHUD .dealColumns button:focus-visible{background:#42647e73}
+#expHUD .dealColumns button:disabled{cursor:wait;opacity:.65}
+#expHUD .dealColumns .dealGun,#expHUD .dealColumns .perk{display:grid;grid-template-columns:1.88em auto auto;gap:.45em .62em;align-items:center;padding:.8em}
+#expHUD .dealColumns .dealGun{
+ background:linear-gradient(110deg,#5477882d,#3349581f);border:1px solid #c8d8e11e;border-bottom-color:#a1cbde52;
+ --tone:#cbdbe7
+}
+#expHUD .dealColumns .dealGun[aria-pressed=true]{--tone:var(--ex);background:#5671724a;border-color:var(--ex);color:var(--ex)}
+#expHUD .dealGun>i{
+ position:static;grid-column:1/-1;width:100%;height:clamp(29px,5.8vh,62px);display:block;filter:drop-shadow(0 3px 4px #030b11bb);
+ background:var(--armKit) center calc(var(--row)*100%/20) / auto 2100% no-repeat
+}
+#expHUD .dealColumns kbd{grid-row:auto;padding:.25em .12em;border-radius:1px;font-size:1em}
+#expHUD .dealColumns b{font-size:1.08em}
+#expHUD .dealColumns small,#expHUD .dealColumns em{justify-self:end;font-size:.9em}
+#expHUD .dealColumns em{font-style:normal;color:var(--tone)}
+#expHUD .dealColumns .perk{align-content:start;flex:1;column-gap:.62em;padding-bottom:.5em}
+#expHUD .perk small,#expHUD .perk .dealLink{grid-column:1/-1;justify-self:start;font-size:.94em}
+#expHUD .dealLink{color:var(--tone,var(--ex));min-height:1.28em}
+#expHUD .dealColumns .redraw,#expHUD .dealColumns .spent{display:flex;align-items:center;justify-content:center;gap:.65em;height:2.55em;padding:0;color:#d1dee5;background:#0e1c2ab0;font-size:.88em}
+#expHUD .redraw kbd{font-size:.96em;padding:.05em .4em}
+#expHUD .dealColumns .spent{color:var(--tone)}
+#expHUD .dealResult{top:40%;text-align:center;width:min(51vw,42em);padding:.8em 1.45em 1.33em}
+#expHUD .dealResult strong{display:block;margin:.22em 0;font-size:1.72em}
+#expHUD .dealResult footer{border-top:1px solid #b7dbf430;padding-top:.69em}
+#expHUD .dealResult.compact{
+ top:31%;display:flex;align-items:center;justify-content:center;width:max-content;max-width:60vw;
+ padding:.38em .85em;gap:1.15em;background:#061925d9;font-size:.96em;box-shadow:none
+}
+#expHUD .dealResult.compact strong{font-size:1em;margin:0}
+#expHUD .dealResult.compact footer,#expHUD .dealResult.compact .dealLink{display:none}
+#expHUD .exMain span:not(.lift){text-overflow:ellipsis;overflow:hidden}
+#expHUD .exMain strong{flex-shrink:0}
+#expHUD .exMain b{flex-shrink:0}
+#expHUD .exEvent{line-height:1.35}
+@keyframes deal-in{from{opacity:0;translate:0 .7em}}
+@media(max-height:680px),(max-width:980px){
+ #expHUD .dealHand,#expHUD .dealResult{font-size:clamp(10px,2.05vh,12px);padding:.5em .7em;width:min(78vw,835px)}
+ #expHUD .installed{display:flex;font-size:1em;max-width:37%}
+ #expHUD .dealResult{width:62vw}
+ #expHUD .dealColumns .dealGun,#expHUD .dealColumns .perk{padding:.48em;gap:.34em}
+ #expHUD .dealColumns{margin-top:.35em}
+ #expHUD .dealHand footer{margin-top:.35em}
+}
+@media(max-height:490px){
+ #expHUD .dealGun>i{display:none}
+ #expHUD .dealHand{top:36%}
+ #expHUD .dealHand footer{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+ #expHUD .dealResult,#expHUD .dealHand{animation:none}
+ #expHUD .exBar i,#expHUD .dealColumns button{transition:none}
+}
+#expHUD .exEvent b{color:var(--ex)}
+#expHUD .exMain .lift{color:var(--ex);font-size:.91em}

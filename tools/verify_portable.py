@@ -50,7 +50,7 @@ def dependencies(expected,table,head):
         required.update(f'field/{key}{i}.wav' for i in range(count))
     assert required<=expected.keys(),required-expected.keys()
     for name in ('game','base-stage','melee','weapon-actions','bow','controls','render','navigation','world','portable','portable-core','arena','campus',
-                 'district-render','midway','midway-kit','park-paving','park-zones','plaza','beacon','panels','ridgeline','pumpworks','campus-render','train','operations','postcards','preferences','fittings','fitting-sheet','sound','acoustics','wire','backpack'):
+                 'district-render','midway','midway-kit','park-paving','park-zones','plaza','beacon','panels','ridgeline','district-pad','terminal','terminal-floor','terminal-panels','terminal-hall','terminal-suites','archery','augment-procs','augments','round-rules','draft-controls','campus-render','train','operations','postcards','preferences','fittings','fitting-sheet','sound','acoustics','wire','backpack'):
         assert table.get(name+'.mjs'),name
     for name,src in table.items():
         for match in re.finditer(r"""(?:from\s*|import\s*\(?\s*)['"]f07/([^'"]+)['"]""",src):
@@ -170,7 +170,13 @@ async function run(school,train=false,mission=''){
  await ticks(50)
  assert.equal(restored.join.id,old.join.id)
  assert(restored.frames>36&&restored.state.time>0)
- assert(restored.state.items.length>0&&restored.state.players.length===capacity)
+ assert.equal(restored.state.players.length,capacity)
+ if(mission){
+  assert.equal(restored.state.items.length,0)
+  assert.equal(restored.state.zone.ex.phase,0)
+  assert.equal(restored.state.zone.ex.hands[1].length,3)
+  assert.equal(restored.state.zone.ex.cards[1],'')
+ }else assert(restored.state.items.length>0)
  if(school)assert.equal(new Set(restored.state.players.map(p=>Math.round(p.y/4))).size,4)
  for(const guest of players.slice(1))guest.ws.close()
  host.ws.close();await flush()

@@ -1,0 +1,132 @@
+/* A glanceable postcard in the lobby, with an optional side-by-side comparison. */
+#menu .zoneBoard {
+ position:absolute;top:48%;left:var(--frame);width:clamp(318px,29vw,38rem);
+ transform:translateY(-50%);color:#fff;pointer-events:auto;isolation:isolate;
+}
+#menu .zoneBoard .mapHeading{margin:0 0 .85rem}
+#menu .zoneBoard :is(.zoneHero,.zoneTabs button,.zoneAtlas button) {
+ font:inherit;box-sizing:border-box;border:0;border-radius:0;clip-path:none;
+ padding:0;margin:0;color:inherit;text-shadow:none;cursor:pointer;outline-offset:3px;
+}
+#menu .zoneBoard button:focus-visible{outline:2px solid var(--amber)}
+#menu .zoneHero{display:block;position:relative;width:100%;background:#142330;overflow:hidden}
+#menu .zoneHero:after{content:'';position:absolute;inset:0;border:1px solid #e0f2ff52;pointer-events:none}
+#menu .zonePrint {
+ display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;text-align:left;
+ position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;
+ width:100%;height:clamp(158px,32vh,23rem);padding:1.1rem 1.2rem 1.35rem;
+ container-type:size;background:#13212c;
+}
+#menu .zonePrint i {
+ position:absolute;width:max(100%,150cqh);height:100%;z-index:-2;left:50%;top:0;
+ transform:translateX(-50%);background-size:300% 100%;background-repeat:no-repeat;
+}
+#menu .zonePrint:after {
+ content:'';position:absolute;inset:0;z-index:-1;
+ background:linear-gradient(180deg,#03101b80,transparent 36%,#06101c7a 62%,#05101bef),linear-gradient(90deg,#04121e4a,transparent);
+}
+#menu .zoneMode,#menu .zoneExpand {
+ display:inline-flex;align-items:center;gap:.55em;font-size:.9rem;font-weight:700;
+ letter-spacing:.045em;line-height:1.2;text-shadow:0 1px 6px #0b0f18;
+}
+#menu .zoneMode svg{width:1.72em;height:1.72em;color:var(--signal);filter:drop-shadow(0 1px 2px #081421)}
+#menu .zoneExpand {
+ position:absolute;right:.85rem;top:.84rem;padding:.56rem .72rem;font-weight:560;
+ font-size:.81rem;color:#eff5fa;background:#07131ed1;border:1px solid #d9eafe42;
+}
+#menu .zoneExpand svg{width:.96em;height:.96em}
+#menu .zoneHero:hover .zoneExpand{background:#e3f2fb;color:#122232;text-shadow:none}
+#menu .zoneName {
+ display:grid;grid-template-columns:1fr auto;gap:.35rem;align-items:end;
+ font-size:1rem;letter-spacing:.04em;text-shadow:0 1px 8px #07121ecc;
+}
+#menu .zoneName b{font-size:clamp(24px,2.2vw,46px);font-weight:850;line-height:1.22;letter-spacing:.025em}
+html[lang=en] #menu .zoneName b{font-size:clamp(18px,1.65vw,39px);letter-spacing:0}
+#menu .zoneName small{grid-column:1/-1;font-size:.78rem;font-weight:600;color:#efefea;letter-spacing:.095em}
+#menu .zoneName>span{font-size:.98rem;font-weight:750;color:var(--signal);padding-bottom:.12em;white-space:nowrap}
+#menu .maps.zoneTabs {
+ display:grid;grid-template-columns:repeat(5,1fr);gap:2px;width:100%;margin:.4rem 0 0;
+}
+#menu .maps.zoneTabs button[data-map] {
+ position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ height:clamp(49px,9.4vh,6.7rem);min-width:0;gap:.3em;background:linear-gradient(#122230ee,#0b1723de);
+ font-size:clamp(11px,.89rem,20px);font-weight:600;color:#c7d2dc;white-space:nowrap;
+ border:0;box-shadow:inset 0 -1px #cddfee47;
+}
+#menu .maps.zoneTabs button[data-map] svg{width:2em;height:2em;flex:none}
+#menu .maps.zoneTabs button[data-map]:is(:after,:before){content:none}
+#menu .maps.zoneTabs button[data-map]:hover{background:#2a4053;color:#fff}
+#menu .maps.zoneTabs button[data-map][aria-pressed=true]{
+ color:#ffca79;background:linear-gradient(#221d17cf,#593e1fdf);box-shadow:inset 0 -3px var(--amber)
+}
+#menu .zoneBoard .mapBrief{margin-top:1rem;line-height:1.62;min-height:4.85em;text-shadow:1px 1px 5px #07121e;color:#e2ebf0;font-size:.95rem;letter-spacing:.025em}
+#menu .zoneBoard .zoneAtlas {
+ box-sizing:border-box;position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100%;
+ margin:0;padding:0 var(--frame);color:white;border:0;pointer-events:auto;
+ background:radial-gradient(ellipse at 50% 45%,#1a3343cf,#08121ff0 80%);backdrop-filter:blur(10px);
+}
+#menu .zoneAtlas[open]{display:flex;flex-direction:column;justify-content:center;gap:3.5vh}
+#menu .zoneAtlas::backdrop{background:#030a12a8}
+#menu .zoneAtlas header,#menu .zoneAtlas footer{display:flex;align-items:center;gap:1em}
+#menu .zoneAtlas header{position:static;width:auto;height:auto;transform:none;margin:0;justify-content:flex-start;background:none;font-size:1.4rem;letter-spacing:.08em}
+#menu .zoneBoard .zoneAtlas .zoneStrip button[aria-pressed=true]:before{content:"✓";position:absolute;z-index:3;right:.8rem;top:.8rem;width:1.65em;line-height:1.65;text-align:center;font-weight:900;color:#0a1420;background:var(--amber)}
+#menu .zoneBoard .zoneAtlas .zoneStrip button[data-venue][aria-pressed=true]{border-color:var(--amber)}
+#menu .zoneBoard .zoneAtlas .zoneStrip button[data-venue]:focus-visible{outline:2px solid white;outline-offset:2px}
+#menu .zoneBoard .zoneAtlas .zoneStrip .zonePrint{height:clamp(235px,52vh,46rem)}
+#menu .zoneBoard .zoneAtlas .zoneStrip .zonePrint i{width:max(100%,150cqh)}
+#menu .zoneBoard .maps.zoneTabs button[data-map]:before,#menu .zoneBoard .maps.zoneTabs button[data-map]:after{content:none}
+#menu .zoneBoard .mapBrief:empty{visibility:hidden}
+#menu .zoneAtlas header svg{width:1.3em;color:var(--amber)}
+#menu .zoneAtlas header button[data-back]{margin-left:auto;font-size:.93rem;padding:.6em 0;background:transparent}
+#menu .zoneAtlas header button:hover{color:var(--amber)}
+#menu .zoneAtlas header button span{padding:.23em .5em;border:1px solid #dae5e966;border-radius:3px}
+#menu .zoneAtlas footer{justify-content:flex-end;gap:2.5rem;color:#c3ced8;font-size:.9rem}
+#menu .zoneStrip{display:flex;gap:clamp(8px,1vw,25px);align-items:stretch}
+#menu .zoneStrip button[data-venue]{
+ position:relative;display:flex;align-items:stretch;flex-direction:column;overflow:hidden;flex:1;min-width:0;
+ text-align:left;background:#0c1926;border:1px solid #d0eaff38;height:auto;
+}
+#menu .zoneStrip button[data-venue][aria-pressed=true]{border-color:var(--amber);box-shadow:inset 0 -4px var(--amber)}
+#menu .zoneStrip button[data-venue]:hover{border-color:#cde4f9;background:#152736}
+#menu .zoneStrip .zonePrint{padding:1.2vw}
+#menu .zoneStrip .zonePrint:after{background:linear-gradient(#03121ed4,transparent 24%,transparent 49%,#0c1926 100%)}
+#menu .zoneStrip .zoneName{display:flex;flex-direction:column;align-items:flex-start;gap:.55em}
+#menu .zoneStrip .zoneName b{font-size:2vw}
+html[lang=en] #menu .zoneStrip .zoneName b{font-size:1.53vw}
+#menu .zoneStrip .zoneStory{font-size:.96rem;color:#bdcbd6;padding:1.2vw 0 2vw;line-height:1.65;margin:0 1.2vw;border-top:1px solid #cfdee141}
+#backpack .fieldOrders article{padding:.7rem .85rem;background:#192737d9;margin-bottom:.5rem;border-left:2px solid var(--tone)}
+#backpack .fieldOrders article :is(b,em){display:block;color:var(--tone);font-style:normal}
+#backpack .fieldOrders article em{font-size:.83rem;padding-top:.15rem}
+#backpack .fieldOrders article p{font-size:1rem;line-height:1.55;margin:.55rem 0}
+#backpack .fieldOrders article small{display:block;color:#b8c8d7;font-size:.85rem}
+#backpack:has(.fieldOrders) .bagRack [data-act=select]{cursor:pointer}
+#menu button.zoneInfo{border-radius:50%;width:1.45em;height:1.45em;font:700 .95rem Arial;color:#e1e9ee;line-height:1;background:#0e1d27b0;padding:0;border:1px solid #d6e5eb94}
+#menu button.zoneInfo:hover{color:var(--amber);border-color:var(--amber)}
+#menu dialog.zoneRules{position:fixed;inset:0;margin:auto;padding:2rem 2.5rem 1.35rem;box-sizing:border-box;max-height:80vh;width:min(89vw,32rem);color:#eaf2f8;background:linear-gradient(144deg,#1c3042,#0a1521 75%);border:1px solid #95b5c754;text-align:left;pointer-events:auto}
+#menu dialog.zoneRules::backdrop{background:#040a11aa;backdrop-filter:blur(6px)}
+#menu dialog.zoneRules button{position:absolute;right:1rem;top:1rem;background:transparent;color:#d4e5ee;padding:.3em .5em;font-size:1.4rem}
+#menu dialog.zoneRules h2{margin:0;padding:0 0 1.2rem;border-bottom:1px solid #dde5ef40;font-size:1.65rem}
+#menu dialog.zoneRules h3{margin:1rem 0 .4rem;font-size:1rem;color:#ffc568}
+#menu dialog.zoneRules p{margin:0 0 .75rem;color:#c6d6e2;font-size:.96rem;line-height:1.75}
+@media(prefers-reduced-motion:no-preference){
+ #menu .zoneHero .zonePrint i{animation:zoneArrive .42s ease-out}
+ @keyframes zoneArrive{from{opacity:.25;transform:translateX(-50%) scale(1.06)}}
+ #menu .zoneStrip button{transition:transform .2s,flex .22s,border-color .2s}
+ #menu .zoneStrip button:is(:hover,:focus-visible){transform:translateY(-.5rem);flex:1.18}
+ #menu .zoneAtlas[open] .zoneStrip{animation:unfold .28s ease-out}
+ @keyframes unfold{from{transform:translateY(1.2rem);opacity:.3}}
+}
+@media(max-width:1050px){#menu .zoneBoard{width:32vw;min-width:265px}#menu .zoneStrip .zoneStory{font-size:.88rem}}
+@media(max-height:640px){#menu .zonePrint{height:27vh}#menu .zoneBoard .zoneAtlas .zoneStrip .zonePrint{height:54vh}}
+@media(max-width:800px),(max-height:480px){
+ #menu .zoneStrip{overflow:auto;padding:.4rem}
+ #menu .zoneAtlas .zoneStrip button[data-venue]{min-width:200px}
+ #menu .zoneAtlas .zoneStrip .zoneName b{font-size:1.37rem}
+ #menu .zoneBoard .zoneAtlas .zoneStrip .zonePrint{height:48vh;padding:1rem}
+ #menu .zoneStrip .zoneStory{padding:1rem 0;margin:0 1rem}
+ #menu .zoneBoard{top:46%;max-height:64vh;overflow:auto}
+ #menu .zoneBoard .mapBrief{margin-top:.35rem}
+}
+@media(max-aspect-ratio:4/5){#menu .zoneBoard{top:13vh;transform:none;max-height:46vh;width:calc(100% - var(--frame)*2)}}
+
+#expCue{position:absolute;left:50%;bottom:11%;transform:translateX(-50%);font-weight:740;letter-spacing:.08em;padding:.45em 1.2em;color:var(--tone);background:linear-gradient(90deg,transparent,#09141de0 18% 82%,transparent);text-shadow:0 1px 3px #060d18;white-space:nowrap}

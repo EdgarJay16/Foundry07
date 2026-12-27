@@ -1,3 +1,4 @@
+import {weaponTitle} from './weapon-title.mjs'
 // Side-on Blender renders of the actual weapon meshes and mounted parts.
 // A single texture, no extra graphics context or per-frame work in the match.
 import {meleeSkins,meleeTitle} from './career-catalog.mjs'
@@ -33,7 +34,7 @@ export function weaponView(L,id,bits,part,remove=false,skin=0){
  if(id===12){
   const kit=part?.allow.includes(id)?(bits&~slots[0])|(remove?0:part.bit):bits
   const sight=attachments.find(a=>kit&a.bit)
-  return '<div class="assembly" data-kit="'+kit+'"><strong>CB-40</strong><small>'+(sight?L(...sight.name):L('固定箭袋','Fixed quiver'))+'</small>'+
+  return '<div class="assembly" data-kit="'+kit+'"><strong>'+weaponTitle(L,12)+'</strong><small>'+(sight?L(...sight.name):L('固定箭袋','Fixed quiver'))+'</small>'+
    '<div class="weaponView" role="img" aria-label="CB-40">'+bowIcon(kit)+'</div></div>'
  }
  if(id===3&&skin){
@@ -46,7 +47,7 @@ export function weaponView(L,id,bits,part,remove=false,skin=0){
  const active=part?.allow.includes(id)
  const kit=active?(bits&~slots[part.slot])|(remove?0:part.bit):bits
  const test=kit!==bits
- let layers=layer(row[0],'base'),names=[guns[id].name]
+ let layers=layer(row[0],'base'),names=[weaponTitle(L,id)]
  if(!(kit&slots[0]))layers+=layer(row[1],'iron')
  for(const [j,a] of attachments.entries()){
   if(!(kit&a.bit))continue
@@ -54,6 +55,6 @@ export function weaponView(L,id,bits,part,remove=false,skin=0){
   names.push(L(...a.name))
  }
  const label=test?L('试装预览','Preview'):kit?L('已改装','Fitted'):id===3?L('近战','Melee'):L('裸枪','Base')
- return '<div class="assembly'+(test?' compare':'')+'" data-kit="'+kit+'"><strong>'+guns[id].name+'</strong><small>'+label+'</small>'+
+ return '<div class="assembly'+(test?' compare':'')+'" data-kit="'+kit+'"><strong>'+weaponTitle(L,id)+'</strong><small>'+label+'</small>'+
  '<div class="weaponView" role="img" aria-label="'+names.join(' · ')+'">'+layers+'</div></div>'
 }

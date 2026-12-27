@@ -74,7 +74,7 @@ try{
    a.stages.add(ex.i+1);a.stage=ex.i+1
    if(stamp)a.s.push([now-stamp,performance.now()-now,r.stats.ms])
    stamp=now
-   if(s.spectating){move='';fire=false;return}
+   if(s.spectating||ex.phase!==1){move='';fire=false;return}
    if(s.reload&&!wasReload)a.reload++
    wasReload=!!s.reload
    a.poses.add(Math.floor(s.loc.x/5)+':'+Math.floor(s.loc.z/5))
@@ -128,6 +128,7 @@ try{
    await photo('phase'+stage)
    const fresh=await state()
    if(!fresh.draft||fresh.stage!==stage)continue
+   await p.keyboard.press('2')
    await p.keyboard.press(String(7+(stage%3)))
    await p.waitForFunction(()=>!document.querySelector('#expDraft .perk')||document.body.dataset.shot==='replay',null,{timeout:4200})
    if(await p.evaluate(()=>document.body.dataset.shot==='replay')){

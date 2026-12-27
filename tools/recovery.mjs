@@ -88,7 +88,13 @@ try{
    resumed.send({type:'cancelUse',use:'heavyPlate'})
    await until(()=>!resumed.p.heal)
    assert.equal(resumed.s.heavyPlates,1);assert.equal(resumed.p.armor,50)
-   b.send({type:'heavyPlate'});await until(()=>b.p.armor===100&&b.s.heavyPlates===0)
+   // Six seconds of gameplay plus a bounded transport and snapshot allowance.
+   b.send({type:'heavyPlate'})
+   await until(()=>b.p.use==='heavyPlate')
+   const readyAt=b.s.time+b.p.heal
+   assert(b.p.heal>5.5&&b.p.heal<=6)
+   await until(()=>b.p.armor===100&&b.s.heavyPlates===0,8000)
+   assert(b.s.time>=readyAt-.09&&b.s.time<readyAt+.45)
    a.input={fire:true,ads:true,yaw:Math.PI/2,pitch:-.01}
    await until(()=>b.p.hp<100);a.input={}
    await until(()=>!b.p.use)

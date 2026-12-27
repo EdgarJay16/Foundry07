@@ -1,0 +1,40 @@
+/* Closing jaws meet below the point of aim. Shape, colour and the anchor
+   click each give an independent cue, including on the magnified sight. */
+#bowMeter {
+  --ink: #fff8de;
+  --tension: 0;
+  --span: clamp(5.2rem, 10vh, 8rem);
+  pointer-events: none;
+  top: calc(50% + clamp(54px, 9.4vh, 134px));
+  left: 50%;
+  transform: translate(-50%,-50%);
+  width: var(--span);
+  color: var(--ink);
+  filter: drop-shadow(0 1px 2px #040e18e0);
+}
+#bowMeter:not([hidden]) {display: grid; grid-template-columns: 1fr 10px 1fr; align-items: center; gap: 4px}
+#bowMeter i {position: relative; height: 3px; background: #121e29a8; outline: 1px solid #e7eff144}
+#bowMeter i::before {
+  content: ''; position: absolute; inset: 0; background: currentColor;
+  transform-origin: left; transform: scaleX(var(--tension));
+}
+#bowMeter i:nth-of-type(2)::before {transform-origin: right}
+#bowMeter b {width: 8px; height: 8px; justify-self: center; transform: rotate(45deg); border-left: 2px solid; border-top: 2px solid}
+#bowMeter small {
+  position: absolute; top: 11px; width: 100%; text-align: center;
+  font: 700 clamp(10px, 1.15vh, 16px)/1.05 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums; letter-spacing: .05em;
+}
+#bowMeter[data-phase=low] {--ink: #e7eff1a6}
+#bowMeter[data-phase=low] b {height: 3px; transform: none; border-left: 0}
+#bowMeter[data-phase=ready] {--ink: #ffbd57}
+#bowMeter[data-phase=ready] b {border: 0; background: currentColor; box-shadow: 0 0 7px #ffbe5cc4}
+#bowMeter[data-phase=tired] {--ink: #ff895a}
+#bowMeter[data-phase=tired] b {transform: rotate(225deg)}
+#bowMeter[data-phase=tired] i::before {background: repeating-linear-gradient(120deg, currentColor 0 5px, transparent 5px 7px)}
+#bowMeter[data-optic="2"] {left: calc(50% + 24vh); top: 68%}
+#bowMeter[data-optic="1"] {left: calc(50% + 16vh); top: 63%}
+@media (prefers-reduced-motion: no-preference) {
+  #bowMeter[data-phase=ready] b {animation: bowLatch .18s ease-out}
+  @keyframes bowLatch {from {transform: rotate(45deg) scale(1.7)}}
+}

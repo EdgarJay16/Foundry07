@@ -46,18 +46,18 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
    instance(folded,steel,x,h+.89+a*.5,z,a*.62,a,a*.62,red)
    ball(x,h+1+a,z,.25,.26,.25,warm,glow)
   }else if(i===1){
-   box(x,h/2,z,.39,h,.39,ink)
+   box(x,h/2,z,.39,h+.044,.39,ink)
    for(let y=.14;y<.85;y+=.28)box(x,y,z,.42,.139,.42,gold)
    box(x,h-.23,z,.57,.63,.57,teal)
    box(x,h+.11,z,.44,.12,.44,ice,glow)
   }else if(i===2){
-   box(x,h*.5,z,.39,h,.39,brass)
+   box(x,h*.5,z,.39,h+.046,.39,brass)
    for(const j of sides){
     box(x+j*.163,h*.5,z,.13,h+.25,.42,ink)
     box(x,h*.5,z+j*.163,.42,h+.25,.13,ink)
    }
    box(x,h*.51,z,.23,h*.91,.48,vanilla,glow)
-   box(x,h*.51,z,.48,h*.91,.23,vanilla,glow)
+   box(x,h*.51,z,.48,h*.896,.23,vanilla,glow)
    for(let j=0;j<3;j++)box(x,h+.18+j*.32,z,.85-.2*j,.32,.85-.2*j,j===1?brass:ink)
   }else{
    tank(x,h*.5,z,.481,h,cream)
@@ -78,11 +78,14 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
   const q=turn(Math.atan2(nx,nz))
   const P=(u,y,v)=>[x+nz*u+nx*v,y,z-nx*u+nz*v]
   const cube=(u,y,v,a,b,c,color,m=steel)=>box(...P(u,y,v),nx?c:a,b,nx?a:c,color,m)
+  // East/west rails terminate at the inner edge of each north/south
+  // return. This matters on the balcony, where all four tops are visible.
+  const rail=(y,v,b,d,color,m=steel)=>cube(0,y,v,w+2*v+(nx?-d:d)-.004,b,d,color,m)
   const extrude=(shape,u,y,v,a,b,c,color,m=steel)=>instance(shape,m,...P(u,y,v),a,b,c,color,q)
   const W=w-.52,n=Math.max(1,Math.round(W/k.spacing)),span=W/n
   const top=Math.min(h-.09,2.64)
-  cube(0,.27,.03,w,.45,.13,k.plinth)
-  cube(0,.53,.06,w,.081,.105,k.edge)
+  rail(.27,.03,.45,.13,k.plinth)
+  rail(.53,.06,.081,.105,k.edge)
   cube(0,1.12,.065,W,.14,.21,k.trim)
   cube(0,1.8,.027,W,1.28,.065,ink)
   cube(0,2.45,.075,W,.12,.17,k.edge)
@@ -112,7 +115,8 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
   const over=hero?1.16:mid?.74:.51
   if(i===0){
    // Victorian arcade with twin copper rails and pier-mounted lamps.
-   for(const y of [top+.23,h-.13])cube(0,y,.137,w+.32,.113,.53,brass)
+   rail(h-.13,.137,.113,.53,brass)
+   if(h-top>.49)rail(top+.23,.137,.113,.53,brass)
    if(mid)for(let j=0;j<=n;j++){
     const u=-W/2+j*span
     ball(...P(u,2.91,.398),.164,.25,.164,warm,glow)
@@ -120,10 +124,10 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
    if(mid)for(let j=0;j<n;j++)extrude(arch,-W/2+(j+.5)*span,h-.16,.088,span,.61,.091,gold)
   }else if(i===1){
    // Exposed steel truss beneath a cantilevered timing gantry.
-   cube(0,top,.19,w+.25,.29,.68,ink)
-   cube(0,top,.535,w+.22,.053,.05,ice,glow)
+   rail(top,.19,.29,.68,ink)
+   rail(top,.535,.053,.05,ice,glow)
    const Y=h+.165
-   for(const y of [Y,Y+.63])cube(0,y,.025,w+.14,.116,.264,ink)
+   for(const y of [Y,Y+.63])rail(y,.025,.116,.264,ink)
    for(let j=0;j<n;j++){
     const c=-W/2+span*j
     for(const t of [0,1])link(P(c+t*span*.5,Y+t*.63,0),P(c+(t+1)*span*.5,Y+(1-t)*.63,0),.089,teal,steel,bar)
@@ -134,8 +138,8 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
    // Multi-tiered marquee; lamps sit just outside the lip for a visible halo.
    for(let j=0;j<3;j++){
     const reach=over-j*.16
-    cube(0,top+j*.168,reach*.5,w+reach*1.71,.164,reach+.15,j===1?ink:brass)
-    cube(0,top+j*.168,reach+.09,w+reach*1.72,.053,.038,j===1?0xfe5b45:warm,glow)
+    rail(top+j*.168,reach*.5,.164,reach+.15,j===1?ink:brass)
+    rail(top+j*.168,reach+.09,.053,.038,j===1?0xfe5b45:warm,glow)
    }
    for(let j=0;j<n;j++)bulbs.push([...P(-W*.5+(j+.5)*span,top-.02,over+.137),0xaf5219,1.54])
    if(mid)for(const s of sides)for(let j=0;j<3;j++){
@@ -154,23 +158,26 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
     cube(u,top+.173,over*.45,w/count,.232,over,stripe)
     extrude(scallop,u,top+.22,over-.11,w/count,.48,.123,stripe)
    }
-   cube(0,top+.337,over*.46,w+.12,.114,over+.12,pink)
+   rail(top+.337,over*.46,.114,over+.12,pink)
    if(mid){
     for(let j=0;j<count;j++){
      ball(...P(-w/2+(j+.5)*w/count,h+.026,.073),w/count*1.35,.63,.68,cream)
     }
    }
   }
-  if(mid){
+  if(mid&&hero){
    const y=hero?4.14:3.685
    const span=Math.min(w*(i===2?.695:.815),7.54),height=Math.min(hero?1.34:1.02,span*.245)
    cube(0,y,.126,span+.23,height+.19,.211,k.edge)
    cube(0,y,.245,span+.105,height+.085,.074,ink)
    stalls.sign(b,i,...P(0,y,.294),span,height,nx,nz,display)
    if(display)bulbs.push([...P(0,y+height*.42,.421),i===1?0x195f91:0x663120,2.28])
-  }else if(display){
-   cube(0,h+.42,.064,Math.min(2.7,W),.724,.144,k.trim)
-   stalls.sign(b,5,...P(0,h+.42,.153),Math.min(2.54,W-.13),.57,nx,nz,true)
+  }else if(display&&mid){
+   for(const s of sides){
+    cube(s*W*.31,3.45,.147,W*.23,.114,.091,brass)
+    ball(...P(s*W*.19,3.45,.161),.181,.181,.131,k.light,glow)
+   }
+   stalls.face(20+i,...P(0,3.47,.153),Math.min(2.64,W*.43),.62,nx,nz,.9)
   }
   if(h>4.2&&i!==3){
    const n=Math.floor(w/.63)
@@ -327,8 +334,10 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
    }else if(i===3){
     // Ribbon and cream-piped strawberry crates.
     box(x,y,Z,w,.21,.09,k.trim);box(X,y,z,.1,.21,d,k.trim)
-    box(x,y,z,.32,h+.058,d+.15,k.edge)
-    box(x,y,z,w+.16,h+.062,.32,k.edge)
+    if(s<0){
+     box(x,y,z,.32,h+.049,d+.15,k.edge)
+     box(x,y,z,w+.16,h+.087,.32,k.edge)
+    }
     for(const t of sides)tank(x+s*(w*.5-.07),y,z+t*(d*.5-.06),.27,h+.016,pink)
    }else{
     const count=Math.max(2,Math.round(w/1.44))
@@ -338,7 +347,7 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
      instance(arch,steel,X,y-.128,Z+s*.042,w/count-.143,.437,.046,brass,turn(s>0?0:Math.PI))
     }
     box(X,y,z,.1,.145,d,brass)
-    for(const t of sides)box(x+s*(w*.5-.094),y,z+t*(d*.5-.07),.236,h,.19,gold)
+    for(const t of sides)box(x+s*(w*.5-.094),y+.09,z+t*(d*.5-.054),.236,h-.148,.19,gold)
    }
   }
   return true
@@ -372,7 +381,7 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
    trim(0,.52,.236,span,.12,.152,k.edge)
    trim(0,3.28,.228,span,.205,.19,k.trim)
    trim(-span/2+.14,1.74,.205,.27,3.48,.215,ink)
-   trim(-span/2+.14,3.19,.268,.155,.34,.11,k.light,glow)
+   trim(-span/2+.14,3.19,.302,.155,.34,.11,k.light,glow)
    if(i===1){
     stalls.checks(...P(0,2.71,.302),span-.28,.421,nx,nz)
    }else if(i===2){
@@ -381,9 +390,9 @@ export function architecture({box,link,tank,ball,instance,glow,steel,V,bulbs,lit
     const profile=i===0?arch:scallop
     for(const u of [-1,1])instance(profile,steel,...P(1.674*u,i===0?2.38:3.18,.298),3.34,.751,.024,k.edge,turn(Math.atan2(nx,nz)))
    }
-   if(j%4===1){
+   if(j%5===1){
     trim(0,1.63,.305,4.28,1.16,.019,k.trim)
-    stalls.sign(b,i,...P(0,1.63,.321),4.06,.99,nx,nz,true)
+    stalls.face(20+i,...P(0,1.63,.321),4.06,.99,nx,nz,.89)
    }
   }
  }

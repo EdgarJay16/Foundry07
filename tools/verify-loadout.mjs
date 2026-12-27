@@ -4,6 +4,7 @@ import {loot,guns,trace,move,eyePoint,leanLimit,rng,blocked,box,spawns} from '..
 import {part,weaponTypes,slots,freshLoadout,attachments,primaries,magazine,mask,discard,fit,capacity,recoil,has,gunFor} from '../public/loadout.mjs'
 import {supplies,transfer,fallen,characterHit,cone} from '../public/arsenal.mjs'
 import {MotionBuffer} from '../public/network.mjs'
+import {bowId} from '../public/archery.mjs'
 const actor=()=>({...freshLoadout(),x:0,y:0,z:0,hp:100,weapon:2,armor:0,vy:0})
 const grant=(p,t)=>{let o={t},add=supplies(p,o);assert(add);transfer(p,o,add)}
 {
@@ -48,7 +49,14 @@ for(let i of primaries){
  }
  const pack=fallen(p),q=actor(),before=pack.contents.rounds.slice()
  transfer(q,pack,supplies(q,pack))
- assert(has(q,i));assert.equal(q.ammo[i]+pack.contents.rounds[i],before[i])
+ // A dropped bow's remaining arrows stay in its quiver. Firearms instead
+ // transfer their loose rounds to reserve and leave any surplus in the pack.
+ assert(has(q,i));assert.equal(q.mags[i]+q.ammo[i]+pack.contents.rounds[i],before[i])
+ if(i===bowId){
+  assert.equal(q.ammo[i],0)
+  assert.equal(q.mags[i],before[i])
+  assert.equal(pack.contents.rounds[i],0)
+ }else assert.equal(q.mags[i],0)
  // Whole-pack transfer fits the incoming gun too. Each compatible slot
  // must receive exactly one item and any alternatives stay in the bag.
  for(const slot of slots){

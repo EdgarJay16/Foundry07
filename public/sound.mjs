@@ -5,13 +5,15 @@ import {coasterPoint} from './district.mjs'
 import {blocks,dir,distance,lamps,machines,industry,eyePoint,trace,clamp,halfDepth,halfWidth} from './world.mjs'
 import {arenaName,school,train,levelOf} from './arena.mjs'
 import {reloadTime} from './loadout.mjs'
+import {bowSamples} from './bow-sfx.mjs'
 import {reports,strides,velocity,suppressedPitch,reloadPitch,profile,stepMix,roomAt,transmission} from './acoustics.mjs'
 let bearing=[0,0],context,master,airBus,effects,returns,reverb,limiter,head,ear,lastMix=-1,nextMetal=0,nextDrop=0,nextBird=0,readyTask,echoSend,hallReflections,fieldReflections
 const setting=(v,fallback)=>Number.isFinite(+v)&&v!=null?clamp(+v,0,1):fallback
 let amb=setting(readPref('amb'),.87),fxLevel=setting(readPref('fx'),.85)
 let waking=false,retryWake=0,repairAt=0,repairing=false
 const bank=new Map(),beds=new Map(),lastClip=new Map(),active=new Set(),bags=new Map(),emitters=new Set()
-const layers=['draught',school?'atrium':train||arenaName==='relay'?'rolling':'surf','roomtone','duct','vapor','buzz']
+function roomBed(){return school||arenaName==='relay'?'atrium':train||arenaName==='tide'?'rolling':'surf'}
+const layers=['draught',roomBed(),'roomtone','duct','vapor','buzz']
 const uiEvents=['click','win','loss','ring','victory','hit']
 const environment=['wren','groan','drip']
 const firearms=[...reports.filter(key=>key!=='blade'),'quiet']
@@ -23,13 +25,13 @@ export const audioCount=layers.length+uiEvents.length+Object.values(library).red
 let fixtures,floorLights,vents,steelwork,soundStage
 function positionSources(){
  soundStage=arenaName
- layers[1]=school?'atrium':train||arenaName==='relay'?'rolling':'surf'
+ layers[1]=roomBed()
  if(arenaName==='tide'||arenaName==='relay'){
-  const hall=arenaName==='tide'
-  const sites=blocks.filter(b=>hall?['turbine','pump'].includes(b.tag):['pavilion','relay','cargo'].includes(b.tag))
-  fixtures=sites.flatMap(({x,z,w})=>[-1,1].map(s=>({x:x+s*w/2,y:hall?2.47:3.3,z})))
+  const hall=arenaName==='relay'
+  const sites=blocks.filter(b=>hall?['office','ticker','coach'].includes(b.tag):['pavilion','relay','cargo','lookout'].includes(b.tag))
+  fixtures=sites.flatMap(({x,z,w,lo,hi})=>[-1,1].map(s=>({x:x+s*w/2,y:Math.min(hi,lo+(hall?2.47:3.3)),z})))
   vents=hall?sites.map(({x,z,hi})=>({x,y:hi+.71,z})):[{x:0,y:4.6,z:0}]
-  steelwork=hall?blocks.filter(b=>b.tag==='girder').map(({x,y,z})=>({x,y,z})):vents
+  steelwork=hall?blocks.filter(b=>b.tag==='vestibule').map(({x,y,z})=>({x,y,z})):vents
   floorLights=null
   return
  }
@@ -149,14 +151,15 @@ function nearest(list,p){
 function response(){
  // One shared stereo response. The hard, low school ceiling returns sooner
  // than the distant steel roof. Short direct paths remain outside the tail.
- const n=Math.round(context.sampleRate*(train?.51:school?.87:1.35)),buf=context.createBuffer(2,n,context.sampleRate)
- const taps=train?[.005,.009,.014,.021,.044,.059]:school?[.009,.016,.023,.036,.051,.082]:[.014,.029,.047,.076,.112,.153]
- const onset=train?.006:school?.012:.024,decay=train?13:school?8.5:5.7
+ const station=arenaName==='relay',openAir=arenaName==='tide'
+ const n=Math.round(context.sampleRate*(station?1.72:openAir?.7:train?.51:school?.87:1.35)),buf=context.createBuffer(2,n,context.sampleRate)
+ const taps=station?[.018,.033,.055,.071,.086,.109,.138,.19]:openAir?[.017,.045,.084,.164]:train?[.005,.009,.014,.021,.044,.059]:school?[.009,.016,.023,.036,.051,.082]:[.014,.029,.047,.076,.112,.153]
+ const onset=station?.031:openAir?.019:train?.006:school?.012:.024,decay=station?4.35:openAir?10.4:train?13:school?8.5:5.7
  for(let c=0;c<2;c++){
   const a=buf.getChannelData(c);let prev=0,wall=0
   for(let j=0;j<n;j++){
    let t=j/context.sampleRate
-   prev+=(Math.random()*2-1-prev)*(.82-.48*t)
+   prev+=(Math.random()*2-1-prev)*Math.max(.08,.82-.48*t)
    wall+=(prev-wall)*(.13+.22*Math.exp(-t*5.8))
    a[j]=(wall+.34*prev)*Math.exp(-t*decay)*clamp((t-onset)*54,0,1)
   }
@@ -199,7 +202,7 @@ function startBed(name,clip){
  src.buffer=clip;src.loop=true;src.loopStart=0;src.loopEnd=clip.duration
  const g=gain(airBus,0)
  let pan
- if(name==='rolling'&&soundStage==='relay'){
+ if(name==='rolling'&&soundStage==='tide'){
   const panNode=spatial(coasterPoint(performance.now()*.000157),24,0,true)
   src.playbackRate.value=.81
   src.connect(panNode).connect(g)
@@ -222,11 +225,12 @@ function startBed(name,clip){
  if(head)listen(head,...bearing,null)
 }
 async function prepare(){
+ bowSamples(context,bank)
  // Keep wav fetch/decode bounded while the map and GLBs are loading. Each
  // family has a playable take before any additional takes enter the queue.
  // Do not let long environmental loops or end-of-round stings occupy
  // all five connections while the first shots and steps are still silent.
- const floor=train?'metal':school||arenaName==='relay'?'tile':'stone'
+ const floor=train?'metal':school||arenaName==='relay'||arenaName==='tide'?'tile':'stone'
  const queue=['click','roomtone',floor+'0','blade0','katana0','pan0','hammer0','kit0','hit','gear0','rustle0',
   'draught',...firearms.map(k=>k+'0'),'thud0',...strides.filter(k=>k!==floor).map(k=>k+'0'),
   ...layers.filter(k=>!['draught','roomtone'].includes(k)),...uiEvents.slice(1,-1)]
@@ -407,8 +411,9 @@ function setRoom(){
  reverb?.disconnect();echoSend?.disconnect()
  reverb=context.createConvolver();reverb.buffer=response();reverb.connect(returns)
  echoSend=gain()
- hallReflections=reflect(train?[[.006,-.62,7130],[.014,.54,5630]]:school?[[.011,-.45,6430],[.023,.52,4980]]:[[.024,-.56,5290],[.041,.61,4310]])
- fieldReflections=reflect(train?[[.047,.51,3390],[.085,-.53,2410]]:school?[[.046,.56,3750],[.072,-.65,2900]]:[[.118,.66,2190],[.183,-.71,1640]])
+ const station=arenaName==='relay',openAir=arenaName==='tide'
+ hallReflections=reflect(station?[[.019,-.71,7150],[.039,.67,5660]]:openAir?[[.027,-.53,3100],[.054,.56,2610]]:train?[[.006,-.62,7130],[.014,.54,5630]]:school?[[.011,-.45,6430],[.023,.52,4980]]:[[.024,-.56,5290],[.041,.61,4310]])
+ fieldReflections=reflect(station?[[.071,.73,4010],[.097,-.81,3280]]:openAir?[[.135,.55,2210],[.189,-.5,1580]]:train?[[.047,.51,3390],[.085,-.53,2410]]:school?[[.046,.56,3750],[.072,-.65,2900]]:[[.118,.66,2190],[.183,-.71,1640]])
 }
 function changeStage(){
  const old=layers[1],bed=beds.get(old)
@@ -459,7 +464,7 @@ export function listen(p,a,b,players,viewer=p.id){
  const ceiling=train?{...truck,y:2.74}:school?{x:clamp(11*Math.round(p.x/11),1-halfWidth,halfWidth-1),y:floor*4+3.55,
   z:clamp(9*Math.round(p.z/9),1-halfDepth,halfDepth-1),floor}:null
  const vent=truck||ceiling||nearest(vents,p)
- const positions={rolling:arenaName==='relay'?coasterPoint(performance.now()*.000157-.07):null,duct:space.duct?{x:35.69,y:-2.71,z:10*Math.round(p.z/10)}:vent,vapor:vent,buzz:train?ceiling:nearest(school?floorLights[floor]:fixtures,p)||ceiling}
+ const positions={rolling:arenaName==='tide'?coasterPoint(performance.now()*.000157-.07):null,duct:space.duct?{x:35.69,y:-2.71,z:10*Math.round(p.z/10)}:vent,vapor:vent,buzz:train?ceiling:nearest(school?floorLights[floor]:fixtures,p)||ceiling}
  for(let [key,o] of beds){
   set(o.g.gain,space.levels[key],.55)
   if(o.pan)o.pan(positions[key],p,t)
@@ -483,12 +488,12 @@ export function listen(p,a,b,players,viewer=p.id){
  if(!school&&t>nextMetal){
   nextMetal=t+random(11.5,27.5)
   const frame=nearest(steelwork,p)
-  if(arenaName==='relay'){
+  if(arenaName==='tide'||arenaName==='relay'){
    if(frame&&distance(p,frame)<26)play('groan',.13,frame,false,0,1.18)
   }else if(frame&&distance(p,frame)<30)play('groan',.28,frame,false,0,.84)
   else play('groan',.19,{x:p.x+random(-16,16),y:p.y+4,z:p.z+random(-21,21)})
  }
- if(!school&&arenaName!=='relay'&&t>nextDrop){
+ if(!school&&arenaName!=='relay'&&arenaName!=='tide'&&t>nextDrop){
   nextDrop=t+random(.44,4.08)*(inside?.76:1)
   play('drip',.069+inside*.039,{x:p.x+random(-7,7),y:p.y-1,z:p.z+random(-6,6)})
  }
@@ -766,7 +771,8 @@ export function play(key,level=1,pos=null,loop=false,delay=0,rate=1,weapon=0){
  if(key==='bolt')key='single'
  const firing=profile(key),manual=key==='single'||(key==='quiet'&&weapon===6)
  if(key==='quiet')rate*=suppressedPitch[weapon]||1
- const stop=voice(key,level,pos,delay,rate,0,!pos&&(firing||uiEvents.includes(key)))
+ const archery=key.startsWith('bow')
+ const stop=voice(key,level,pos,delay,rate,archery&&!pos ? .085 : 0,!pos&&(archery||firing||uiEvents.includes(key)))
  if(!stop||!firing||pos)return stop
  const parts=[stop]
  // Make space only in the ambient bed. Enemy steps and nearby actions
