@@ -108,6 +108,11 @@ for(let seed=1;seed<=n;seed++)for(const style of styles){
  if(coop){
   assert.equal(r.ex.secured,clears)
   assert.equal(r.ex.boost,legs.filter(n=>n>R.circuits).length)
+  assert(Number.isInteger(p.late)&&p.late>=0&&p.late<=12&&p.late%2===0)
+  assert(p.late<=legs.reduce((n,v,i)=>n+(v>=R.circuits?R.late[i]:0),0))
+  if(style==='idle')assert.equal(p.late,0)
+ }else{
+  assert(r.players.every(q=>q.late===0))
  }
  assert.equal(p.place===1,coop?clears>=R.win:r.winner===0)
  if(style==='idle')assert.notEqual(p.place,1)

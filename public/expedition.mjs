@@ -123,7 +123,7 @@ function begin(r,i){
  const front=Math.floor(e.random()*(coop?4:spawns.length))
  for(const p of r.players){
   p.intent=-1;p.reroll=-1;p.hand=choices(r.seed,p.id,i,p.cards)
-  p.tally=0;p.jobs=0;p.frags=0;p.catches=0;p.milestone=0;p.helped=false;p.objective=-1
+  p.tally=0;p.jobs=0;p.frags=0;p.catches=0;p.milestone=0;p.helped=false;p.objective=-1;p.bonus=0
   issue(p,e.guns[0])
   const index=raider(p)?p.id:(p.id+front)%(coop?4:spawns.length)
   deploy(r,p,spawns[index])
@@ -165,7 +165,7 @@ export function startRun(r){
  })
  r.ex={random,points,plans,order,events,secured:0,boost:0,version:0,seedSeat:Math.floor(random()*r.players.length)}
  r.items=[];r.loot=[];r.drops=[];r.serial=(r.serial||0)+1
- for(const p of r.players)Object.assign(p,{cards:'',points:0,falls:0,survival:0,deliveries:0,objectiveScore:0})
+ for(const p of r.players)Object.assign(p,{cards:'',points:0,falls:0,survival:0,deliveries:0,objectiveScore:0,late:0})
  begin(r,0)
 }
 function startCombat(r){
@@ -194,7 +194,7 @@ export function runDamage(r,p,k,n,shot){
  if(e.phase!==combat||allies(p,k))return 0
  if(coop&&!k.bot&&p.id===e.elite)e.awake=true
  const elite=p.id===e.elite?R.wave.sentinelShield:1
- const wave=!coop?.9:raider(k)?(.43+.044*e.i)*(e.event===0?.88:1):1+.025*e.boost
+ const wave=!coop?.9:raider(k)?(R.wave.base+R.wave.growth*e.i)*(e.event===0?.88:1):1+.025*e.boost
  return Math.max(1,Math.round(n*elite*wave*hitScale(r,p,k,shot)))
 }
 function award(p,n,job=false){
@@ -211,7 +211,8 @@ export function runDeath(r,p,k,shot){
  p.falls++;p.down=r.time+(raider(p)?Math.max(5.5,10-e.i*.58):e.event===2?R.rapid:coop?R.return:R.soloReturn)
  p.helped=false;stop(p)
  if(!k||k===p||allies(p,k))return
- if(coop||k.frags++<R.points.killLimit)award(k,R.points.kill)
+ k.frags++
+ if(coop||k.frags<=R.points.killLimit)award(k,R.points.kill)
  if(!coop&&carried&&k.catches++<2)award(k,R.points.catch)
  killProc(r,k,p,shot)
 }
@@ -325,7 +326,7 @@ function wave(r,t){
  const rest=t<e.rest||elapsed%span>=span-R.wave.rest
  e.calm=rest
  const humans=r.players.reduce((n,p)=>n+Number(!p.bot&&!!p.ws),0)
- return Math.min(R.wave.max,Math.max(1,R.wave.start+humans-1+Math.floor(e.i/2)+(e.elite>=0?1:0)-(rest?3:0)))
+ return Math.min(R.wave.max,Math.max(1,R.wave.start+humans-1+R.wave.extra[e.i]+(e.elite>=0?1:0)-(rest?3:0)))
 }
 function combatTick(r,dt){
  const e=r.ex,t=r.time,limit=coop?4+wave(r,t):r.players.length
@@ -356,6 +357,12 @@ function reportRound(r){
  for(const p of r.players){
   stop(p)
   p.objectiveScore+=p.jobs
+  // Credit once per completed round, never on individual pickups or
+  // deliveries. A parked player cannot earn a teammate's stage bonus.
+  if(coop&&!p.bot&&e.awake&&e.legs>=R.circuits&&(p.jobs>0||p.frags>=2)){
+   p.bonus=R.late[e.i]
+   p.late+=p.bonus
+  }
  }
  if(coop)return
  const board=r.players.filter(p=>p.jobs>0).sort((a,b)=>b.tally-a.tally||b.jobs-a.jobs)

@@ -8,7 +8,8 @@ export const rounds={
  cycles:{survey:5,blackout:8,scan:3},
  medals:[6,4,3,2,1],takeLimit:2,sealLimit:4,
  points:{take:4,seal:10,deliver:28,catch:3,kill:1,killLimit:4},
- wave:{period:29,rest:8,start:3,max:8,sentinelShield:.44},
+ wave:{period:29,rest:8,start:3,max:8,sentinelShield:.44,extra:[0,1,1,2,2,2,3,3],base:.48,growth:.03},
+ late:[0,0,0,0,0,2,4,6],
  // Each hand offers one mobile weapon, one medium-range and one precision.
  // Values are weapon indexes. Each weapon is issued with an optic and sidearm.
  weapons:[[1,5,8,10],[4,7,9],[0,6,12]],

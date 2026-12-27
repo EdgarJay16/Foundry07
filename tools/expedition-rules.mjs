@@ -1,7 +1,8 @@
 // Atomic round tests run on the same game state as the room. Deliberately
 // isolate task transitions from bot movement; expedition-check covers movement.
 import assert from 'node:assert/strict'
-import {start,fire,damage,tick} from './authority.mjs'
+import {start,fire,damage,tick,manageKit,snapshot} from './authority.mjs'
+import {decoder} from '../public/wire.mjs'
 import {coop,arenaName,expedition,matchSeconds} from '../public/arena.mjs'
 import {district} from '../public/district.mjs'
 import {rounds as R} from '../public/round-rules.mjs'
@@ -67,8 +68,8 @@ for(let i=1;i<=48;i++){
 // HUD rendering is text-only here. Layout and pointer capture are tested
 // by tools/district-check.mjs in a separate headless browser.
 globalThis.document={querySelector:()=>null}
-function render(r,id=0,en=false){
- const m={phase:'play',id,seed:r.seed,zone:zone(r),players:r.players,round:r.round}
+function render(r,id=0,en=false,report){
+ const m={phase:'play',id,seed:r.seed,zone:zone(r),players:r.players,round:r.round,report}
  const result={}
  drawExpedition((a,b)=>en?b:a,(id,s)=>result[id]=s,String,m,r.players[id])
  for(const html of Object.values(result))assert(!/undefined|NaN/.test(html),html)
@@ -265,6 +266,82 @@ if(coop){
  assert(!passParcel(r,p,e.i,e.version))
  assert(!passParcel(r,p,e.i,claim))
  assert.equal(zone(r).ex.pass,undefined)
+}
+{
+ // A swap requires recent contact, visible threat and compatible weapon.
+ // Shooting, loading, or fully drawing a bow must never get interrupted.
+ const r=room(),p=r.players[0],q=r.players[4]
+ live(r)
+ const main=p.weapon,side=R.kits[main][1]
+ p.cards='uv';prepareBuild(p)
+ Object.assign(p.aug,{target:q.id,hit:r.time,chain:2})
+ locate(q,p);q.x+=10
+ for(const k of ['load','heal','cd']){
+  p[k]=1;manageKit(r,p,q);assert.equal(p.weapon,main);p[k]=0
+ }
+ p.input.fire=true;manageKit(r,p,q);assert.equal(p.weapon,main);p.input.fire=false
+ p.aug.hit=r.time-3;manageKit(r,p,q);assert.equal(p.weapon,main);p.aug.hit=r.time
+ q.x+=8;manageKit(r,p,q);assert.equal(p.weapon,main);q.x-=8
+ manageKit(r,p,q)
+ assert.equal(p.weapon,coop?main:side)
+ if(!coop){
+  p.cd=0;manageKit(r,p,null);assert.equal(p.weapon,side)
+  r.time+=1.2;manageKit(r,p,null);assert.equal(p.weapon,main)
+  p.weapon=p.rack[0]=12;p.owned[12]=true;p.mags[12]=10;p.cd=p.switchAfter=0
+  p.aug.hit=r.time;manageKit(r,p,q);assert.equal(p.weapon,12)
+ }
+}
+if(coop){
+ // Isolate eligibility and the one-shot boundary from random combat.
+ // Seat 0 does objectives, seat 1 gets exactly two eliminations each
+ // stage, seat 2 gets one, seat 3 misses one stage and then sits out.
+ const r=room(7,4),frames=[]
+ for(const p of r.players.slice(0,4)){
+  const read=decoder()
+  p.ws={readyState:1,bufferedAmount:0,compact:p.id<3,deltas:true,
+   send:s=>{const m=read(JSON.parse(s));if(m.event==='state')frames[p.id]=m}}
+ }
+ let paid=0
+ for(let i=0;i<8;i++){
+  const e=r.ex,[p,q,x,y]=r.players
+  assert.equal(e.i,i)
+  assert.equal(p.bonus,0);assert.equal(p.frags,0);assert.equal(p.jobs,0)
+  if(i>=5)assert(render(r).expDraft.includes('额外 +'+R.late[i]))
+  r.time=i*R.seconds+R.draft;runTick(r,dt)
+  const granted=R.late[i]
+  e.legs=2+(i===7?1:0);e.awake=true
+  p.jobs=1
+  for(const [j,k] of [q,q,x].entries())runDeath(r,r.players[4+j],k)
+  if(i===5)y.jobs=2
+  r.time=(i+1)*R.seconds-R.report;runTick(r,dt)
+  paid+=granted
+  advance(r,5)
+  assert.deepEqual([p.late,q.late,x.late,y.late],[paid,paid,0,i>=5?2:0])
+  assert(r.players.slice(4).every(b=>b.late===0))
+  r.zone=zone(r);snapshot(r)
+  for(const a of [p,q,x,y]){
+   const report=frames[a.id].report
+   if(i<5)assert.equal(report.late,undefined)
+   else{
+    assert.equal(report.late,a.late)
+    assert.equal(report.bonus,a.bonus)
+    assert.equal(report.contributed,a.jobs>0||a.frags>=2)
+    const ui=render(r,a.id,false,report)
+    assert.equal(ui.expDraft.includes('个人加成 +'+granted),!!a.bonus)
+    if(i===7)assert(ui.expStatus.includes('准备结算'))
+   }
+  }
+  r.time=(i+1)*R.seconds;runTick(r,dt)
+ }
+ assert.equal(paid,12)
+ startRun(r);assert(r.players.every(p=>p.late===0&&p.bonus===0))
+ for(let i=0;i<8;i++){
+  r.time=i*R.seconds+R.draft;runTick(r,dt)
+  r.players[0].jobs=1
+  r.ex.legs=i===6?1:2;r.ex.awake=i===6
+  r.time=(i+1)*R.seconds;runTick(r,dt)
+ }
+ assert.equal(r.players[0].late,0)
 }
 assert.equal(matchSeconds,1320)
 console.log(arenaName,'PASS drafts, phases, vertical objectives, interruptions, recovery, no-loot equipment, HUD labels and score limits')

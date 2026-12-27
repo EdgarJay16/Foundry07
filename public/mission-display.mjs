@@ -24,8 +24,9 @@ function eventTag(e,L){
 }
 function prompt(m,p,L){
  const e=m.zone.ex,mine=p.id===e.owner,who=id=>escape(m.players[id]?.name)
+ const bonus=coop&&R.late[e.i]
  if(e.phase===0)return [L('备战','Draft'),site(e.site,L),L(...R.events[e.event]),eventTag(e,L)]
- if(e.phase===2)return [L('战报','Results'),coop?L('断电行动','Blackout'):L('密函争夺','Dispatch'),'',L('下一轮自动部署','Automatic deployment')]
+ if(e.phase===2)return [L('战报','Results'),coop?L('断电行动','Blackout'):L('密函争夺','Dispatch'),'',e.next?L('下一轮自动部署','Automatic deployment'):L('准备结算','Final results')]
  let verb='',note='',target=site(e.site,L)
  if(coop){
   if(e.rest){verb=L('整备','Regroup');note=e.rest+'s'}
@@ -46,7 +47,8 @@ function prompt(m,p,L){
  const tip=coop?e.legs<R.circuits?L('电路 ','Circuits ')+e.legs+'/'+R.circuits:e.legs===R.circuits?L('加赛　全队增伤','Bonus · Team boost'):L('增压 +','Boost +')+e.boost*2.5+'%':
   L('本轮 ','Round ')+e.live[p.id]+'　/　'+L('最高 ','Best ')+Math.max(...e.live)
  if(!p.hp)return [L('重返 ','Return ')+e.down[p.id]+'s',target,verb,tip]
- const pass=mine&&e.pass!==undefined?'<b>F　'+(coop?L('交接 / 放下','Pass / Drop'):L('放下诱敌','Drop decoy'))+'</b>':eventTag(e,L)
+ const personal=bonus?L('额外 +','Bonus +')+bonus+' '+L('币','cr')+' '+(!m.report?.contributed?L('得任务分或淘汰 2 人','Task or 2 kills'):e.legs<R.circuits?L('等待复电','Restore power'):'✓'):''
+ const pass=mine&&e.pass!==undefined?'<b>F　'+(coop?L('交接 / 放下','Pass / Drop'):L('放下诱敌','Drop decoy'))+'</b>':personal||eventTag(e,L)
  return [verb,target,note,tip+'　·　'+pass]
 }
 function plan(m,L){
@@ -58,6 +60,7 @@ let lastDeal='',condenseAt=0
 function draft(m,L,accent){
  const e=m.zone.ex,id=m.id,deck=e.cards[id],hand=e.hands?.[id]
  const {gun,swapped,waiting}=draftModel(m)
+ const reward=coop&&R.late[e.i]?'<div class="dealLink">'+L('本轮复电且个人获得任务分或淘汰 2 人　额外 +','Restore power + earn task points or get 2 kills　+')+R.late[e.i]+L(' 铸币',' credits')+'</div>':''
  if(deck.length!==e.i){
   const signature=[m.round,m.seed,id,e.i].join('/'),now=performance.now()
   if(signature!==lastDeal){lastDeal=signature;condenseAt=now+1500}
@@ -91,7 +94,7 @@ function draft(m,L,accent){
       (redraw?'<kbd>0</kbd>':'↻')+L('换一张','Reroll')+'</button>':
      '<div class="spent">'+(swapped===i?'↻ '+L('已重抽','Redrawn'):'')+'</div>')+
    '</article>'
-  }).join('')+'</div><footer>'+plan(m,L)+'</footer></section>'
+  }).join('')+'</div><footer>'+plan(m,L)+'</footer>'+reward+'</section>'
 }
 function report(m,L,accent){
  const e=m.zone.ex,id=m.id,award=e.awards?.[id]||0
@@ -100,8 +103,10 @@ function report(m,L,accent){
  const data=coop?L('交付熔芯 ','Cores ')+e.legs+'　·　'+L('累计复电 ','Restored ')+e.secured+'/'+R.win:
   L('行动分 ','Round points ')+e.live[id]+'　·　'+L('奖章 +','Medals +')+award
  const follow=e.next?e.next.map((x,i)=>'<span><b>'+marker(i+1)+'</b>'+site(x,L,true)+'</span>').join('<i>›</i>'):''
+ const gain=coop&&m.report?.bonus
+ const extra=gain?'<div class="dealLink">'+L('个人加成 +','Personal bonus +')+gain+L(' 铸币',' credits')+'　+'+(gain*2.5)+' XP</div>':''
  return '<section class="dealResult '+accent+'"><header>'+L('第 ','Round ')+marker(e.i+1)+L(' 轮','')+'<time></time></header>'+
-  '<strong>'+title+'</strong><div>'+data+'</div>'+
+  '<strong>'+title+'</strong><div>'+data+'</div>'+extra+
   (follow?'<footer>'+L('下一轮','Next')+follow+'</footer>':'')+'</section>'
 }
 export function drawExpedition(L,html,time,m,me){

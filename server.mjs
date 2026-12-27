@@ -496,6 +496,24 @@ function cover(r,p,q){
 function manageKit(r,p,threat){
  if(p.load||p.heal||p.input.fire||p.cd>0||p.search)return
  const t=r.time
+ // Station duelists exploit the first opening after a confirmed close
+ // hit. The target must be perceived normally. Never interrupt a bow draw.
+ if(expedition&&!coop&&p.aug?.families[5]&&t>p.switchAfter){
+  const main=p.rack[0],side=quickSlots(p)[2]
+  if(main>=0&&main!==bowId&&side>=0&&isSidearm(side)){
+   const recent=threat&&p.aug.target===threat.id&&t-p.aug.hit<=2.35
+   const close=recent&&distance(p,threat)<14
+   const low=p.mags[main]<=Math.max(2,Math.floor(.33*capacity(p,main)))
+   const link=p.aug.families[5]>=2||p.aug.set[33]||p.aug.set[35]
+   if(p.weapon===main&&close&&p.mags[side]&&(low||link&&p.aug.chain>=2)){
+    equip(p,side);p.switchAfter=t+1.1;return
+   }
+   if(p.weapon===side&&(p.mags[main]||!threat&&p.ammo[main])&&
+      (!threat||distance(p,threat)>15||p.mags[side]<=2||link&&recent)){
+    equip(p,main);p.switchAfter=t+1.85;return
+   }
+  }
+ }
  const usable=primaries.filter(i=>has(p,i)&&p.mags[i]+p.ammo[i]>0)
  if(threat&&usable.length>1&&t>p.switchAfter){
   const d=distance(p,threat)
@@ -849,6 +867,11 @@ function snapshot(r){
  for(let p of r.players)if(p.ws?.readyState===1&&p.ws.bufferedAmount<49152){
   const kit={id:p.id,climb:p.climb,mags:p.mags,ammo:p.ammo,bag:p.bag,wraps:p.wraps,plates:p.plates,heavyPlates:p.heavyPlates,mods:p.mods,med:p.med,armor:p.armor,owned:p.owned,rack:p.rack,search:p.search,cd:p.cd,heat:p.heat,moveCone:quant(p.moveCone),report:{items:p.nGrab,shots:p.shot,hits:p.hits,damage:p.damage},seq:p.seq,vx:quant(p.vx),vz:quant(p.vz),vy:p.vy}
   if(expedition&&p.hp&&p.aug?.until>r.time)kit.report.cue=p.aug.cue
+  if(coop&&r.ex?.i>=5){
+   kit.report.late=p.late
+   kit.report.bonus=p.bonus
+   kit.report.contributed=p.jobs>0||p.frags>=2
+  }
   if(train&&r.phase==='end'){
    const a=r.totals[p.id]
    kit.report={items:a.nGrab||0,shots:a.shot||0,hits:a.hits||0,damage:a.damage||0}

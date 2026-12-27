@@ -69,5 +69,10 @@ export function estimateReward(valid,human,won,round){
   value=school?10+Math.floor(time/8)+7*kills+(won?8:0):
    12+Math.floor(time/10)+5*kills+(won?10:0)
  }
- return {xp:Math.round(value*2.5*scale),coins:Math.round(value*scale)}
+ // The three personal finale bonuses are flat additions after scaling.
+ // Old receipts lack the field. Invalid, abandoned or rate-limited series
+ // never receive a bonus, even if a stage was completed before leaving.
+ const late=valid&&round?.arena==='tide'&&Number.isInteger(round.late)&&
+  round.late>0&&round.late<=12&&round.late%2===0?round.late:0
+ return {xp:Math.round(value*2.5*scale)+late*2.5,coins:Math.round(value*scale)+late}
 }

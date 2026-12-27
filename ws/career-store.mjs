@@ -211,7 +211,7 @@ export function openStore(directory){
     if(one('SELECT 1 FROM record WHERE who=? AND series=?',id,series))continue
     const recent=one('SELECT COUNT(*) n FROM record WHERE who=? AND at>? AND xp>0',id,at-60000).n
     const {xp,coins}=estimateReward(e.valid&&recent<3,human,e.win,
-     e.survival==null?null:{arena,survival:e.survival,kills:e.kills,target:e.target})
+     e.survival==null?null:{arena,survival:e.survival,kills:e.kills,target:e.target,late:e.late})
     run('INSERT INTO record VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',id,series,arena,at,e.kills,e.deaths,e.pvpKills,e.pvpDeaths,e.aiDeaths,+e.win,+human,xp,coins)
     run('UPDATE operators SET xp=xp+?,coins=coins+? WHERE id=?',xp,coins,id)
     result.push({id,xp,coins})

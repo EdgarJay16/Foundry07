@@ -42,6 +42,7 @@
 #expHUD .dealColumns .perk{align-content:start;flex:1;column-gap:.62em;padding-bottom:.5em}
 #expHUD .perk small,#expHUD .perk .dealLink{grid-column:1/-1;justify-self:start;font-size:.94em}
 #expHUD .dealLink{color:var(--tone,var(--ex));min-height:1.28em}
+#expHUD .dealHand>.dealLink{margin-top:.52em;text-align:center;font-size:.93em}
 #expHUD .dealColumns .redraw,#expHUD .dealColumns .spent{display:flex;align-items:center;justify-content:center;gap:.65em;height:2.55em;padding:0;color:#d1dee5;background:#0e1c2ab0;font-size:.88em}
 #expHUD .redraw kbd{font-size:.96em;padding:.05em .4em}
 #expHUD .dealColumns .spent{color:var(--tone)}

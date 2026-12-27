@@ -22,6 +22,14 @@ assert.equal(pay('foundry',420,11,true),119)
 assert.equal(pay('school',8,1),18)
 assert.equal(pay('school',999,9,true),69)
 assert.deepEqual(estimateReward(false,true,true,{arena:'train',target:30}),{xp:0,coins:0})
+for(const human of [true,false]){
+ const grant=(late,valid=true,arena='tide')=>estimateReward(valid,human,true,{arena,survival:920,kills:10,late})
+ const base=grant(0)
+ for(const n of [2,4,6,8,10,12])assert.deepEqual(grant(n),{coins:base.coins+n,xp:base.xp+2.5*n})
+ for(const n of [undefined,1,-2,14,'2',Infinity,null])assert.deepEqual(grant(n),base)
+ assert.deepEqual(grant(12,false),{coins:0,xp:0})
+ assert.deepEqual(grant(12,true,'relay'),grant(0,true,'relay'))
+}
 for(const [target,amount] of [[1,12],[10,84],[30,210]]){
  assert.equal(pay('train',5,0,false,target),amount)
  assert.equal(pay('train',555,30,true,target),amount)
@@ -38,6 +46,28 @@ for(const [target,amount] of [[1,12],[10,84],[30,210]]){
 
 const directory=mkdtempSync(join(tmpdir(),'f07-career-'))
 const pass=randomBytes(18).toString('hex')
+{
+ const file=join(directory,'finale')
+ const a={id:0,account:1,place:1,ws:true,survival:600,late:12}
+ const b={id:1,account:2,place:1,ws:true,survival:600,late:0}
+ const series={players:[a,b],winner:0}
+ const db=openStore(file)
+ for(const [id,name] of [[1,'red'],[2,'blue']])assert.equal(db.api({op:'register',input:{name,pass}}).uid,id)
+ for(const abandoned of [false,true]){
+  beginSeries(series)
+  for(const actor of [a,b])recordActivity(series,actor,{x:1,z:0},10)
+  finishSeries(series,'tide',{settle:m=>{
+   const rows=db.settle(m)
+   assert.deepEqual(db.settle(m),[])
+   if(abandoned)assert(rows.every(r=>!r.coins&&!r.xp))
+   else{
+    assert.equal(rows[0].coins-rows[1].coins,12)
+    assert.equal(rows[0].xp-rows[1].xp,30)
+   }
+  }},abandoned)
+ }
+ db.close()
+}
 const local=join(directory,'unit')
 let store=openStore(local)
 const api=(op,input={},id=1)=>store.api({op,input,id})
