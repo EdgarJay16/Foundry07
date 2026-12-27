@@ -40,7 +40,7 @@ const a=freshLoadout()
 assert.equal(a.owned.length,guns.length);assert(a.owned.every((v,i)=>v===(i===3)));assert(!a.ammo.some(Boolean))
 assert(a.mags.every((v,i)=>v===(i===3?1:0)))
 assert.deepEqual([[0,0],[0,-24],[46,0],[0,31],[-30,0],[8,-6]].map(([x,y])=>sector(x,y)),[-1,0,3,1,2,-1])
-assert.deepEqual(suppliesKit.map(k=>k.duration),[4.8,2.24,2,3.2])
+assert.deepEqual(suppliesKit.map(k=>k.duration),[4,2,2,6])
 for(const item of suppliesKit){
  const p={...freshLoadout(),hp:21,armor:0}
  assert.equal(beginUse(p,item),'missing')

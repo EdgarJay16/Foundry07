@@ -10,6 +10,7 @@ import {retireRange,sharedDevice,trackSceneDraws} from './render.mjs'
 import {meleeId,selectMelee} from './melee.mjs'
 import {presentationMeter} from './performance.mjs'
 import {normalizeLook} from './outfit.mjs'
+import {compoundBow} from './bow.mjs'
 import {readPref} from './player-settings.mjs'
 import {StaticMaps} from './map-bindings.mjs'
 
@@ -275,6 +276,15 @@ async function build(canvas,report){
  function specimen(id,skin=0){
   const key=id===3?`blade-${skin}`:id
   if(specimens.has(key))return specimens.get(key)
+  if(id===12&&!loaderModels.has(id)){
+   const bow=compoundBow()
+   bow.traverse(o=>{
+    if(!o.isMesh)return
+    own.add(o.geometry);own.add(o.material)
+    if(o.material.map)own.add(o.material.map)
+   })
+   loaderModels.set(id,bow)
+  }
   if(!loaderModels.has(id)){
    if(!downloads.has(id)&&gunFiles[id]&&performance.now()>=(failures.get(id)??0)){
     failures.delete(id)

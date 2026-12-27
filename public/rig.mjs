@@ -8,6 +8,7 @@ import {aidMotion} from './aid-motion.mjs'
 import {canopy} from './canopy.mjs'
 import {mounts,walnut} from './furniture.mjs'
 import * as T from 'three/webgpu'
+import {bowAction} from './bow.mjs'
 import {clone} from './vendor/SkeletonUtils.js'
 import {clamp,floor,distance,guns,trace,dir,eyePoint} from './world.mjs'
 import {normalizeLook,dyes,lenses,piping} from './outfit.mjs'
@@ -224,6 +225,7 @@ export function prepareMaterials(models,textures){
  })
 }
 function equip(g){
+ if(g.name==='F07_Compound')return bowAction(g)
  let mag=g.getObjectByName('F07_Magazine'),bolt=g.getObjectByName('F07_Bolt')
  const origin=mag?.position.clone()
  const drum=g.getObjectByName('F07_Drum')
@@ -525,6 +527,15 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
   p.x+=.047*Math.sin(motion.cycle*Math.PI)
   rotate.slerp(grasp,motion.cycle)
  }
+ if(id===12){
+  if(left){
+   p.set(-.079,-.084,.004)
+   rotate=turn(.239,-.146,-.87)
+  }else{
+   p.set(.117+.057*motion.fetch,-.048-.168*motion.fetch,motion.nock+.071)
+   rotate=turn(.09+.4*motion.fetch,.08,-.13)
+  }
+ }
  const guard=left&&id===3&&motion.hand
  const grip=!left&&id===3&&(fp||!motion.hand.show)?motion.hand:null
  const dest=grip?grip.wrist:guard?guard.position.clone():gun.localToWorld(p)
@@ -581,7 +592,7 @@ export function firstPerson(scene,asset,weapons,kit){
   const d=trace(eye.x,eye.y,eye.z,...aim,1.08)
   tuck+=(clamp((.84-d)*2,0,1)*(1-ads)-tuck)*(1-Math.exp(-dt*19))
   const lower=state.swap||0
-  motion.touch=p?0:inspect.touch
+  motion.touch=id===12||p?0:inspect.touch
   motion.glance=id===2||id===11?inspect.amount*(1-motion.touch):0
   if(id===3){
    const skin=meleeId(state.melee??state.loc.melee)
@@ -685,13 +696,15 @@ function operatorArms(model){
    }
   }
  }
- function neutral(){
+ function neutral(breath){
   active=true
   for(const side of sides){
    const {anchor,hand,s,up,down,palm}=parts[side]
    const a=anchor()
-   const b=a.clone().add(V(.093*s,-.295,.013))
-   const c=b.clone().add(V(.037*s,-.239,-.136))
+   // Let the forearms fall in towards the belt, with the forearm
+   // rotating out a little as the chest fills. Keep segment lengths.
+   const b=a.clone().add(V((.077+breath*.003)*s,-.3,.013).setLength(.31))
+   const c=b.clone().add(V(.018*s,-.238,-.132-.008*breath).setLength(.2775))
    up(a,b,true);down(b,c,true);place(hand,c,palm)
   }
  }
@@ -784,7 +797,7 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
  const hand=offhand()
  let back=false
  scene.add(root)
- let gait=0,shot=0,fall=0,dead=false,travel=0,last=null
+ let gait=0,shot=0,fall=0,dead=false,travel=0,last=null,drive=0,loadShift=0
  let impact=null,age=0,body=null
  const response=new WeaponRecoil(()=>shotSide)
  let shotSide=.5
@@ -804,7 +817,7 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   if(response.weapon!==-1)response.reset()
   model.arms.release();aid?.clear()
   if(model.contact)model.contact.visible=false
-  shot=landing=turnLag=gait=descent=compression=0
+  shot=landing=turnLag=gait=descent=compression=drive=loadShift=0
   elapsed=10
  }
  function update(state,dt,t,culled=false){
@@ -871,6 +884,11 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   travel=q.travel??travel+dt*pace*5
   let theta=travel*2.56,footfall=Math.sin(theta),stride=gait
   const airborne=flying||Math.abs(q.vy||0)>.55
+  // Filter the run transition separately from the step cycle. The vest
+  // follows the shoulders with a short, damped delay as weight transfers.
+  const runGoal=airborne||q.ads||q.load||q.heal?0:smooth(.69,.97,q.speed||0)
+  drive+=(runGoal-drive)*(1-Math.exp(-dt*9))
+  loadShift+=(Math.sin(theta-.22)*stride-loadShift)*(1-Math.exp(-dt*11))
   const recoil=shot
   shot*=Math.exp(-dt*13)
   const pushX=injury*(force?.x||0),pushZ=injury*(force?.z||0)
@@ -902,22 +920,23 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   const peek=bank
   const studio=!!state.portrait||!!q.fitting
   const ready=studio&&q.readyPose&&!q.fitting
+  const breath=studio?Math.sin(t*1.73)+.2*Math.sin(t*3.46):0
   const balance=ready?Math.sin(t*.763):0
   const hips=V(.128*peek+.029*footfall*stride+.026*pushX,.9+bob-sink,
    .026*pushZ+.031*crouch-.072*angle)
   if(ready)hips.set(.012+.007*balance,.879+.002*Math.cos(t*1.51),.021+.004*balance)
-  else if(studio)hips.set(.012,.902,-.002)
+  else if(studio)hips.set(.012+.003*breath,.902,-.002+.002*breath)
   bones.Hips.position.copy(bones.Hips.parent.worldToLocal(root.localToWorld(hips)))
   const lag=turnLag
   model.bend('Hips',ready?turn(-.049,-.064,.014+.009*balance):studio?turn(.009,-.025,.009):turn(.036*stride,lag-.069*footfall*stride,-.042*peek-.035*pushX))
-  bones.Spine.rotateZ(-.237*peek-.054*pushX)
+  bones.Spine.rotateZ(-.237*peek-.054*pushX+.017*loadShift+.004*breath)
   bones.Spine.rotateX(angle*.145-.046*stride-.142*crouch+.061*pushZ)
   // The bind axes of Neck and Head lean by different amounts. Applying local
   // yaw after roll used to compound across both links, steering the eyes away
   // from the barrel in a low lean. Solve a bounded sight pose in body space,
   // then convert each link through its actual parent and the GLB bind basis.
   const carry=q.fitting?.022:ready?.124+.016*balance:.131
-  const chest=turn(angle*.547-.079*stride-.13*crouch+pushZ*.143-(ready?.081+.012*Math.sin(t*1.56):0),
+  const chest=turn(angle*.547-.069*stride-.044*drive-.13*crouch+pushZ*.143-(ready?.081:0)-.011*breath,
    carry+.05*footfall*stride+.41*lag+.113*shock*(force?.twist||0),
    -.408*peek-.019*stride-.149*pushX)
   chest.multiply(rest.Chest.local.clone().invert().multiply(authored[1]))
@@ -941,9 +960,12 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   model.orient('Chest',root.quaternion.clone().multiply(chest))
   model.orient('Neck',root.quaternion.clone().multiply(collar))
   model.orient('Head',root.quaternion.clone().multiply(view))
-  bones.Harness.rotateX(.056*Math.cos(theta*2-.42)*stride)
+  bones.Harness.rotateX(.047*Math.cos(theta*2-.42)*stride-.031*drive+.006*breath)
+  bones.Harness.rotateZ(-.023*loadShift)
   for(let side of sides){
-   let s=side==='L'?-1:1,u=s*Math.sin(theta),raise=airborne?.154:.131*Math.max(0,-Math.cos(theta)*s)*stride
+   const s=side==='L'?-1:1,u=s*footfall
+   const swing=Math.max(0,-Math.cos(theta)*s)
+   const raise=airborne?.154:(.112+.042*drive-.025*crouch)*swing*stride
    if(studio){
     // The showroom lives in the near camera's coordinates. Querying the map
     // floor here used to lift both boots by 22 cm at some camera depths.
@@ -956,12 +978,15 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
    // Foot travelling opposite the actual displacement is in its support
    // phase. Lateral steps widen the stance and retain toe clearance.
    const across=q.lateral||0,forward=q.forward??1,wide=Math.abs(across)
-   let p=V(s*(.143+(.032+wide*.051)*stride+.05*crouch)-u*.128*stride*across,
-    .109+raise,.015+u*.302*stride*forward+.13*s*(1-stride)+.062*s*wide*stride)
+   // Flatten the stance part of the sine to keep the sole planted
+   // longer, returning to the original footprint at full extension.
+   const step=u*(1+.22*(1-u*u))
+   let p=V(s*(.143+(.032+wide*.051)*stride+.05*crouch)-step*.128*stride*across,
+    .109+raise,.015+step*.302*stride*forward+.13*s*(1-stride)+.062*s*wide*stride)
    const world=root.localToWorld(p)
    if(!airborne)world.y+=clamp(floor(world.x,world.z,q.y+.01)-q.y,-.164,.22)
    const pole=root.localToWorld(V(s*(.173+.092*crouch),.49,-.57))
-   const pitch=(-u*.19*stride*forward+.21*raise)*smooth(0,.062,raise)
+   const pitch=airborne?-.18+.125*s:(-u*(.19+.094*drive)*stride*forward-.054*swing)*smooth(0,.062,raise)
    const rot=root.quaternion.clone().multiply(turn(pitch,-.087*s-.152*across*stride))
    model.chain(['Thigh'+side,'Calf'+side,'Boot'+side],world,pole,rot)
   }
@@ -970,7 +995,7 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   if(next!==held){if(held)root.remove(held);held=next;if(held)root.add(held)}
   if(q.drop||q.fitting)aid?.clear()
   if(q.fitting){
-   model.arms.neutral()
+   model.arms.neutral(breath)
    return
   }
   if(q.drop){
@@ -987,7 +1012,8 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   let progress=q.load&&guns[id]?.load?clamp(1-q.load/reloadTime(id,q.bits),0,1):0
   response.equip(id);response.advance(dt)
   const kick=response.history.length?response.pose(q.ads?1:0):null
-  const sprint=!q.ads&&!q.load&&q.speed>.82?stride*(1-recoil):0
+  // Carry pitch and elbows ease with the same acceleration as the feet.
+  const sprint=drive*stride*(1-recoil)
   let lower=Math.sin(Math.PI*progress),tilt=angle+(kick?kick.pitch*.83:0)-.337*lower-.187*(q.ads?0:stride)-.102*sprint
   gun.position.copy(gunPivot)
   gun.position.y+=bob+(q.ads?.087:0)+.205*Math.sin(tilt)-lower*.118-sink+.027*pushZ

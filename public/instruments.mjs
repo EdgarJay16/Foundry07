@@ -1,4 +1,4 @@
-import {train,school,campus,levelOf,floorGuide} from './arena.mjs'
+import {expedition,coop,train,school,campus,levelOf,floorGuide} from './arena.mjs'
 import {lootFor} from './distribution.mjs'
 import {part,gunFor,quickSlots} from './loadout.mjs'
 import {blocks,towers,clamp,stairs,cars,halfWidth as X,halfDepth as Z} from './world.mjs'
@@ -27,6 +27,7 @@ const meleeMarks=[
  'M8 12 33 8l-1-4 2-1 1-1 2 1 1-2 3-.5 2 2 1 10-1 2-3 1-2-1-2 1-2-1-.5-3-25 4z'
 ]
 export function icon(i,melee=0){
+ if(i===12)return '<svg viewBox="0 0 128 36" aria-hidden="true" fill="none" stroke="currentColor"><path stroke-width="2" d="M12 33h104L12 22l104 11M12 33l104-11"/><g stroke-width="3"><path d="M12 26L34 5l19 9h22l19-9 22 21M26 14h76"/><circle cx="12" cy="26" r="7"/><circle cx="116" cy="26" r="7"/></g></svg>'
  const skin=i===3&&meleeMarks[melee]
  const frame=skin?'0 0 64 18':'0 0 128 36'
  return '<svg viewBox="'+frame+'" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+(skin||silhouettes[i])+'"/></svg>'
@@ -81,7 +82,7 @@ export function instruments(L){
  let g=bg.getContext('2d')
  g.scale(5,5);g.translate(X,Z)
  g.fillStyle='#18232b';g.fillRect(-X,-Z,2*X,2*Z)
- g.fillStyle='#334048';g.fillRect(-60,-25,120,50)
+ g.fillStyle='#334048';if(!expedition)g.fillRect(-60,-25,120,50)
  for(const b of blocks)if(b.tag==='shopRoof')g.fillRect(b.l,b.n,b.w,b.d)
  // Rail beds, loading lanes, overhead passages and the service tunnel share
  // coordinates with the movement and collision data.
@@ -122,8 +123,10 @@ export function instruments(L){
   g.fillStyle='#617783';g.fillRect(b.l,b.n,b.w,b.d)
   for(const x of [b.l,b.r])line(x,b.n,x,b.s,'#d0d8db',.32)
  }
+ if(!expedition){
  line(38,-55,38,55,'#0d192494',5.2)
  g.setLineDash([1.7,1.1]);line(38,-55,38,55,'#b0d3e1',.56);g.setLineDash([])
+ }
  for(const s of stairs){
   g.save();g.translate(s.x,s.z);g.scale(1,s.dir)
   g.fillStyle=s.y<0?'#487588':'#776b50'
@@ -171,7 +174,7 @@ export function instruments(L){
    }
   }
   ctx.restore()
-  if(full&&!school&&!train){
+  if(full&&!school&&!train&&!expedition){
    ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=1.3;ctx.strokeStyle='#0e1720e8'
    for(const [x,y,cn,en,small] of [[0,-88,'冷却塔区','COOLING TOWERS'],[0,0,'铸造车间','FOUNDRY'],[0,69,'铁路货场','RAIL YARD'],[-127,-5,'散料码头','ORE QUAY'],[127,-5,'精炼塔区','REFINERY'],[-88,16,'机修间','REPAIR SHOP',1],[89,16,'装配间','ASSEMBLY',1],[-22,-34,'屋顶连桥','SKYBRIDGE',1],[38,38,'地下管廊','PIPE GALLERY',1]]){
     let label=L(cn,en)
@@ -185,6 +188,10 @@ export function instruments(L){
    for(let k=0;k<=2;k++)ctx.fillRect(5-X+10*k,93.9,.37,2)
    ctx.strokeText('20 m',15-X,91);ctx.fillText('20 m',15-X,91);ctx.restore()
    ctx.restore()
+  }
+  if(zone.ex){
+   ctx.fillStyle='#ffb54848';ctx.beginPath();ctx.arc(zone.next.x,zone.next.z,zone.next.r,0,tau);ctx.fill()
+   if(coop)for(const q of snapshot.players)if(q.id<4&&q.hp&&q.id!==p.id)point(q.x,q.z,10/scale,'#65ffda')
   }
   // Mark recoverable gear within hearing distance. Never reveal player positions.
   const loot=lootFor(snapshot.seed)

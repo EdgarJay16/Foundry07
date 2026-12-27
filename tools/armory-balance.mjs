@@ -24,7 +24,7 @@ assert.deepEqual(quickSlots(ready),[10,9,2,3])
 give(ready,15)
 assert.deepEqual(quickSlots(JSON.parse(JSON.stringify(ready))),[10,9,2,3])
 assert(!part(24)&&!part(25))
-assert.equal(guns.length,12)
+assert.equal(guns.length,13)
 assert(!supplies(ready,{t:26}),'R-6 must compete with P-12 for one sidearm slot')
 ready.weapon=2
 give(ready,8);give(ready,13)
@@ -65,7 +65,8 @@ for(let i of firearms){
   if(allowed)assert(mask(p,i)&a.bit)
   assert(p.mags[i]<=magazine(i,mask(p,i)))
   assert.equal(p.mags[i]+p.ammo[i],ammo)
-  assert([recoil,sightRate,reloadTime,magazine].every(f=>f(i,mask(p,i))>0))
+  assert([recoil,sightRate,magazine].every(f=>f(i,mask(p,i))>0))
+  assert(i===12?reloadTime(i,mask(p,i))===0:reloadTime(i,mask(p,i))>0)
   checks++
  }
  const pack=fallen(p),other=fresh()
@@ -79,7 +80,7 @@ for(let i of firearms){
  for(const a of attachments){
   assert.equal(+!!(mask(other,i)&a.bit)+other.bag.filter(t=>t===a.id).length,1)
  }
- assert.equal(other.ammo[i]+pack.contents.rounds[i],ammo)
+ assert.equal(other.ammo[i]+other.mags[i]+pack.contents.rounds[i],ammo)
  const drop=discard(other,'weapon',i)
  assert(drop&&!has(other,i)&&drop.contents.gun===i)
 }

@@ -20,7 +20,7 @@ export function accepts(obj){
  if(!obj||typeof obj!=='object'||Array.isArray(obj)||!Object.hasOwn(obj,'kind')||typeof obj.kind!=='string'||!Object.hasOwn(formats,obj.kind))return false
  // Keep older opt-in records readable. An extended payload must include
  // the complete group and cannot add arbitrary fields.
- const scene={map:['foundry','school','train'],path:['full','lite','rescue']}
+ const scene={map:['foundry','school','train','tide','relay'],path:['full','lite','rescue']}
  const extra=obj.kind==='perf'?{...scene,rtt95:9999,loopMax:30000,slowSeconds:121}:scene
  const spec=Object.hasOwn(obj,'map')?{...formats[obj.kind],...extra}:formats[obj.kind]
  if(Object.keys(obj).length!==Object.keys(spec).length)return false

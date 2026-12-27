@@ -1,5 +1,6 @@
+import {bowIcon} from './fittings.mjs'
 import {guns} from './world.mjs'
-import {arenaName,campus,train} from './arena.mjs'
+import {arenaName,campus,train,expedition,coop} from './arena.mjs'
 import {maps,duelTarget} from './operations.mjs'
 import {trainBriefings} from './train.mjs'
 const foundrySectors=[
@@ -15,6 +16,7 @@ const foundrySectors=[
 // Overview uses the existing menu camera. Point numbers remain stable for the
 // hotkeys, while the overview stays outside the numbered list.
 function overview(L){
+ if(expedition)return [L(...maps[arenaName][3]),L('持枪部署，阵亡后保留装备重返。每轮有 25 秒三选一，超时领取第一项强化。','Deploy armed. Return with your kit after death. Choose within 25 seconds or receive the first upgrade.'),coop?L('真人守点充能。修复后再守内圈 20 秒，全队获补给，伤害提升 2.5%，可叠加。','Players charge the site. Hold the inner ring for another 20s for supplies and +2.5% team damage.'):L('占点每秒 +1，淘汰 +3。平分比较淘汰，再比阵亡次数。','+1 per second on point and +3 per kill. Ties favor kills, then fewer deaths.')]
  const goal=duelTarget()
  if(train)return [
   L('跨海列车正在驶向朝阳。车厢内货箱密集，车顶视野开阔，黄边阶梯让两条路线随时交汇。','Race across the bridge at sunrise. Yellow stairs connect the tight cargo aisles to the exposed roof.'),
@@ -29,7 +31,7 @@ function overview(L){
   L('可选地面出发或空降。落地只有近战武器，先找枪和弹药，再沿掩体转移。','Choose a ground start or an air drop. You start with a melee weapon. Find a gun and ammo before moving out.'),
   L('安全区随机收缩三次。跟随白圈提前转移，最后一名幸存者获胜。','The zone shrinks three times. Move toward the next safe area early. Last survivor wins.')]
 }
-const order=[4,9,0,6,1,8,7,5,10,2,11,3]
+const order=[4,9,0,6,1,8,7,5,10,2,11,12,3]
 export function briefing(L,weaponLabel){
  let sectors=foundrySectors
  const nav=document.createElement('nav')
@@ -53,7 +55,15 @@ export function briefing(L,weaponLabel){
  function screen(name,show){
   if(name==='field'&&here!==name){
    sector=-1
-   const sites=train?trainBriefings:campus?.campusBriefings
+   const sites=expedition?(coop?[
+    ['涡轮大厅','Turbine hall','借机组切断交叉火力，保护中央控制点。','Break crossfire with the turbine housings.'],
+    ['西闸','West locks','登上检修平台压制两侧入口。','Cover the lock entrances from the service platform.'],
+    ['南船坞','South docks','货柜掩护的侧道可以避开中厅。','Flank through cargo lanes to bypass the nave.']
+   ]:[
+    ['摩天轮','Sky Wheel','利用轮架与售票亭切断视线，抢占中心。','Cut sightlines at the wheel supports and ticket stalls.'],
+    ['旋木广场','Carousel','沿旋转木马外沿进入北侧据点，留意东侧高台。','Flank the carousel. Watch the terrace to the east.'],
+    ['糖果街看台','Candy stands','高台能看清两条进场路线。','Watch the two approaches from above.']
+   ]):train?trainBriefings:campus?.campusBriefings
    sectors=sites?sites.map(([cn,en,a,b],i)=>({view:i+1,label:[cn,en],desc:[a,b]})):foundrySectors
   }
   here=name;go=show
@@ -67,8 +77,8 @@ export function briefing(L,weaponLabel){
   stage.innerHTML='<div class="spin" tabindex="0" role="slider" aria-label="'+L('旋转武器','Rotate weapon')+'" aria-valuemin="0" aria-valuemax="360" aria-valuenow="'+degrees()+'"><span role="status">↔　'+L('拖动查看','Drag to inspect')+'　 /　 '+L('双击复位','Double click to reset')+'</span></div>'
   const list=(arr,labels)=>'<div class="armStats">'+arr.map((v,j)=>'<div><small>'+L(...labels[j])+'</small><strong>'+v+'</strong></div>').join('')+'</div>'
   return '<div class="lineTitle">'+L('武器库','Armory')+'　 /　 '+n(weapon)+'　—　'+order.length+'</div><h2 class="gunTitle">'+g.name+'</h2><div class="category">'+weaponLabel(order[weapon])+'</div>'+
-   list([strike,g.range+' m',order[weapon]===3?'—':g.mag,order[weapon]===3?'—':g.load+' s'],[['基础伤害','Damage'],['有效射程','Range'],['弹匣容量','Magazine'],['换弹时间','Reload']])+
-   '<div class="armList" style="--armKit:url(&quot;'+(globalThis.f07Asset?.('rack.png')||'assets/rack.png')+'&quot;)">'+order.map((id,i)=>'<button data-item="'+i+'" aria-pressed="'+(i===weapon)+'" class="'+(i===weapon?'active':'')+'"><i aria-hidden="true" style="--row:'+id+'"></i><b>'+guns[id].name+'</b><small>'+weaponLabel(id)+'</small></button>').join('')+action('home',L('返回大厅','Back to play'))+'</div><p class="disclaimer">'+L('仅供检视。进入战区后搜寻枪械。','Preview only. Find firearms in the field.')+'</p>'
+   list([strike,g.range+' m',order[weapon]===3?'—':g.mag,g.arrowSpeed?g.arrowSpeed+' m/s':order[weapon]===3?'—':g.load+' s'],[['基础伤害','Damage'],['有效射程','Range'],g.arrowSpeed?['箭袋容量','Quiver']:['弹匣容量','Magazine'],g.arrowSpeed?['箭速','Arrow speed']:['换弹时间','Reload']])+
+   '<div class="armList" style="--armKit:url(&quot;'+(globalThis.f07Asset?.('rack.png')||'assets/rack.png')+'&quot;)">'+order.map((id,i)=>'<button data-item="'+i+'" aria-pressed="'+(i===weapon)+'" class="'+(i===weapon?'active':'')+'">'+(id===12?bowIcon():'<i aria-hidden="true" style="--row:'+id+'"></i>')+'<b>'+guns[id].name+'</b><small>'+weaponLabel(id)+'</small></button>').join('')+action('home',L('返回大厅','Back to play'))+'</div><p class="disclaimer">'+L('仅供检视。进入战区后搜寻枪械。','Preview only. Find firearms in the field.')+'</p>'
  }
  function select(index){
   if(index===sector)return

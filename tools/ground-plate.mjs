@@ -1,6 +1,7 @@
 // Deterministic, fast-forwarded authority with real navigation, loot and gunplay.
 import {arenaName,train,school,levelOf,matchSeconds} from '../public/arena.mjs'
-import {advanceUse,interrupt} from '../public/support.mjs'
+import {footfall} from '../public/network.mjs'
+import {advanceUse,interrupt,recovery} from '../public/support.mjs'
 import {bagCap} from '../public/loadout.mjs'
 import {decoder,encodeSnapshot} from '../public/wire.mjs'
 import {guns,blocked} from '../public/world.mjs'
@@ -9,6 +10,20 @@ import {rng} from '../public/world.mjs'
 import {registerHooks} from 'node:module'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+{
+ const base={hp:75,armor:0,underFire:0,memory:null,plates:2,heavyPlates:1,wraps:1,med:1,weapon:4}
+ assert.equal(recovery(base,1,true),'plate')
+ assert.equal(recovery(base,4,true),'heavyPlate')
+ assert.equal(recovery({...base,hp:23},1,false),'wrap')
+ assert.equal(recovery({...base,hp:23},7,true),'heal')
+ assert.equal(recovery({...base,armor:51},8,true),'plate')
+ const track={},q={weapon:3,ads:true,travel:0,speed:3/7.6}
+ for(let i=0;i<40;i++){q.travel+=.3;assert.equal(footfall(track,q,100*i),null)}
+ q.vy=-4;footfall(track,q,4000);q.vy=0
+ assert(footfall(track,q,4100)?.landing)
+ q.ads=false;q.speed=.67;q.travel+=1.6
+ assert(footfall(track,q,4200))
+}
 const file=new URL('../server.mjs',import.meta.url)
 const server=readFileSync(file,'utf8')
 const imports=server.split('\n').filter(s=>s.startsWith('import ')&&(s.includes('./public/')||s.includes('./navigation')||s.includes('./ws/career'))).join('\n')
@@ -61,8 +76,8 @@ const use=type=>inventory(r,a,{type,duration:0,value:999})
 assert.equal(use('heavyPlate'),'reserve')
 a.armor=2
 assert.equal(use('heavyPlate'),'ok')
-assert.equal(a.heal,3.2);assert.equal(use('plate'),'busy')
-advanceUse(a,3.199);assert.equal(a.armor,2)
+assert.equal(a.heal,6);assert.equal(use('plate'),'busy')
+advanceUse(a,5.999);assert.equal(a.armor,2)
 assert.equal(a.heavyPlates,2);interrupt(a);advanceUse(a,1)
 assert.equal(a.armor,2);assert.equal(a.heavyPlates,2)
 assert.equal(use('plate'),'ok')
@@ -72,8 +87,8 @@ assert.equal(use('plate'),'ok')
 for(let j=0;j<60;j++)advanceUse(a,1/30)
 assert.equal(a.plates,3);assert.equal(a.armor,26)
 assert.equal(use('heavyPlate'),'ok')
-advanceUse(a,3.2);advanceUse(a,3.2)
-assert.equal(a.armor,76);assert.equal(a.heavyPlates,1)
+advanceUse(a,6);advanceUse(a,6)
+assert.equal(a.armor,100);a.armor=75;assert.equal(a.heavyPlates,1)
 const ch={deltas:true},decode=decoder()
 const frame=()=>decode(JSON.parse(encodeSnapshot({...r,items:r.items.join('')},a,ch,r.serial)))
 assert.equal(frame().heavyPlates,1)
@@ -111,7 +126,7 @@ console.log('PASS',arenaName,'2/4 on spawn, manual 4+2, full bag, held pickup, c
 
 // A bot without a visible threat must use the same timer as a player. It
 // should save its heavy plate when it is only missing a single segment.
-for(const [armor,chosen,ticks] of [[50,'heavyPlate',96],[75,'plate',60]]){
+for(const [armor,chosen,ticks] of [[0,'heavyPlate',180],[50,'heavyPlate',180],[75,'plate',60]]){
  const sim={players:[]}
  lobby(sim);start(sim);sim.time=2;sim.items.fill(false)
  const bot=sim.players[0],far=sim.players.at(-1)

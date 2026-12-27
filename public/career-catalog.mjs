@@ -49,7 +49,7 @@ export const goods=[
  ['vector','向量','Vector',200,null,'#d4d59a','#303a27'],
  ['violet','极光','Aurora',240,null,'#c2a0ec','#292746']
 ]
-export const mapTitles={foundry:['铸造厂 07','Foundry 07'],school:['白桦教学楼','Birch Academy'],train:['海峡特快','Strait Express']}
+export const mapTitles={tide:['潮汐泵站','Tideworks'],relay:['星湾游乐园','Starbay Park'],foundry:['铸造厂 07','Foundry 07'],school:['白桦教学楼','Birch Academy'],train:['海峡特快','Strait Express']}
 // Only finishSeries supplies the durable wallet inputs. The browser uses
 // the same schedule for local practice, which can never fund an account.
 export const duelPayout=Object.freeze({1:12,10:84,30:210})
@@ -60,6 +60,8 @@ export function estimateReward(valid,human,won,round){
  if(round?.arena==='train'){
   const target=Number(round.target)
   value=duelPayout[target]??duelPayout[1]
+ }else if(round?.arena==='tide'||round?.arena==='relay'){
+  value=22+Math.floor(Math.min(1320,Math.max(0,round.survival||0))/15)+Math.min(40,Math.max(0,round.kills||0))*2+(won?30:0)
  }else if(round?.arena==='foundry'||round?.arena==='school'){
   const school=round.arena==='school'
   const time=Math.min(school?240:420,Math.max(0,Math.floor(round.survival)||0))

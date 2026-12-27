@@ -1,5 +1,6 @@
 import {readPref} from './player-settings.mjs'
-import {arenaName,train,school,campus,capacity} from './arena.mjs'
+import {district} from './district.mjs'
+import {arenaName,train,school,campus,capacity,expedition,coop} from './arena.mjs'
 import {trainViews} from './train.mjs'
 import {visualBudget,presentationMeter,glTiming,scheduleCascades,foundryShadows,softwareDevice,shadowCoverage} from './performance.mjs'
 import {Roll,StrideCamera} from './controls.mjs'
@@ -17,6 +18,7 @@ import {driftingDust,lightShafts,effects,vaporTrails} from './effects.mjs'
 import {perspectiveDepthToViewZ,normalWorldGeometry,toneMapping,workingToColorSpace,colorSpaceToWorking} from 'three/tsl'
 import {fxaa} from './vendor/FXAANode.js'
 import * as T from 'three/webgpu'
+import {compoundBow} from './bow.mjs'
 import {cameraPosition,fwidth,texture,vec3,vec4,vec2,float,uniform,positionWorld,screenUV,uv,normalMap,smoothstep,mix,attribute,sin,fract,dot,length,clamp as sat,instanceIndex,time,positionLocal,cos,hash} from 'three/tsl'
 import {GLTFLoader} from './vendor/GLTFLoader.js'
 import {clone as cloneRig} from './vendor/SkeletonUtils.js'
@@ -131,7 +133,7 @@ export async function createRenderer(canvas,report,practice=null){
  retireRange(pool)
  const level=software?0:clamp(Math.round(+(readPref('level')??(gpu?2:0)))||0,0,3)
  const key=(practice?'range':arenaName)+':'+level
- views=train?trainViews:school?campus.campusViews:foundryViews
+ views=expedition?district(coop).views:train?trainViews:school?campus.campusViews:foundryViews
  const limit=software||navigator.deviceMemory<=4?1:gpu&&navigator.deviceMemory>=8?3:2
  let stage=stages.get(key)
  if(stage&&!practice){
@@ -166,7 +168,7 @@ async function buildStage(pool,level,report,practice){
  const quality=qualities[level],budget=visualBudget(quality[0],software)
  // The range has a solid deck and tall baffles. The ground texture,
  // reflection camera and lamp pool below it cannot be seen from the deck.
- const yardVisible=!school&&!train&&practice?.horizon==null
+ const yardVisible=!expedition&&!school&&!train&&practice?.horizon==null
  const lite=level===0||(!gpu&&level===1&&adapt)||budget.rescue
  renderer.shadowMap.enabled=!lite
  renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -212,7 +214,7 @@ async function buildStage(pool,level,report,practice){
  const rigs=[0,1,2,3,'crew','sleeves','cargo','0-far','1-far','2-far',4,5,'4-far','5-far',6,'6-far',7,'w6','w7','w8','w6-far','w7-far','w8-far','w9','w10','w9-far','w10-far','w11','w11-far']
  // Keep stable slots for rigs and effects. Campus uses its own interiors,
  // rail cars use only the steel set and a distant concrete albedo.
- const omit=school?new Set([3,4,5,6,8,9,10,11,12,22]):train?new Set([3,5,6,10,11,12,22,...(lite?[8]:[])]):new Set()
+ const omit=expedition?new Set([3,10,11,12,22]):school?new Set([3,4,5,6,8,9,10,11,12,22]):train?new Set([3,5,6,10,11,12,22,...(lite?[8]:[])]):new Set()
  let done=0
  async function fetchAsset(loader,file){
   let value
@@ -308,15 +310,20 @@ async function buildStage(pool,level,report,practice){
  sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace
  scene.background=sky
  scene.environment=arms.environment=software?null:school?sky:outdoorProbe(renderer,sky)
- scene.environmentIntensity=school?.74:train?.8:.66;arms.environmentIntensity=.97
+ scene.environmentIntensity=school?.63:train?.8:.66;arms.environmentIntensity=.97
  scene.backgroundIntensity=1.03;scene.fog=new T.FogExp2(school?0xc7dfea:0xbec5c5,school?.004:train?.0057:.0061)
- let sun=new T.DirectionalLight(school?0xfff4de:0xffdbac,school?2.62:3.22)
- const sunDirection=(school?V(-.42,.53,1):train?V(-123,68,-88):V(-65,36,-143)).normalize()
+ let sun=new T.DirectionalLight(school?0xffedc9:0xffdbac,school?3.42:3.22)
+ const sunDirection=(school?V(-.47,.42,1):train?V(-123,68,-88):V(-65,36,-143)).normalize()
  sun.position.copy(sunDirection).multiplyScalar(160);sun.castShadow=!lite;sun.shadow.mapSize.setScalar(quality[1])
  sun.shadow.bias=-.00027;sun.shadow.normalBias=.054;sun.shadow.radius=2.1
  const csm=lite?null:new CSMShadowNode(sun,{cascades:quality[2],maxFar:school?56:train?79:131,mode:'practical'})
  if(csm){csm.fade=level>=2;sun.shadow.shadowNode=csm}
- const skyFill=new T.HemisphereLight(0xc1ddfb,0xb5a496,(school?1.62:1.17)+(software?1.28:0))
+ const skyFill=new T.HemisphereLight(0xc1ddfb,0xb5a496,(school?1.48:1.17)+(software?1.28:0))
+ if(expedition){
+  scene.fog.color.set(coop?0xb8cac7:0xacc6df);scene.fog.density=coop?.0095:.0087
+  sun.color.set(coop?0xffce91:0xffe4c0);skyFill.color.set(coop?0xb6d6f1:0xc4dcff)
+  scene.environmentIntensity=.8
+ }
  scene.add(sun,sun.target,skyFill)
  const key=new T.DirectionalLight(0xffe0b0,2.85);key.position.set(-2,3,-4)
  const rim=new T.DirectionalLight(0xc0dcff,1.42);rim.position.set(3,1,1)
@@ -476,8 +483,9 @@ async function buildStage(pool,level,report,practice){
  report(.41);await new Promise(r=>requestAnimationFrame(r))
  const updateCampus=school?(await import('./campus-render.mjs')).buildCampus(scene,{level:lite?0:level,cam}):null
  const updateTrain=train?(await import('./train-render.mjs')).buildTrain(scene,{level:lite?0:level,textures}):null
- const geo=school||train?{smoke:[],surfaces:[]}:build(scene,foundryMaterials(),lite,quality[1],practice?.horizon)
- if(!school&&!train)scene.add(lampGlare(geo.glows,halo))
+ const updateDistrict=expedition?(await import('./district-render.mjs')).buildDistrictStage(scene,{textures,coop,lite}):null
+ const geo=expedition||school||train?{smoke:[],surfaces:[]}:build(scene,foundryMaterials(),lite,quality[1],practice?.horizon)
+ if(!expedition&&!school&&!train)scene.add(lampGlare(geo.glows,halo))
  const sunGlow=new T.Sprite(new T.SpriteMaterial({map:halo,color:school?0xfff5d4:0xffd598,blending:T.AdditiveBlending,depthWrite:false,fog:false}))
  sunGlow.material.color.multiplyScalar(school?1.92:2.7);sunGlow.scale.set(145,145,1);scene.add(sunGlow)
  const disc=new T.Mesh(new T.SphereGeometry(3.75,32,18),new T.MeshBasicMaterial({color:0xffe9ad,fog:false}))
@@ -504,10 +512,10 @@ async function buildStage(pool,level,report,practice){
  boundary.material.colorNode=mix(vec3(.45,.087,.032),vec3(1.28,.31,.063),density.add(groundBand.mul(.36)).min(1))
  boundary.material.opacityNode=curtain.mul(density.mul(.28).add(.071)).add(smoothstep(.7,7.6,crestHeight).oneMinus().mul(.072)).add(groundBand.mul(.46))
  scene.add(boundary)
- let playerModels=[0,1,2,3,10,11,17,18,19,23,24,27].map(i=>models[i].scene)
+ let playerModels=[0,1,2,3,10,11,17,18,19,23,24,27].map(i=>models[i].scene).concat(compoundBow())
  if(software)diffuseFallback([scene])
  for(let o of playerModels)arms.add(o)
- const remoteGuns=[7,8,9,3,12,13,20,21,22,25,26,28].map(i=>models[i].scene)
+ const remoteGuns=[7,8,9,3,12,13,20,21,22,25,26,28].map(i=>models[i].scene).concat(compoundBow(true))
  // The deck hands out weapons from its rack. No ground pickups, dropped
  // bags or attachment prompts can appear there.
  const templates=[]
@@ -517,7 +525,7 @@ async function buildStage(pool,level,report,practice){
   templates[14]=cargo('Plate')
   for(let [i,k] of ['F07_Wrap','F07_Repair'].entries())templates[16+i]=models[16].scene.getObjectByName(k)
   for(const a of attachments)templates[a.id]=accessory(models[15].scene,a)
-  templates.length=27
+  templates.length=28
   for(let t=0;t<templates.length;t++)if(gunFor(t)>=0){
    // Train templates receive the same mounts as the opponent models below.
    const source=remoteGuns[gunFor(t)]
@@ -671,7 +679,7 @@ async function buildStage(pool,level,report,practice){
  function muzzle(i,bits=0){
   debris.muzzle(i)
   armsRig.shot(i)
-  if(i!==3){flash.position.set(.155,.005,-.71);flash.intensity=bits&32?.059:.53}
+  if(i!==3&&i!==12){flash.position.set(.155,.005,-.71);flash.intensity=bits&32?.059:.53}
  }
  function shot(m,local){
   range?.shot(m)
@@ -733,7 +741,7 @@ async function buildStage(pool,level,report,practice){
  const raw=worldSample.rgb.mul(1.15).mul(armSample.a.mul(hasGun).oneMinus()).add(armSample.rgb.mul(hasGun)).mul(ambientGain)
  fastMat.fragmentNode=vec4(toneMapping(T.ACESFilmicToneMapping,float(1.07),raw.mul(damageGlow.mul(.33).oneMinus()).add(vec3(.38,.006,.001).mul(damageGlow))).rgb,1)
  const fast=new T.QuadMesh(fastMat)
- let frame=0,stats={gpu,software,school,train,ms:0,fps:0,calls:0,triangles:0,scale,lite,rescue:budget.rescue}
+ let frame=0,stats={gpu,software,school,train,arenaName,ms:0,fps:0,calls:0,triangles:0,scale,lite,rescue:budget.rescue}
  const sample=presentationMeter()
  const shadowOrigin=V(),shadowView=new T.Quaternion(),cullOrigin=V()
  let lastRelief
@@ -836,6 +844,7 @@ async function buildStage(pool,level,report,practice){
   transmission.value=eyeRelief(eye,weapon,state.bits,play&&!loc.drop&&!state.replay?ads:0)
   centerSight(play&&!state.replay?state.bore:null,ads)
   updateCampus?.(cam)
+  updateDistrict?.(state,t)
   updateTrain?.(cam,t,budget.rescue,play)
   const sunCoord=sunNDC.copy(sunGlow.position).project(cam)
   shaftUV.value.set(sunCoord.x*.5+.5,.5-sunCoord.y*.5)
@@ -856,8 +865,8 @@ async function buildStage(pool,level,report,practice){
   const at=cam.position
   const blend=1-Math.exp(-dt*4.1),underground=clamp(-at.y/1.57,0,1)
   const indoor=train?clamp((3.35-at.y)*1.5,0,1):Math.min(clamp((62-Math.abs(at.x))/6,0,1),clamp((27-Math.abs(at.z))/6,0,1),clamp((17-at.y)/3,0,1))
-  ambientGain.value+=((school?1.12:1+.105*indoor+.075*underground)-ambientGain.value)*blend
-  skyFill.intensity+=((school?1.62:train?1.34+.33*indoor:1.17+.18*indoor-.54*underground)-skyFill.intensity)*blend
+  ambientGain.value+=((school?1.08:1+.105*indoor+.075*underground)-ambientGain.value)*blend
+  skyFill.intensity+=((school?1.48:train?1.34+.33*indoor:1.17+.18*indoor-.54*underground)-skyFill.intensity)*blend
   if(yardVisible&&!lite)updateLampLights(at,dt,frame)
   range?.update()
   if(!practice)updateItems(play,at,items,state.drops,t,state.layout)
@@ -903,7 +912,7 @@ async function buildStage(pool,level,report,practice){
    key.intensity+=((3.06-1.76*indoor)*(1-.86*underground)-key.intensity)*blend
    rim.intensity+=(1.48-.76*underground-rim.intensity)*blend
   }else rim.intensity=1.57
-  boundary.visible=!!(play&&zone?.r&&!train&&!school)
+  boundary.visible=!!(play&&zone?.r&&!train&&!school&&!expedition)
   if(boundary.visible)ringXZ.value.set(zone.x,zone.z,zone.r)
   else ringXZ.value.z=-10
   if(boundary.visible){boundary.scale.set(zone.r,1,zone.r);boundary.position.set(zone.x,19,zone.z)}

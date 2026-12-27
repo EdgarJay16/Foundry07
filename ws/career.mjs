@@ -217,8 +217,8 @@ export function finishSeries(room,arena,career,abandoned=false){
  // players have a wallet. Idle spectators and bots cannot raise the payout.
  const human=room.players.filter(p=>!p.bot&&active(p)).length>=2
  const entries=room.players.filter(p=>p.account).map(p=>{
-  const win=!abandoned&&p.id===room.winner
-  const forfeited=abandoned||(!p.ws&&p.hp>0&&!win)
+  const win=!abandoned&&(arena==='tide'?p.place===1:p.id===room.winner)
+  const forfeited=abandoned||(!p.ws&&((arena==='tide'||arena==='relay')||p.hp>0&&!win))
   const valid=!forfeited&&active(p)&&(p.line.active>=5||p.line.kills>0||p.damage>0)
   // Freeze survival on elimination. Spectating and subsequent rounds
   // must never add time, and a forfeit cannot mint a full long-series award.

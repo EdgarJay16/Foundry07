@@ -5,11 +5,15 @@ const solos=n=>[n+' 人单排',n+' solos']
 export const maps={
  foundry:[['铸造厂 07','Foundry 07'],solos(arenaSeats.foundry),['滨海工业区　 /　 清晨','COASTAL PLANT  /  DAWN'],['地面潜入或跳伞空降。搜集装备，挺过三轮缩圈。','Deploy by land or air. Gear up and survive three zone collapses.']],
  school:[['白桦教学楼','Birch Academy'],solos(arenaSeats.school),['四层教学楼　 /　 白昼','FOUR FLOORS  /  DAY'],['每层部署一人。封锁预警持续 36 秒，及时换层，留到最后。','One player per floor. Move within 36 seconds of a lockdown warning.']],
+ tide:[['潮汐泵站','Tideworks'],['合作 PvE · 1–4 人','Co-op PvE · 1–4'],['守卫 / 22 分钟','DEFENSE / 22 MIN'],['守住信标，累计充能 60 点修复一站。八轮修好五站即获胜。每轮按 7 / 8 / 9 选强化。','Charge a beacon to 60. Restore five of eight to win. Draft with 7 / 8 / 9.']],
+ relay:[['星湾游乐园','Starbay Park'],['争夺 PvP · 8 人','PvP · 8 solos'],['争夺 / 22 分钟','CONTROL / 22 MIN'],['据点内每秒得分，淘汰再加分。八轮总分最高获胜，每轮按 7 / 8 / 9 选强化。','Score each second on site and earn points for kills. Top score after eight sectors wins. Draft with 7 / 8 / 9.']],
  train:[['海峡特快','Strait Express'],['1 对 1','1 v 1'],['跨海大桥　 /　 朝阳','SEA BRIDGE  /  SUNRISE'],['沿车厢或车顶推进。每轮从出生点拾取满配枪，坠车即输掉本轮。','Fight inside or on the roof. Pick up a fitted gun at spawn. A fall costs the round.']]
 }
 const advice={
  foundry:['地面 / 空降','Ground or air'],
  school:['逐层封锁','Floor lockdown'],
+ tide:['协作防御 · 随机强化','Co-op · Draft upgrades'],
+ relay:['据点争夺 · 随机强化','Control · Draft upgrades'],
  train:['双线对攻 · 坠车淘汰','Two decks · Fatal falls']
 }
 let selected=arenaName

@@ -17,7 +17,7 @@ const firearms=[...reports.filter(key=>key!=='blade'),'quiet']
 const library={}
 for(const key of strides)library[key]=6
 for(const key of [...firearms,'gear','drip','bolt','release','seat','case','feed','strip','cycle'])library[key]=4
-for(const key of ['crack','groan','thud','rustle','heal','kit','plate','kill','blade','katana','pan','hammer','passby','husk','wren','landing','headshot','shield','seatSide','seatShell','seatLoader','boltLid','boltHinge','cycleManual','cyclePump','vest','insert','wrap','tape'])library[key]=2
+for(const key of ['bow','crack','groan','thud','rustle','heal','kit','plate','kill','blade','katana','pan','hammer','passby','husk','wren','landing','headshot','shield','seatSide','seatShell','seatLoader','boltLid','boltHinge','cycleManual','cyclePump','vest','insert','wrap','tape'])library[key]=2
 export const audioCount=layers.length+uiEvents.length+Object.values(library).reduce((sum,n)=>sum+n,0)
 let fixtures,floorLights,vents,steelwork,soundStage
 function positionSources(){
@@ -828,10 +828,10 @@ export function nearMiss(m){
  if(d2<9)return
  const t=((ear.x-x)*dx+(ear.y-y)*dy+(ear.z-z)*dz)/d2
  if(t<=0||t>=1)return
- const px=x+t*dx,py=y+t*dy,pz=z+t*dz
+ const px=x+t*dx,py=y+t*dy+(m.flight?4.905*m.flight*m.flight*t*(1-t):0),pz=z+t*dz
  const away=Math.hypot(px-ear.x,py-ear.y,pz-ear.z)
  const speed=velocity[m.i]||410
- if(away<2.6)play('passby',.36*(1-away/2.6),{x:px,y:py-1,z:pz},false,Math.sqrt(d2)*t/speed)
+ if(away<2.6)play('passby',.36*(1-away/2.6),{x:px,y:py-1,z:pz},false,(m.flight||Math.sqrt(d2)/speed)*t,m.flight?.71:1)
 }
 export function diagnostics(){return {...status,state:context?.state,rate:context?.sampleRate,time:context?.currentTime,active:active.size,paths:emitters.size,loops:beds.size}}
 export function monitor(){return {context,airBus,master}}

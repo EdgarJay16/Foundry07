@@ -10,6 +10,7 @@ import {attachments,primaries,firearms} from '../public/loadout.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
+import {compoundBow} from '../public/bow.mjs'
 const loader=new GLTFLoader()
 const staged=new Set(process.env.F07_REVIEW_ASSETS?.split(','))
 async function model(key){
@@ -193,6 +194,14 @@ for(const suffix of ['','-far']){
    selectMelee(prop,0,!!suffix)
    weapons.push(prop);continue
   }
+  if(i===12){
+   const bow=compoundBow(!!suffix)
+   assert(bow.getObjectByName('F07_Shaft'))
+   let triangles=0
+   bow.traverse(o=>{if(o.isMesh)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3})
+   counts['CB-40'+suffix]=triangles
+   weapons.push(bow);continue
+  }
   const key=(i<6?'':'w')+i+suffix,g=await model(key)
   if(!suffix)checkGaps(g,key)
   weapons.push(g)
@@ -207,7 +216,7 @@ for(const suffix of ['','-far']){
   })
   counts[key]=triangles
  }
- const magBounds=weapons.map((w,i)=>primaries.includes(i)?extent(w.getObjectByName('F07_Magazine')):null)
+ const magBounds=weapons.map((w,i)=>primaries.includes(i)&&i!==12?extent(w.getObjectByName('F07_Magazine')):null)
  install(weapons,library)
  for(const i of firearms){
   const weapon=weapons[i],mount=mounts(weapon)

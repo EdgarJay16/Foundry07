@@ -117,7 +117,6 @@ const orient=(x,y,z)=>angle.setFromEuler(euler.set(x,y,z,'YXZ'))
 const seat=orient(.301,-.204,-.028).clone()
 const axis=new T.Vector3(-.021,.018,-.095).normalize().applyQuaternion(seat)
 export const palmSeat=new T.Vector3(.054,-.021,.107).applyQuaternion(seat)
-const hammerSeat=palmSeat.clone().add(new T.Vector3(.006,.004,.009))
 const heading=new T.Vector3(),side=new T.Vector3(),offset=new T.Vector3()
 const top=new T.Vector3(0,1,0)
 export function alignGrip(hand,forearm,rotation){
@@ -129,13 +128,14 @@ export function alignGrip(hand,forearm,rotation){
  const gun=hand.prop
  gun.quaternion.setFromUnitVectors(axis,heading)
  gun.quaternion.premultiply(angle.setFromAxisAngle(heading,hand.roll))
- gun.position.copy(hand.wrist).sub(offset.copy(hand.hammer?hammerSeat:palmSeat).applyQuaternion(gun.quaternion))
+ // All handles share the same grip axis. Rotating the hammer head must
+ // never offset the handle from the centre of the closed glove.
+ gun.position.copy(hand.wrist).sub(offset.copy(palmSeat).applyQuaternion(gun.quaternion))
  rotation.copy(gun.quaternion).multiply(seat)
 }
 export function wield(gun,skin,elapsed,back,state,pose,tuck,inspect,hand){
  const prop=selectMelee(gun,skin)
- hand.hammer=skin===3
- if(hand.hammer)prop.rotation.y=1.11
+ if(skin===3)prop.rotation.y=1.11
  const [,x,y,z,a,b,c]=neutral[skin]
  const [,dx,dy,dz,da,db,dc]=actionSample(skin,elapsed,back)
  const lower=Math.max(state.swap||0,state.healing?state.loading:0)

@@ -1,6 +1,7 @@
 // Original classroom finishes and printed work. All raster content is
 // generated locally; neither a font file nor an image is fetched from a CDN.
 import * as T from 'three/webgpu'
+import {cameraPosition,positionWorld,vec3,smoothstep,float,fract,texture,uv} from 'three/tsl'
 import {societies,departments} from './campus.mjs'
 const pi=Math.PI,tau=2*pi
 export function random(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
@@ -51,25 +52,29 @@ function surface(kind,level){
   }else if(stone){
    const U=u*4%1,V=v*4%1,d=Math.min(U,1-U,V,1-V)
    const seam=Math.max(0,1-d/.0128)
-   c=230+5*broad+4*fine+22*r-75*seam
-   h+=.032*broad-.48*seam
-   R=133+r*31+63*seam
+   // Ground glass and washed marble chips in a honed terrazzo binder.
+   const slab=warp[Math.floor(u*4)*N/4]*warp[Math.floor(v*4)*N/4]
+   const wear=warp[(i+2*j)%N]*.44+warp[(3*i+2*j)%N]*.17
+   c=225+7*broad+6*fine+18*r+5*slab+5*wear-68*seam
+   h+=.02*broad-.37*seam
+   R=114+r*24+77*seam+22*wear+13*slab
+   t=slab*8-5*wear
   }else{
-   c+=2*warp[(j*4)%N]+4*warp[i]*warp[j]-(r>.472?21:0)
+   c+=2*warp[(j*4)%N]+6*warp[i]*warp[j]-(r>.46?32:0)+2*r
    h+=r*.14-fine*.019;R=190+40*r
   }
   albedo.set([byte(c+t*.2),byte(c-t*.44),byte(c-t),255],l)
   orm.set([255,byte(R),0,255],l)
   relief[k]=h
  }
- if(stone)for(let n=0;n<3600;n++){
+ if(stone)for(let n=0;n<6100;n++){
   const x=rng()*N,y=rng()*N,r=(.55+rng()**3*2.15)*N/512
-  const chip=125+130*rng(),warm=rng()-.35
+  const chip=129+126*rng(),warm=rng()-.4
   for(let j=Math.floor(y-r);j<=y+r;j++)for(let i=Math.floor(x-r);i<=x+r;i++){
    if((i-x)**2+1.8*(j-y)**2>r*r*(.64+.6*rng()))continue
    const k=(i+N)%N+N*((j+N)%N)
    albedo.set([byte(chip+warm*27),byte(chip+warm*14),byte(chip-warm*6),255],k*4)
-   relief[k]+=.042
+   relief[k]+=.028;orm[k*4+1]=byte(102+40*warm)
   }
  }
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
@@ -125,7 +130,10 @@ function contactField(plan,level){
   const x=i/k-26,z=j/k-11
   const w=Math.max(0,(Math.abs(z)-1)*.1)
   const lantern=Math.max(0,1-((z+5.8)/6)**2-Math.max(0,Math.abs(x)-6)**2/12)
-  const sky=.65+.34*Math.sqrt(w)+lantern*(.068+.024*f)
+  const across=z>1?3.33:4
+  const dx=x-across*Math.round(x/across),dz=z>1?Math.min(Math.abs(z-3.1),Math.abs(z-5.67),Math.abs(z-8.57)):Math.min(Math.abs(z+1.423),Math.abs(z+9.46))
+  const pools=Math.max(0,1-.211*dx*dx-.316*dz*dz)**2
+  const sky=.50+.42*Math.sqrt(w)+lantern*(.123+.036*f)+.134*pools
   const off=4*(i+(j+f*H)*W)
   p[off]=byte(p[off]*Math.min(1,sky))
  }
@@ -656,9 +664,34 @@ function leaves(level){
  t.colorSpace=T.SRGBColorSpace;t.anisotropy=level>1?4:2
  return new T.MeshBasicNodeMaterial({map:t,vertexColors:true,alphaTest:.32,side:T.DoubleSide})
 }
+// Project a reflected viewing ray onto the two window banks and suspended
+// fittings. The polished surface sees broad streaks only near those openings.
+// This avoids a second scene pass on all four floors and during stair turns.
+function bouncedLight(stone){
+ const pos=positionWorld,eye=cameraPosition.sub(pos),h=eye.y.max(.32)
+ const side=pos.z.sign(),reach=float(10.87).sub(pos.z.abs())
+ const t=reach.div(eye.z.negate().mul(side).max(.18)),y=t.mul(h)
+ const opening=smoothstep(.66,1.31,y).mul(smoothstep(2.53,3.48,y).oneMinus())
+ const X=pos.x.sub(eye.x.mul(t))
+ const panes=fract(X.div(1.5)).sub(.5).abs()
+ const mullion=smoothstep(.316,.50,panes).mul(.42).oneMinus()
+ const edges=smoothstep(24.8,25.9,X.abs()).oneMinus()
+ const zone=smoothstep(4.2,9.7,pos.z.abs()).mul(smoothstep(.08,1.3,reach))
+ const local=fract(pos.y.add(.12).div(4)).mul(4).sub(.12).abs()
+ const contact=texture(stone.aoMap,uv(1)).r
+ const polish=texture(stone.roughnessMap).g.mul(.95).oneMinus()
+ const window=opening.mul(zone).mul(edges).mul(mullion)
+ const lamp=pos.xz.sub(eye.xz.mul(float(3.34).div(h)))
+ const band=fract(lamp.x.add(2).div(4)).sub(.5).abs()
+ const light=smoothstep(.112,.28,band).oneMinus().mul(smoothstep(.17,.68,lamp.y.add(1.423).abs()).oneMinus())
+ const corridor=smoothstep(.37,1.63,pos.z.add(1.36).abs()).oneMinus()
+ const fade=contact.mul(polish).mul(smoothstep(.02,.12,local).oneMinus()).mul(smoothstep(.01,.26,eye.y))
+ stone.emissiveNode=vec3(.36,.49,.58).mul(window).add(vec3(.52,.49,.358).mul(light.mul(corridor))).mul(fade)
+}
 export function campusMaterials(level,plan,cast){
  const stone=surface('stone',level)
- stone.aoMap=contactField(plan,level);stone.aoMapIntensity=1.16
+ stone.aoMap=contactField(plan,level);stone.aoMapIntensity=1.08
+ if(level>0)bouncedLight(stone)
  const paint=surface('paint',level),oak=surface('oak',level)
  const lamp=new T.MeshBasicNodeMaterial({vertexColors:true})
  const art=new T.MeshStandardNodeMaterial({map:printAtlas(level,plan,cast),vertexColors:true,roughness:.72})

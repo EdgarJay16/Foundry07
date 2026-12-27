@@ -473,3 +473,18 @@ body[data-page=arsenal] #menu{
  #exhibit[aria-busy=true] .spin span::after{width:40%;animation:turntableProgress 1.25s ease-in-out infinite alternate}
  @keyframes turntableProgress{from{transform:translateX(0)}to{transform:translateX(150%)}}
 }
+
+/* A single column keeps room controls stationary across all five operations. */
+#menu .mapDeck .maps{gap:clamp(4px,.68vh,10px)}
+#menu .mapDeck .maps button{height:clamp(37px,6.5vh,5rem);min-height:0}
+#menu .mapDeck .maps button[aria-pressed=true]{height:clamp(74px,13.8vh,10rem);min-height:0}
+#expHUD{position:absolute;inset:0;color:#eaf6fc;pointer-events:none;font-weight:600;font-size:clamp(12px,1.42vh,19px)}
+#expHUD .objective,#expHUD .installed{position:absolute;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}
+#expHUD .objective{top:13.5%;padding:.48em 2em;background:linear-gradient(90deg,transparent,#0b1926cf 13% 87%,transparent)}
+#expHUD .objective b,#expHUD kbd{color:#fbc36d}
+#expHUD aside{position:absolute;right:2.5%;top:39%;width:clamp(184px,17vw,320px);background:linear-gradient(112deg,#0d1c28ea,#0b141bcf);border-left:2px solid #efb453}
+#expHUD .pickTitle{padding:.65em .88em;color:#efbd6a;font-size:.94em;letter-spacing:.08em}
+#expHUD .perk{display:grid;grid-template-columns:2.4em auto;gap:.2em .45em;align-items:center;padding:.63em;border-top:1px solid #ccddea38}
+#expHUD kbd{grid-row:span 2;font:700 1.12em monospace;text-align:center;padding:.28em;border:1px solid #cba05791;background:#252623;border-radius:2px}
+#expHUD small{font-size:.87em;color:#c5d5de}
+#expHUD .installed{bottom:5%;font-size:.91em;text-shadow:0 2px 4px #091014;white-space:normal;max-width:45%;color:#c4ede9}

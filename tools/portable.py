@@ -33,7 +33,7 @@ def simulation(root):
     # Node code allocator also handles other rooms, which don't exist here.
     start=body.index('let code;do{')
     end=body.index('r={code,players:',start)
-    if 'isSchoolCode(code)!==school||isTrainCode(code)!==train' not in body[start:end]:
+    if 'mapForCode(code)!==arenaName' not in body[start:end]:
         raise ValueError('source drift: room routing')
     body=body[:start]+'const code=roomCode\n    '+body[end:]
     return imports+"""
@@ -42,7 +42,7 @@ function randomBytes(n){
  return {toString:()=>Array.from(a,b=>b.toString(16).padStart(2,'0')).join('')}
 }
 export function referee(roomCode){
- if(!/^[A-F0-9]{6}$/.test(roomCode)||isSchoolCode(roomCode)!==school||isTrainCode(roomCode)!==train)throw Error('Invalid room code')
+ if(!/^[A-F0-9]{6}$/.test(roomCode)||mapForCode(roomCode)!==arenaName)throw Error('Invalid room code')
  // A peer referee is untrusted for account earnings. It owns only the match.
  const settle=()=>{},beginSeries=()=>{},recordDeath=()=>{},recordActivity=()=>{}
  const creationError=()=>null,reserveGroup=()=>{},reservedElsewhere=()=>false,boardingCount=()=>0,announceRoom=()=>0

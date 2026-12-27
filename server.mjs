@@ -1,4 +1,5 @@
-import {train,school,outsideZone,capacity as seats,isSchoolCode,isTrainCode,stageSeconds,matchSeconds,levelOf,floorOrder,evacuation,floorGuide} from './public/arena.mjs'
+import {allies,startRun,expeditionZone,runTick,runDeath,runDamage,runGoal,choose} from './public/expedition.mjs'
+import {arenaName,expedition,coop,roomSize,mapForCode,train,school,outsideZone,capacity as seats,isSchoolCode,isTrainCode,stageSeconds,matchSeconds,levelOf,floorOrder,evacuation,floorGuide} from './public/arena.mjs'
 import {child,Rooms,route} from './arena-host.mjs'
 import {createCareer,beginSeries,finishSeries,recordDeath,recordActivity} from './ws/career.mjs'
 import {creationError,reserveGroup,reservedElsewhere,boardingCount,announceRoom} from './ws/career-boarding.mjs'
@@ -6,7 +7,7 @@ import {lootFor} from './public/distribution.mjs'
 import {encodeSnapshot,wireVersion} from './public/wire.mjs'
 import {normalizeLook} from './public/outfit.mjs'
 import {flightPlan,advance} from './public/deploy.mjs'
-import {spawnArmor,isPlate,armorUnit,interrupt,beginUse,advanceUse,itemAction,itemLabel,suppliesKit} from './public/support.mjs'
+import {spawnArmor,recovery,isPlate,armorUnit,interrupt,beginUse,advanceUse,itemAction,itemLabel,suppliesKit} from './public/support.mjs'
 import {reloadTime,part,mask,capacity,fit,mountPlan,discard,freshLoadout,armorCap,attachments,gunFor,primaries,firearms,isSidearm,quickSlots,slots} from './public/loadout.mjs'
 import http from 'node:http'
 import {createReadStream,statSync} from 'node:fs'
@@ -23,7 +24,7 @@ const cloud=process.env.F07_ORIGIN?(await import('./cloud/service.mjs')).createC
 if(cloud&&privateHost)throw Error('Conflicting hosting modes')
 const career=createCareer({child,cloud,privateHost})
 await career.restore?.()
-const settle=(room,abandoned=false)=>finishSeries(room,school?'school':train?'train':'foundry',career,abandoned)
+const settle=(room,abandoned=false)=>finishSeries(room,arenaName,career,abandoned)
 const root=fileURLToPath(new URL('./public/',import.meta.url))
 const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.css':'text/css','.wav':'audio/wav','.mp3':'audio/mpeg'}
 export const server=http.createServer((req,res)=>{
@@ -141,7 +142,8 @@ function start(r){
  }
  r.time=-3;r.phase='play';r.winner=null;r.drops=[];r.items=r.loot.map(l=>!l.inactive)
  let zones=r.zones=[{x:0,z:0,r:initialRadius}]
- if(school)r.order=floorOrder()
+ if(expedition)startRun(r)
+ else if(school)r.order=floorOrder()
  else if(train)zones.push({x:0,z:0,r:59})
  else for(let [rad,d] of [[87,31],[43,29],[9,20]]){
   let prev=zones.at(-1),candidate
@@ -155,6 +157,7 @@ function start(r){
  r.zone=zone(r);action(r,'start')
 }
 function zone(r){
+ if(expedition)return expeditionZone(r)
  if(train)return {x:0,z:0,r:59,next:{x:0,z:0,y:0,r:24},stage:1,left:0,
   duel:{score:r.scores,target:r.target||1,number:r.duelRound,pause:Math.max(0,r.pause),winner:r.lastWin,
    ...(r.waitUntil?{wait:Math.max(1,Math.ceil((r.waitUntil-Date.now())/1000))}:{}),
@@ -326,7 +329,7 @@ function flushFeed(r,p,live=0){
 }
 function damage(r,p,amt,k=null,head=false){
  if(p.hp<=0)return
- const result=applyDamage(p,amt,!!k)
+ const result=applyDamage(p,expedition&&k?runDamage(r,p,k,amt):amt,!!k)
  if(k){
   p.underFire=r.time;interrupt(p);p.search=null;k.damage+=result.amount
   send(p.ws,{event:'hurt',x:k.x,z:k.z})
@@ -335,9 +338,12 @@ function damage(r,p,amt,k=null,head=false){
   recordDeath(r,p,k)
   interrupt(p);p.search=null;p.load=0;p.drop=null
   if(k)k.kills++
-  p.place=r.players.filter(q=>q.hp>0).length+1;p.survival=Math.max(0,Math.floor(r.time))
-  const kit=fallen(p)
-  if(p.owned.some((v,i)=>v&&i!==3)||p.bag.length||suppliesKit.some(a=>p[a.key]))placePack(r,p,kit)
+  if(expedition)runDeath(r,p,k)
+  else{
+   p.place=r.players.filter(q=>q.hp>0).length+1;p.survival=Math.max(0,Math.floor(r.time))
+   const kit=fallen(p)
+   if(p.owned.some((v,i)=>v&&i!==3)||p.bag.length||suppliesKit.some(a=>p[a.key]))placePack(r,p,kit)
+  }
   const n=r.feed.length+1
   r.feed.push({event:'kill',n,at:r.time,round:r.round,source:k?.id,target:p.id,weapon:k?.weapon,head})
   for(const player of r.players)flushFeed(r,player,n)
@@ -348,21 +354,22 @@ function fire(r,p){
  const i=p.weapon
  if(p.cd>0||p.load>0||p.heal>0)return
  if(!p.mags[i])return reload(p)
+ if(expedition)p.grace=0
  if(i!==3)p.mags[i]--
  p.cd=cycleDelay(p.cd,i);p.shot++;p.lastReport=r.time
  const {x,y,z}=eyePoint(p),from=[x,y,z],bits=mask(p)
  // Queue a fixed sound origin with a limited range. Never use an unheard
  // player's live position while routing toward an old report.
- p.noise={x:p.x,y:p.y,z:p.z,at:r.time,reach:i===3?5:bits&32?19:i===2?34:i===11?46:i===6?63:48}
+ p.noise={x:p.x,y:p.y,z:p.z,at:r.time,reach:i===3?5:i===12?12:bits&32?19:i===2?34:i===11?46:i===6?63:48}
  const rewind=Math.round(clamp(p.bot?0:(p.rtt||0)/2000+.053,0,.2)*30)
- const targets=r.players.filter(q=>q!==p&&q.hp>0&&q.drop?.stage!==1).map(q=>[q,q.history.at(-1-rewind)||q])
+ const targets=r.players.filter(q=>q!==p&&q.hp>0&&q.drop?.stage!==1&&(!expedition||!allies(p,q)&&q.grace<=r.time)).map(q=>[q,q.history.at(-1-rewind)||q])
  const {hit,shot}=resolveShot(p,targets,from,(target,n,head)=>damage(r,target,n,p,head),!!p.ws)
  if(hit){p.hits++;send(p.ws,hit)}
  action(r,'shot',shot)
 }
 const angleGap=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b))
 function sense(r,p,q){
- if(q.hp<=0||q===p||q.drop?.stage===1)return false
+ if(q.hp<=0||q===p||q.drop?.stage===1||expedition&&(allies(p,q)||q.grace>r.time))return false
  const d=distance(q,p)
  if(d>Math.min(Math.max(21,guns[p.weapon].range+8),p.underFire<r.time-3?51:64))return false
  const sound=q.noise&&r.time-q.noise.at<1.3&&distance(p,q.noise)<q.noise.reach||d<10&&q.speed>.5&&q.crouch<.35
@@ -374,7 +381,7 @@ function listenForThreat(r,p){
  let cost=Infinity,origin
  for(const q of r.players){
   const n=q.noise
-  if(p===q||!n||n.at<=p.lastHeard||r.time-n.at>1.1)continue
+  if(p===q||allies(p,q)||!n||n.at<=p.lastHeard||r.time-n.at>1.1)continue
   const d=distance(n,p)
   if(d>=cost||d>n.reach||d>n.reach*.64&&!visible(p,n))continue
   cost=d;origin=n
@@ -412,10 +419,10 @@ function supplyGoal(r,p){
   }else if(p.weapon!==3){
    if(isPlate(l.t)){
     const plate=itemLabel(l.t)
-    if(p[plate.key]<plate.limit&&p.plates+2*p.heavyPlates<(p.armor<armorCap?2:1))weight=p.armor<spawnArmor?-3:1
+    if(p[plate.key]<plate.limit&&p.plates+4*p.heavyPlates<(p.armor<armorCap?2:1))weight=p.armor<spawnArmor?-3:1
    }
    else if((l.t===4||l.t===16)&&p.med+p.wraps<(p.hp<85?2:1))weight=p.hp<75?-3:2
-   else if(l.t===2&&p.ammo[p.weapon]<guns[p.weapon].mag)weight=-1
+   else if(l.t===2&&p.weapon!==12&&p.ammo[p.weapon]<guns[p.weapon].mag)weight=-1
    else if(a&&a.allow.includes(p.weapon)&&!(mask(p)&slots[a.slot])&&!p.bag.includes(l.t))weight=1
   }
   const d=weight+Math.sqrt(x*x+z*z)
@@ -448,7 +455,7 @@ function manageKit(r,p,threat){
  const usable=primaries.filter(i=>has(p,i)&&p.mags[i]+p.ammo[i]>0)
  if(threat&&usable.length>1&&t>p.switchAfter){
   const d=distance(p,threat)
-  const order=d<9?[10,5,8,1,4,9,7,0,6]:d<25?[4,1,9,7,8,0,5,6,10]:[6,0,9,7,4,1,8,5,10]
+  const order=d<9?[10,5,8,1,4,9,7,0,6,12]:d<25?[4,1,9,7,8,0,5,6,10,12]:[6,0,9,12,7,4,1,8,5,10]
   const next=order.find(i=>usable.includes(i))
   if(next!==p.weapon&&p.mags[next]&&(!p.mags[p.weapon]||d>guns[p.weapon].range*.78||guns[next].pellets&&d<8||guns[p.weapon].pellets&&!guns[next].pellets&&d>13||[0,6].includes(next)&&d>34||[6,0].includes(p.weapon)&&d<16)){
    equip(p,next);p.switchAfter=t+3.1
@@ -514,14 +521,14 @@ function brain(r,p){
   if(!peril&&!prey&&p.heal&&t<p.hold)p.hold=p.next=Math.max(p.hold,t+p.heal+.12)
   // Let movement and exposure disturb the sight picture, while sustained tracking settles.
   const settled=clamp((t-p.acquired)/1.78,0,1)
-  const precision=[0,6,9].includes(p.weapon)
+  const precision=[0,6,9,12].includes(p.weapon)
   const err=mix(.1,precision?.014:.025,settled)*(1+(prey?.speed||0)*.37)
   p.targetError=[rnum(-err,err),rnum(-err*.74,err*.74)]
   if(t>p.next||peril&&p.next>t+3){
    let radius=z.next.r*(t<320?.87:.45)
    let dest={x:z.next.x+rnum(-radius,radius),z:z.next.z+rnum(-radius,radius),y:0}
    let theta=p.id*2*Math.PI/seats+.18*Math.sin(t*.035)+rnum(-.14,.14)
-   if(!school&&!train&&t<363){
+   if(!expedition&&!school&&!train&&t<363){
     let factor=clamp((t%stageSeconds-28)/95,0,1)
     let prior=r.zones[z.stage-1]
     let radius=mix(Math.min(121,prior.r*.85),z.next.r*.83,factor)*rnum(.78,1.02)
@@ -534,7 +541,10 @@ function brain(r,p){
      dest={...p.memory,x:p.memory.x+p.side*2.6,z:p.memory.z-p.side*1.3}
     }else if(unarmed||!prey&&t<309)dest=supplyGoal(r,p)||dest
    }
-   if(train){
+   if(expedition){
+    const near=Math.hypot(p.x-z.next.x,p.z-z.next.z)<z.next.r+6
+    if(!unarmed&&(!near||!Number.isFinite(dest.t)))dest=runGoal(r,p)
+   }else if(train){
     if(prey&&Math.abs(p.y-prey.y)>1.2)dest={...prey}
     else if(!unarmed&&!prey&&!Number.isFinite(dest.t)){
      // Sweep both decks all the way to the far vestibule. A fresh
@@ -556,11 +566,11 @@ function brain(r,p){
      dest={x:p.side*rnum(1,15),z:-1.5,y:next*4}
     }else if(!Number.isFinite(dest.t)&&!peril)dest={...dest,x:clamp(dest.x,-19,19),z:clamp(dest.z,-7,7),y:p.y}
    }else if(peril||t>382)dest={...z.next,y:0}
-   if(prey&&!peril&&!p.load&&!Number.isFinite(dest.t)&&t>p.evade&&distance(p,prey)>guns[p.weapon].range*.83)
+   if(prey&&!expedition&&!peril&&!p.load&&!Number.isFinite(dest.t)&&t>p.evade&&distance(p,prey)>guns[p.weapon].range*.83)
     dest={x:prey.x,y:prey.y,z:prey.z}
    if(school&&!peril&&(z.sealed&(1<<levelOf(dest.y))||z.warning===levelOf(dest.y)&&z.left<18))dest={x:p.side*8,z:-1.5,y:levelOf(p.y)*4}
    p.route=path(p,dest)
-   p.next=t+(!p.route.length?rnum(.58,1.25):peril?2.1:unarmed?1.18:rnum(5,10))
+   p.next=t+(!p.route.length?rnum(.58,1.25):peril?2.1:unarmed?1.18:expedition?rnum(2.7,5.4):rnum(5,10))
   }
   if((!prey||p.weapon===3)&&t>=p.lootNext&&!p.heal&&!p.load&&!p.search&&t>=p.evade){
    let found=options(p,p,r.items,r.drops,-1,r.loot,true).find(k=>{
@@ -578,12 +588,14 @@ function brain(r,p){
   }
   manageKit(r,p,prey)
   if(!prey&&!p.heal&&!p.load&&!peril&&!p.search&&(!p.route.length||t>=p.evade)){
-   if(p.hp<88&&(p.med||p.wraps))inventory(r,p,{type:p.med&&(p.hp<60||!p.wraps)?'heal':'wrap'})
-   else if(p.weapon!==3&&(p.plates||p.heavyPlates)&&p.armor<armorCap&&t-p.underFire>1){
-    const heavy=p.heavyPlates&&(!p.plates||armorCap-p.armor>armorUnit)
-    inventory(r,p,{type:heavy?'heavyPlate':'plate'})
+   const type=recovery(p,t,t<p.hold&&!p.route.length)
+   if(type&&inventory(r,p,{type})==='ok'&&p.memory?.until>t){
+    p.hold=p.next=t+p.heal+.15
+    p.route.length=0
    }
-  }else if(prey&&p.heal&&itemAction(p.use)?.stat==='armor'&&p.heal>.42)interrupt(p)
+  }else if(p.heal&&(peril||prey&&p.heal>(distance(p,prey)<12?.16:.44))){
+   interrupt(p);p.next=t;p.hold=0
+  }
  }
  let q=p.focus
  u.gather=!!p.search&&(!q||p.weapon===3&&distance(p,q)>4)
@@ -603,16 +615,16 @@ function brain(r,p){
  if(engaged){
   const d=distance(p,q),inside=Math.hypot(p.x-z.x,p.z-z.z)<z.r-4
   const A=eyePoint(p),B=eyePoint(q)
-  const aim=Math.atan2(B.x-A.x,A.z-B.z),elevation=Math.atan2(B.y-A.y-(p.weapon===6?.244:.318),Math.max(.34,Math.hypot(B.x-A.x,B.z-A.z)))
+  const aim=Math.atan2(B.x-A.x,A.z-B.z),elevation=Math.atan2(B.y-A.y-(p.weapon===6?.244:.318)+(p.weapon===12?.8*guns[12].gravity*(d/guns[12].arrowSpeed)**2/2:0),Math.max(.34,Math.hypot(B.x-A.x,B.z-A.z)))
   const offset=angleGap(aim+p.targetError[0],u.yaw)
   u.yaw+=clamp(offset*.31,-.118,.118)
   u.pitch+=clamp((elevation+p.targetError[1]-u.pitch)*.36,-.088,.088)
   u.ads=p.weapon!==3&&!p.load;u.run=false
   if(t>p.react&&Math.abs(offset)<.058&&Math.abs(u.pitch-elevation)<.113&&d<guns[p.weapon].range){
    u.fire=true
-   if(p.cd<=dt&&!p.load&&!p.heal&&++p.burst>=[2,6,3,2,5,2,1,9,7,4,2,2][p.weapon]){p.burst=0;p.react=t+(p.weapon===6?1.22:rnum(.36,.82));p.side*=-1}
+   if(p.cd<=dt&&!p.load&&!p.heal&&++p.burst>=[2,6,3,2,5,2,1,9,7,4,2,2,1][p.weapon]){p.burst=0;p.react=t+(p.weapon===6?1.22:rnum(.36,.82));p.side*=-1}
   }
-  if(inside&&(!train||Math.abs(p.y-q.y)<1.2&&(d>4||t-p.underFire<1.3))&&d<Math.min(36,guns[p.weapon].range*.86)&&p.weapon!==3){
+  if(inside&&(!expedition||Math.hypot(p.x-z.next.x,p.z-z.next.z)<z.next.r+3||d<10)&&(!train||Math.abs(p.y-q.y)<1.2&&(d>4||t-p.underFire<1.3))&&d<Math.min(36,guns[p.weapon].range*.86)&&p.weapon!==3){
    const w=p.side*(.55+.22*Math.cos(t*3.6)),v=d<8?-.63:d>25?.36:0
    u.x=w*Math.cos(aim)+v*Math.sin(aim);u.z=w*Math.sin(aim)-v*Math.cos(aim)
    // Reverse a blocked strafe, rather than spending a burst pushing the wall.
@@ -632,7 +644,7 @@ function brain(r,p){
   u.yaw+=clamp(angleGap(Math.atan2(u.x,-u.z),u.yaw)*.29,-.117,.117)
   u.pitch*=.87
  }else if(!p.heal)u.yaw+=dt*.48
- if(!p.mags[p.weapon]&&!p.ammo[p.weapon])equip(p,[4,9,7,8,1,0,6,5,10,11,2,3].find(i=>has(p,i)&&(p.mags[i]||p.ammo[i])))
+ if(!p.mags[p.weapon]&&!p.ammo[p.weapon])equip(p,[4,9,7,8,1,0,6,12,5,10,11,2,3].find(i=>has(p,i)&&(p.mags[i]||p.ammo[i])))
  if(p.weapon===3&&engaged&&(distance(p,q)<3.8||!n)){u.x=q.x-p.x;u.z=q.z-p.z;u.run=true;u.ads=false}
 }
 function tick(r){
@@ -655,10 +667,13 @@ function tick(r){
  }
  r.time+=dt
  if(r.time<0)return
+ if(expedition&&runTick(r,dt)){
+  r.zone=zone(r);settle(r);action(r,'end',{winner:r.winner});return
+ }
  r.zone=zone(r)
  for(let p of r.players){
   if(p.hp<=0)continue
-  if(r.players.filter(q=>q.hp>0).length<=1)break
+  if(!expedition&&r.players.filter(q=>q.hp>0).length<=1)break
   if(p.bot&&!p.drop)brain(r,p)
   else if(p.queue.length)p.input=p.queue.shift()
   let u=p.input
@@ -729,8 +744,9 @@ function tick(r){
   }else if(!p.mags[p.weapon]&&p.ammo[p.weapon]&&p.cd<=0)reload(p)
   if(!p.ws&&!p.bot&&Date.now()-p.left>30000)damage(r,p,200)
   let z=r.zone
-  if(!train&&outsideZone(p,z)&&Math.floor(r.time)!==Math.floor(r.time-dt))damage(r,p,school?6+z.stage*2:z.stage*4)
+  if(!expedition&&!train&&outsideZone(p,z)&&Math.floor(r.time)!==Math.floor(r.time-dt))damage(r,p,school?6+z.stage*2:z.stage*4)
  }
+ if(expedition)return
  let live=r.players.filter(p=>p.hp>0)
  if(live.length<=1||!train&&r.time>=matchSeconds){
   let z=r.zone
@@ -828,7 +844,7 @@ io.on('connection',ws=>{
    // New gun IDs, deck and seat indices must agree with the client's seed.
    if((ws.roomLimit||m.wire!==undefined)&&m.wire!==wireVersion){err('version');ws.close(1008);return}
    if(m.type==='create'){
-    const reason=creationError(ws,seats)
+    const reason=creationError(ws,roomSize)
     if(reason){err(reason);ws.close(1008);return}
    }
    if(ws.roomLimit){
@@ -848,8 +864,8 @@ io.on('connection',ws=>{
    if(m.type==='create'){
     let code;do{
      const hex=randomBytes(4).toString('hex').slice(0,6).toUpperCase()
-     code=school?'A'+hex.slice(1):train?'B'+hex.slice(1):hex
-    }while(rooms.has(code)||isSchoolCode(code)!==school||isTrainCode(code)!==train)
+     code=school?'A'+hex.slice(1):train?'B'+hex.slice(1):expedition?(coop?'C':'D')+hex.slice(1):hex
+    }while(rooms.has(code)||mapForCode(code)!==arenaName)
     r={code,players:[],target:train&&[10,30].includes(m.target)?m.target:1,reserved:!!ws.roomLimit};lobby(r);rooms.set(code,r)
     reserveGroup(r,ws)
     if(ws.share)r.friendPass=randomBytes(16).toString('hex')
@@ -865,14 +881,14 @@ io.on('connection',ws=>{
      const previous=old.ws
      p=old;old.ws=ws
      if(previous){send(previous,{event:'replaced'});previous.close()}
-    }else if(r.phase!=='lobby'||r.warm||r.players.length>=seats)return err('full')
+    }else if(r.phase!=='lobby'||r.warm||r.players.length>=roomSize)return err('full')
     else if(ws.account&&r.players.some(q=>q.account===ws.account))return err('duplicate')
-    else if(reservedElsewhere(r,ws,seats))return err('reserved')
+    else if(reservedElsewhere(r,ws,roomSize))return err('reserved')
    }else return
    if(!p){
     p={id:r.players.length,melee:ws.melee||0,name:ws.nickname||(typeof m.name==='string'?m.name:'').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,14)||'Operator '+(r.players.length+1),token:token()}
     p.account=ws.account
-    p.look=normalizeLook(m.look,p.id);p.air=!school&&!train&&m.air===true
+    p.look=normalizeLook(m.look,p.id);p.air=!school&&!train&&!expedition&&m.air===true
     r.players.push(p);reset(p)
    }
    clearTimeout(unclaimed);ws.pongAt=Date.now();ws.compact=m.wire===wireVersion
@@ -905,7 +921,7 @@ io.on('connection',ws=>{
     else{settle(r,true);rooms.delete(r.code)}
    }
    else if(p.id===r.host)r.host=other.id
-   if(r.phase==='play'&&!r.pause&&p.hp&&r.players.filter(q=>q.hp).length>1)damage(r,p,200)
+   if(r.phase==='play'&&!r.pause&&p.hp&&(expedition||r.players.filter(q=>q.hp).length>1))damage(r,p,200)
    ws.close();return
   }
   if(m.type==='echo'&&p.probe&&m.n===p.probe.n){
@@ -916,7 +932,7 @@ io.on('connection',ws=>{
   }
   // Check before receivedSeq or any inventory state can change.
   if(m.round!==undefined&&m.round!==(r.round||0))return
-  if(m.type==='entry'&&r.phase==='lobby'){p.air=!school&&!train&&m.air===true;return}
+  if(m.type==='entry'&&r.phase==='lobby'){p.air=!school&&!train&&!expedition&&m.air===true;return}
   if(m.type==='prepared'&&r.warm&&m.gate===r.warm.id){
    ws.prepared=m.gate;return
   }
@@ -925,6 +941,9 @@ io.on('connection',ws=>{
    requestStart(r)
   }
   if(p.id===r.host&&m.type==='again'&&r.phase==='end')lobby(r)
+  if(expedition&&r.phase==='play'&&m.type==='draft'&&m.round===r.round){
+   choose(r,p,m.stage,m.pick);return
+  }
   if(r.phase!=='play'||p.hp<=0||r.pause>0||p.climb&&m.type!=='input')return
   if(m.type==='input'){
    if(!Number.isSafeInteger(m.seq)||m.seq<=p.receivedSeq||m.seq>1e9)return

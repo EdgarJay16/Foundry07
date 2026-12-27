@@ -46,10 +46,10 @@ def dependencies(expected,table,head):
     required.update(f'{n}-far.glb' for n in (0,1,2,4,5,6))
     required.update(f'w{n}{lod}.glb' for n in range(6,12) for lod in ('','-far'))
     required.update(f'field/{key}.wav' for key in ('surf','atrium','draught','roomtone','duct','vapor','buzz'))
-    for key,count in [('tile',6),('husk',2),('wren',2),('heavy',4),('twin',4),('revolver',4)]:
+    for key,count in [('tile',6),('husk',2),('wren',2),('heavy',4),('twin',4),('revolver',4),('bow',2)]:
         required.update(f'field/{key}{i}.wav' for i in range(count))
     assert required<=expected.keys(),required-expected.keys()
-    for name in ('game','base-stage','melee','weapon-actions','controls','render','navigation','world','portable','portable-core','arena','campus',
+    for name in ('game','base-stage','melee','weapon-actions','bow','controls','render','navigation','world','portable','portable-core','arena','campus',
                  'campus-render','train','operations','postcards','preferences','fittings','fitting-sheet','sound','acoustics','wire','backpack'):
         assert table.get(name+'.mjs'),name
     for name,src in table.items():
@@ -92,10 +92,10 @@ class Peer extends EventEmitter {
  destroy(){peers.delete(this.id);for(const link of this.links)link.close()}
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
-async function run(school,train=false){
+async function run(school,train=false,mission=''){
  let now=0
  const timers=new Set(),intervals=new Set()
- const location=new URL('file:///game.html'+(train?'?map=train':school?'?map=school':''))
+ const location=new URL('file:///game.html'+(mission?'?map='+mission:train?'?map=train':school?'?map=school':''))
  const context=vm.createContext({Peer,URL,URLSearchParams,location,document:{getElementById:()=>({dataset:{}})},
   sessionStorage:{},console,performance:{now:()=>now},Date:class extends Date{static now(){return 1e6+now}},
   crypto,queueMicrotask,setInterval:f=>intervals.add(f)&&f,clearInterval:f=>intervals.delete(f),
@@ -117,11 +117,11 @@ async function run(school,train=false){
  await resolve('f07/game.mjs').link(resolve)
  for(const m of mods.values())if(m.status==='unlinked')await m.link(resolve)
  const {openRoom}=(await dynamic('f07/portable.mjs')).namespace
- const {capacity,isSchoolCode,isTrainCode,school:actual}=resolve('f07/arena.mjs').namespace
+ const {capacity,roomSize,mapForCode,isSchoolCode,isTrainCode,school:actual}=resolve('f07/arena.mjs').namespace
  const {wireVersion,decoder}=resolve('f07/wire.mjs').namespace
  const {guns}=resolve('f07/world.mjs').namespace
- assert.equal(actual,school);assert.equal(capacity,train?2:school?4:12)
- assert.equal(guns.length,12);assert.equal(guns[11].id,'revolver');assert.equal(guns[9].id,'heavy');assert.equal(guns[10].id,'twin')
+ assert.equal(actual,school);assert.equal(capacity,mission==='relay'?8:train?2:school?4:12)
+ assert.equal(guns.length,13);assert.equal(guns[12].id,'bow');assert.equal(guns[11].id,'revolver');assert.equal(guns[9].id,'heavy');assert.equal(guns[10].id,'twin')
  async function connect(intent,first=intent){
   const ws=openRoom(intent,()=>{},(cn,en)=>en),decode=decoder()
   const seat={ws,frames:0,ack:true,send:m=>ws.send(JSON.stringify(m))}
@@ -143,6 +143,7 @@ async function run(school,train=false){
  }
  async function ticks(n){for(let i=0;i<n;i++){now+=51;for(const f of intervals)f();await flush()}}
  const host=await connect({type:'create',target:10}),code=host.join.code,join={type:'join',code}
+ if(mission)assert.equal(mapForCode(code),mission)
  assert.equal(isSchoolCode(code),school)
  assert.equal(isTrainCode(code),train)
  if(train)assert.equal(host.state.zone.duel.target,10)
@@ -150,14 +151,14 @@ async function run(school,train=false){
  assert.equal((await connect(join,{...join,wire:-1})).ws.readyState,3)
  assert.equal((await connect(join,{type:'create'})).ws.readyState,3)
  const players=[host]
- for(let i=1;i<capacity;i++){
+ for(let i=1;i<roomSize;i++){
   const guest=await connect(join)
   assert.equal(guest.join.id,i);assert.equal(guest.join.code,code)
   players.push(guest)
  }
  const refused=await connect(join)
  assert.equal(refused.error,'full');refused.ws.close()
- assert.equal(host.state.players.length,capacity)
+ assert.equal(host.state.players.length,roomSize)
  const paused=players[train?1:2];paused.ack=false
  host.send({type:'start'});await ticks(18)
  if(train)assert(paused.frames<16)
@@ -174,9 +175,9 @@ async function run(school,train=false){
  for(const guest of players.slice(1))guest.ws.close()
  host.ws.close();await flush()
  assert.equal(peers.size,0);assert.equal(intervals.size,0);assert.equal(timers.size,0)
- return {map:train?'train':school?'school':'foundry',seats:capacity,weapons:guns.length,frames:host.frames,resumed:restored.frames}
+ return {map:mission?mission:train?'train':school?'school':'foundry',seats:roomSize,weapons:guns.length,frames:host.frames,resumed:restored.frames}
 }
-console.log(JSON.stringify([await run(false),await run(true),await run(false,true)]))
+console.log(JSON.stringify([await run(false),await run(true),await run(false,true),await run(false,false,'tide'),await run(false,false,'relay')]))
 """
 
 def verify(project,source_only=False):

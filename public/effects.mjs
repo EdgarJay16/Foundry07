@@ -1,6 +1,7 @@
 import {pumpRelease,twinRelease,twinBore,shellBatch,launchShell,flyShell} from './shot-shell.mjs'
 import {contactEffects} from './contacts.mjs'
 import {guns} from './world.mjs'
+import {arrowEffects} from './bow.mjs'
 import {muzzleZ} from './furniture.mjs'
 import * as T from 'three/webgpu'
 import {Fn,instanceIndex,instancedArray,attribute,hash,float,positionLocal,vec2,vec3,vec4,sin,cos,uv,texture,normalView,positionView,dot,smoothstep,abs,cameraWorldMatrix,varying,fract} from 'three/tsl'
@@ -110,14 +111,14 @@ export function effects(scene,arms,textures){
  const hulls=shellBatch(arms)
  cases.push(hulls)
  const casing=new T.Object3D(),casings=[]
- const contacts=contactEffects(scene,vapor)
+ const contacts=contactEffects(scene,vapor),arrows=arrowEffects(scene,guns[12])
  let masks=new T.MeshBasicMaterial({map:textures[7],color:0x251b11,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-2})
  const dent=new T.CircleGeometry(.017,11)
  const scars=Array.from({length:45},()=>{
   const mark=new T.Mesh(dent,masks);mark.visible=false;scene.add(mark);return mark
  })
  function transient(m,local){
-  if(m.i===3)return
+  if(m.i===3||m.i===12)return
   const a=V(...m.from),b=V(...m.to),d=a.distanceTo(b)
   if(m.hard&&m.normal&&d<guns[m.i].range-.008&&d>1.6){
    const e=sparks[hitNext++%sparks.length]
@@ -136,13 +137,14 @@ export function effects(scene,arms,textures){
    obj.frustumCulled=!active;obj.visible=active
   }
   contacts.prime(active)
+  arrows.prime(active)
   for(const batch of cases)batch.count=active?1:0
  }
  function clear(){
   for(const e of brief){e.obj.visible=false;e.life=0}
   for(const e of puffs){e.puff.visible=false;e.life=0}
   for(const mark of scars)mark.visible=false
-  contacts.clear()
+  contacts.clear();arrows.clear()
   for(const batch of cases)batch.count=0
   casings.length=0;flash=spent=lastReload=0;flare.visible=false
  }
@@ -153,7 +155,7 @@ export function effects(scene,arms,textures){
   casings.push({t:-delay,i,hull,chamber,spin:hull?18+Math.random()*4:Math.random()*13+15,v})
  }
  function muzzle(i){
-  if(i!==3){
+  if(i!==3&&i!==12){
    flash=.029;spike.rotation=Math.random()*6.28
    // The pump and manual bolt extract after the initial impulse. Both
    // barrels of a break action retain their shells until the hinge opens.
@@ -164,6 +166,7 @@ export function effects(scene,arms,textures){
   }
  }
  function onShot(m){
+  if(m.flight&&!m.body){arrows.launch(m);return}
   function impact(hit,index){
    contacts.emit(m,hit,index)
    if(hit.body||!hit.normal||m.i===3)return
@@ -193,7 +196,7 @@ export function effects(scene,arms,textures){
   flare.visible=flash>0
   const barrel=weapon===10?twinBore(rounds===0||spent>1?1:0):0
   flare.position.set(barrel,.009,muzzleZ[weapon]-(bits&32?(weapon===2?.139:.19):bits&4?.073:.012)).applyQuaternion(hand.quaternion).add(hand.position)
-  flare.scale.setScalar([.132,.091,.062,0,.098,.165,.174,.131,.079,.145,.181,.119][weapon]*(1-ads*.78)*(bits&32?.24:1))
+  flare.scale.setScalar([.132,.091,.062,0,.098,.165,.174,.131,.079,.145,.181,.119,0][weapon]*(1-ads*.78)*(bits&32?.24:1))
   spike.opacity=Math.min(1,flash*40)*(.84-.49*ads)
   flash=Math.max(0,flash-dt)
   for(const e of brief)if(e.obj.visible&&(e.life-=dt)<=0)e.obj.visible=false
@@ -204,7 +207,7 @@ export function effects(scene,arms,textures){
    a.puff.material.opacity=.16*(1-ads*.74)*Math.max(0,a.life/.57)**2
    if(a.life<=0)a.puff.visible=false
   }
-  contacts.draw(dt)
+  contacts.draw(dt);arrows.draw(dt)
   for(const b of cases)b.count=0
   for(let j=casings.length-1;j>=0;j--){
    const e=casings[j]

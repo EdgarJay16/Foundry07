@@ -25,6 +25,15 @@ try{
   document.exitPointerLock=()=>{captured=null;document.dispatchEvent(new Event('pointerlockchange'))}
  },process.argv.includes('--gl'))
  const shot=async name=>{await p.waitForTimeout(420);await p.screenshot({path:join(dir,tag+'-'+name+'.jpg'),quality:93})}
+ if(process.argv.includes('--bow')){
+  await p.goto(host.url)
+  await p.waitForFunction(()=>window.ready&&window.r?.stats.base,null,{timeout:60000})
+  await p.locator('#operations [data-page=arsenal]').click()
+  await p.locator('.armList [data-item]').filter({hasText:'CB-40'}).click()
+  await shot('bow-armory')
+  assert.equal(await p.locator('#exhibit').getAttribute('aria-busy'),null)
+  assert.equal(await p.locator('.gunTitle').textContent(),'CB-40')
+ }
  for(const mode of process.argv.includes('--hall')?['hall']:process.argv.includes('--range')?['range']:['hall','range']){
   await p.goto(host.url+(mode==='hall'?'/?clean=1':'/?range=1'))
   await p.waitForFunction(()=>window.ready,null,{timeout:60000})
@@ -69,7 +78,26 @@ try{
   }else{
    await p.waitForTimeout(800)
    await p.evaluate(()=>document.querySelector('canvas').requestPointerLock())
-   const trials=process.argv.includes('--rack')?['1','2','3','4','5','6','7','8','9','0','=']:['1']
+   if(process.argv.includes('--bow')){
+    await p.keyboard.press(']')
+    await shot('bow')
+    assert.equal(await p.evaluate(()=>samples.at(-1)[3]),12)
+    await p.mouse.down({button:'right'})
+    await shot('bow-ads')
+    await p.mouse.click(620,370,{delay:80})
+    await shot('bow-draw')
+    assert.equal(await p.locator('.rangeAmmo b').textContent(),'39')
+    assert.equal(await p.locator('.rangeReport dd').first().textContent(),'1 / 1')
+    await p.mouse.up({button:'right'})
+    await p.waitForTimeout(830)
+    await p.locator('[data-mod="9"]').evaluate(el=>el.click())
+    await p.mouse.down({button:'right'})
+    await shot('bow-scope')
+    assert.equal(await p.locator('.rangeAmmo b').textContent(),'39')
+    assert.equal(await p.locator('[data-mod="9"]').getAttribute('aria-pressed'),'true')
+    await p.mouse.up({button:'right'})
+   }
+   const trials=process.argv.includes('--bow')?[]:process.argv.includes('--rack')?['1','2','3','4','5','6','7','8','9','0','=']:['1']
    for(const key of trials){
     await p.keyboard.press(key)
     await p.waitForTimeout(360)

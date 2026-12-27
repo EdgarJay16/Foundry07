@@ -29,7 +29,9 @@ if job=='crew':
  swatches[0].update(rip='4c5047',pants='43473e',glove='4b493f',web='5d5948',pouch='555345',vest='514c3c',back='484839',pocket='6d6957',liner='323731',backing='36382d',hem='363832',yarn='8e8568',band='4d473a',net='36352b',seal='252824',tag='ded8be',shadecloth='2e3635')
  swatches[1].update(sole='20211e',welt='33342d',brown='4b4339',suede='3d3933',boot='555042',lug='232624',binding='282b2a',filter='293133',char='202724')
  swatches[2].update(gunblue='2b3538',anodized='514e40',ferrous='353c3d',steel='6b7274')
- swatches[3].update(glass='4a3523')
+ swatches[3].update(glass='3c3028')
+ swatches[0].update(braid='aea085',fleck='8a856e',seamcloth='35372e')
+ swatches[2].update(latch='6e6652',burnished='504a40')
 surfaces=['Ripstop','Nitrile','Ceramic','Quartz']
 colors={name:(i,rgb(c)) for i,d in enumerate(swatches) for name,c in d.items()}
 if job=='crew' or front:
@@ -74,6 +76,12 @@ def vertex(p,skin,color,uv,value=1,name='',detail=0):
    wave=sin(x*59.7+y*28.6+sin(z*76.2))+cos(z*55.5-y*61.1+cos(x*87))
    stain=sin(27*x+34*z-17*y+.56*wave)
    value*=max(.57,min(1.22,.949+.078*wave+.13*stain))
+   if name in ('rip','pants'):
+    # Darken the low points under the carrier and straps. Dirt follows
+    # the fabric through flexion; the herringbone dye remains independent.
+    if abs(x)<.266:
+     value*=1-.2*math.exp(-((y-1.038)/.053)**2)-.13*math.exp(-((y-.9)/.041)**2)
+    if y<.7:value*=1-.16*math.exp(-((y-.405)/.035)**2)
    if y<.426:value*=.81+.19*(max(0,y)/.426)+.08*sin(129*x+238*y+23*z)
    if name in ('rip','pants'):value*=.92
   elif name in ('steel','gun','pot','edge','buckle','gunblue','ferrous'):
@@ -331,7 +339,7 @@ def crew_arm(s,a,b,c,center,upper,lower):
  left=s<0;up=(b-a).normalized();fore=(c-b).normalized()
  # A flexible yoke closes the transition from clavicle to armhole, even
  # with a broad torso and a two-handed pose. Its top lies under the straps.
- yoke=[(.104,1.375,.001,.055,.081),(.147,1.379,.002,.057,.083),(.177,1.372,.008,.066,.085),(.202,1.359,.014,.064,.081),(.217,1.331,.018,.046,.068)]
+ yoke=[(.104,1.377,.001,.062,.081),(.147,1.382,.002,.062,.083),(.177,1.378,.008,.068,.084),(.202,1.366,.014,.067,.081),(.217,1.338,.018,.048,.068)]
  loft('rip',skin_at([(0,'Chest'),(1,'Chest'),(4,upper)],len(yoke)),
       [(s*x,y,z,w,d) for x,y,z,w,d in yoke],14,.013,.95,axis=(0,1,0),seed=1.92*s)
  def along(t):return interp(b,c,t)
@@ -342,7 +350,11 @@ def crew_arm(s,a,b,c,center,upper,lower):
  origin=interp(a,b,.39)
  def p(x,y,z):return origin+x*out-y*up+z*across
  def flap(m,x,y,z,size,r):plate(m,upper,p(x,y,z),size,r,turn,2)
- profile=[(*(a-up*t),r,r*1.02) for t,r in [(.087,.012),(.082,.036),(.068,.059),(.047,.077),(.026,.082)]]
+ # Slope the acromion toward the neck rather than capping each arm
+ # with a hemisphere. Keep the binding seam on this same surface.
+ profile=[(*(a-up*t-out*offset),r,r*depth) for t,r,offset,depth in [
+  (.076,.021,.011,1.2),(.071,.041,.009,1.12),(.06,.059,.004,1.06),
+  (.045,.074,.002,1.03),(.026,.082,.001,1.02)]]
  # The deltoid widens into the gathered sleeve, then the surface pinches
  # before opening into stacked folds on the forearm.
  for t,r,w in [(0,.085,.086),(.068,.086,.088),(.127,.079,.082),(.18,.084,.083),(.29,.081,.086),(.37,.082,.083),(.467,.08,.083),(.543,.077,.087),(.589,.081,.08),(.653,.072,.079),(.716,.077,.082),(.766,.07,.073),(.809,.072,.074),(.856,.066,.067),(.929,.067,.068),(1,.065,.067)]:
@@ -375,6 +387,10 @@ def crew_arm(s,a,b,c,center,upper,lower):
  flap('anodized',.104,-.046,.027*s,(.006,.016,.011),.002)
  tube('cable',upper,[p(.106,-.048,.028*s),p(.112,-.074,.03*s),p(.113,-.08,.02*s),p(.11,-.048,.024*s)],.00167,5)
  flap('strap',.112,-.075,.025*s,(.006,.015,.013),.003)
+ # Follow the sculpted shoulder rather than bridging across the folds.
+ for side in (-1,1):
+  seam('band',upper,surface[1:11],profile[1:11],side*2,.0019)
+  line('braid',upper,p(.097,.059,side*.047),p(.097,.047,side*.047),.0014,5)
  # Elbow cups protect the olecranon, avoiding a detached sphere on each arm.
  outside=project(V((.83*s,-.18,.53)),fore)
  across=fore.cross(outside)
@@ -691,6 +707,11 @@ def legs(s):
  # Articulated seat, side seam and compressed blousing above the boot collar.
  for k in (1 if s>0 else 9,16):
   seam('hem',skin[4:27],rings[4:27],profile[4:27],k,.00147)
+ # Diagonal darts above the knee break up the flat trouser front.
+ for j in (9,11):
+  pts=[rings[j][n] for n in range(14,20)]
+  tube('seamcloth',skin[j],pts,.00174,5)
+  tube('fleck',skin[j],[p+V((0,.004,-.001)) for p in pts],.00092,4)
  for j in [7,10,19,24]:
   path=rings[j]
   tube('hem',skin[j],path+[path[0]],.00155,5)
@@ -763,11 +784,21 @@ def patrol_magazines(b):
   rows=[(-.095,.034,.026),(-.089,.042,.032),(-.076,.044,.034),(-.045,.042,.034),(-.011,.046,.033),(.024,.043,.032),(.056,.042,.034),(.064,.044,.036),(.069,.043,.033)]
   shell=loft('pocket' if k==-1 else 'pouch',b,[(*p(0,y,0),w,d) for y,w,d in rows],12,.026,.52,axis=rot@V((1,0,0)),seed=k+1)
   for j in (1,7):tube('hem',b,shell[j]+[shell[j][0]],.0022,5)
+  # Webbing rows share the pouch's local slant.
   for y in (-.049,-.008,.034):
    patch('band' if k==-1 else 'web',0,y,-.033,.083,.026,.008,.002)
    for sign in (-1,1):line('hem',b,p(.026*sign,y-.013,-.037),p(.026*sign,y+.013,-.037),.00116,5)
   for sign in (-1,1):
    tube('binding',b,[p(.026*sign,.025,-.037),p(.027*sign,.066,-.041),p(.016*sign,.121,-.026),p(.009*sign,.125,-.01),p(.011*sign,.121,.023),p(.02*sign,.062,.035)],.0032,6)
+  for side in (-1,1):
+   x=.0365*side
+   # Box stitches and their return at the webbing edge.
+   tube('seamcloth',b,[p(x,-.074,-.027),p(x,-.011,-.034),p(x,.058,-.029)],.00154,5)
+   for h in (-.049,-.008,.034):
+    line('fleck',b,p(x,h-.008,-.037),p(x,h+.008,-.037),.00084,4)
+  if k==1:
+   patch('signal',.007,.034,-.038,.037,.012,.002,.001)
+   patch('binding',.022,.034,-.04,.004,.012,.002,.001)
   patch('backing',0,.117,-.031,.033,.035,.014,.0025)
   patch('tan',0,.108,-.038,.029,.009,.003,.0012)
   line('buckle',b,p(0,-.08,-.032),p(0,-.08,-.038),.0057,8)
@@ -831,6 +862,21 @@ def plate_carrier(b,s):
  tube('cable',s,[(.084,1.282,-.166),(.079,1.327,-.166),(.097,1.376,-.153),(.098,1.416,-.094),(.105,1.455,-.046),(.11,1.461,.016),(.103,1.444,.082),(.098,1.38,.142)],.0035,6)
  plate('net',s,(.098,1.299,-.173),(.049,.065,.018),.006,(0,-.18,-.03))
  plate('hem',s,(.098,1.299,-.182),(.032,.022,.009),.003,(0,-.18,-.03))
+ # Shoulder release toggles, differential webbing tension and paired
+ # stitch lines run from underneath the buckle to the tops of the straps.
+ for k in (-1,1):
+  for off in (-.017,.017):
+   x=k*(.125+off)
+   tube('yarn',s,[(x,1.383,-.13),(x+.004*k,1.405,-.112),(x+.009*k,1.429,-.089),(x+.012*k,1.451,-.049)],.0011,5)
+  line('burnished',s,(k*.097,1.366,-.167),(k*.135,1.366,-.166),.0028,6)
+  for j in (0,1):
+   line('latch',s,(k*(.099+j*.033),1.365,-.171),(k*(.099+j*.033),1.37,-.165),.0034,6)
+ # Tension straps run under the inserts, covering the lower edge of the carrier.
+ for k in (-1,1):
+  x=.116*k
+  plate('band',b,(x,1.018,-.125),(.039,.064,.013),.004,(.18,-.21*k,.04*k))
+  plate('latch',b,(x,1.015,-.134),(.04,.016,.008),.003,(.16,-.21*k,.02*k))
+  plate('net',b,(x,1.016,-.139),(.027,.008,.004),.001,(.16,-.21*k,.02*k))
  patrol_magazines({'Spine':.65,'Chest':.35})
 
 def assault_pack(s):
@@ -930,7 +976,7 @@ def visor(s):
    v=j/(n-1)
    front=[pos(1-i/14,v,w,h,z) for i in range(29)]
    rings.append(front+[p+V((0,0,t)) for p in reversed(front)])
-  tint=[.27,.41,.65,1.02,.85,.53,.38,.28] if name=='glass' else [.8,1,1,1,.9]
+  tint=[.17,.28,.47,.88,.83,.61,.36,.19] if name=='glass' else [.8,1,1,1,.9]
   grid(name,rings,s,.17,shade=lambda j,k:tint[j]*(1-.29*abs(1-min(k,57-k)/14)**2))
  for v in (0.,1.):
   path=[pos(1-i/14,v,.116,.083,-.216) for i in range(29)]
@@ -943,6 +989,11 @@ def visor(s):
   plate('anodized',s,(k*.118,1.602,-.136),(.025,.052,.029),.008,(.05,-.26*k,.02*k))
   plate('char',s,(k*.13,1.602,-.133),(.005,.033,.015),.002,(.05,-.26*k,.02*k))
   line('screw',s,(k*.126,1.599,-.136),(k*.135,1.599,-.139),.0037,8)
+  for j in range(5):
+   u=k*(.35+j*.096)
+   # Recessed brow vents sit just above the polycarbonate edge.
+   d=pos(u,1,.116,.084,-.216)
+   line('char',s,d+V((0,.001,-.0007)),d+V((k*.006,.001,.0017)),.002,5)
   for j in range(3):
    u=k*(.83+j*.041)
    line('steel',s,pos(u,.201,.119,.077,-.217),pos(u,.28,.119,.077,-.217),.00091,5)
@@ -964,6 +1015,8 @@ def headgear(s):
  for k in (-1,1):
   line('steel',s,(.012*k,1.718,-.251),(.019*k,1.718,-.251),.016,12)
   plate('gun',s,(.022*k,1.739,-.241),(.014,.054,.019),.005,(.22,0,-.12*k))
+  line('brass',s,(k*.058,1.717,-.25),(k*.07,1.717,-.25),.007,10)
+  line('char',s,(k*.068,1.717,-.25),(k*.072,1.717,-.25),.0033,8)
   a=V((.057*k,1.681,-.249));b=V((.057*k,1.835,-.196))
   barrel(a,b,[
    ('rubber',[(-.008,.024),(.02,.029),(.066,.026),(.094,.021),(.117,.024),(.146,.021)]),
@@ -994,6 +1047,10 @@ def headgear(s):
   ('strap',[(.312,.017),(.354,.018),(.69,.018),(.73,.017)]),
   ('pot',[(.785,.017),(.805,.0185),(.893,.0185),(.909,.016)]),
   ('rubber',[(.91,.016),(.95,.015),(.995,.01)])],20)
+ # Waterproof switch collar and an inset reflector inside the existing lamp.
+ line('latch',s,(.184,1.706,-.152),(.184,1.706,-.155),.018,14)
+ line('lens',s,(.184,1.706,-.155),(.184,1.706,-.156),.0155,14)
+ line('steel',s,(.184,1.706,-.156),(.184,1.706,-.157),.0058,10)
  for j in range(4):
   t=.205+j*.024
   line('pad',s,interp(a,b,t),interp(a,b,t+.012),.0198,16)
@@ -1015,6 +1072,9 @@ def headgear(s):
    r=sqrt(.0245**2-(.0052*j)**2)
    line('gun',s,p-v*r,p+v*r,.0016,6)
   line('edge',s,b-u*.023+axis*.002,b+u*.023+axis*.002,.0015,6)
+  for i in range(6):
+   pin=b+(u*sin(i*pi/3)+v*cos(i*pi/3))*.029
+   line('latch',s,pin-axis*.003,pin+axis*.0004,.0019,5)
  module=4
  # Moulded jaw protection, following the strap back to the ear defenders.
  jaw=[(-.099,1.551,-.108),(-.101,1.528,-.131),(-.093,1.499,-.17),(-.072,1.489,-.193),(-.048,1.481,-.21),(0,1.478,-.219)]
@@ -1116,10 +1176,16 @@ def helmet_shell(s):
  plate('char',s,(0,1.652,.13),(.083,.044,.017),.007,(-.17,0,0))
  plate('anodized',s,(0,1.65,.139),(.041,.027,.006),.002,(-.17,0,0))
  plate('signal',s,(0,1.65,.143),(.025,.009,.003),.001,(-.17,0,0))
- # Night optic saddle with dovetail recess, two mounting ears and pins.
+ # Night optic saddle with chamfered strap lock and two-sided barrel latch.
+ for k in (-1,1):
+  tube('binding',s,[(k*.085,1.719,-.145),(k*.051,1.749,-.157),(k*.026,1.761,-.161),(k*.019,1.732,-.188)],.0027,6)
  plate('gunblue',s,(0,1.687,-.205),(.073,.073,.031),.01,(.31,0,0))
  plate('anodized',s,(0,1.69,-.22),(.057,.059,.024),.007,(.31,0,0))
  plate('char',s,(0,1.69,-.233),(.038,.036,.007),.003,(.31,0,0))
+ for j in range(3):
+  plate('burnished',s,(0,1.68+j*.008,-.241+j*.0025),(.028,.0027,.003),.001,(.31,0,0))
+ line('latch',s,(-.016,1.708,-.232),(.016,1.708,-.232),.003,7)
+ line('steel',s,(-.009,1.708,-.233),(.009,1.708,-.233),.0032,7)
  for k in (-1,1):
   plate('edge',s,(k*.023,1.692,-.234),(.007,.036,.011),.003,(.31,0,.03*k))
   plate('buckle',s,(k*.04,1.685,-.207),(.018,.048,.018),.004,(.31,-.13*k,-.25*k))
@@ -1144,9 +1210,12 @@ def earsets(s):
    loft(name,s,[(k*x,1.579-y,-.035-z,h,w) for x,y,z,h,w in sections],16,.003,.79,axis=(0,.97,.24))
   pad('rubber',[(.081,0,0,.043,.03),(.101,0,0,.056,.044),(.114,0,0,.061,.048),(.121,0,0,.058,.043)])
   pad('pot',[(.111,0,0,.052,.041),(.123,.001,0,.054,.042),(.134,.003,.001,.053,.043),(.145,.004,.001,.041,.033),(.149,.002,.001,.023,.017)])
-  line('anodized',s,(k*.143,1.567,-.037),(k*.154,1.567,-.037),.017,12)
-  line('buckle',s,(k*.152,1.567,-.037),(k*.156,1.567,-.037),.013,11)
-  line('edge',s,(k*.155,1.567,-.037),(k*.157,1.567,-.037),.005,7)
+  # Recess a low-glare earcup dial inside a rubber guard.
+  line('binding',s,(k*.143,1.567,-.037),(k*.154,1.567,-.037),.017,12)
+  line('pad',s,(k*.152,1.567,-.037),(k*.156,1.567,-.037),.013,11)
+  line('anodized',s,(k*.155,1.567,-.037),(k*.157,1.567,-.037),.005,7)
+  for j in (-1,0,1):
+   line('rubber',s,(k*.156,1.566+j*.006,-.046),(k*.156,1.569+j*.006,-.028),.0014,5)
   for j in (-1,1):
    tube('cable',s,[(k*.143,1.578,-.036+j*.026),(k*.148,1.606,-.031+j*.026),(k*.144,1.639,-.028+j*.015),(k*.146,1.674,-.026)],.00315,6)
    line('gunblue',s,(k*.135,1.578,-.036+j*.026),(k*.148,1.578,-.036+j*.026),.0061,8)
@@ -1166,20 +1235,63 @@ def helmet():
  rows=[(1.391,-.012,.106,.105),(1.425,-.01,.092,.095),(1.447,-.013,.093,.098),(1.475,-.017,.086,.092),(1.498,-.022,.078,.09),(1.516,-.026,.073,.086),(1.538,-.037,.079,.097),(1.563,-.042,.089,.102),(1.589,-.045,.09,.107)]
  upright('shadow',skin,[(0,y,z,w,d) for y,z,w,d in rows],20,.038,.96)
  collect=[(1.389,.113,.128),(1.404,.121,.132),(1.424,.119,.129),(1.431,.106,.123),(1.442,.114,.126),(1.455,.11,.119),(1.461,.095,.114),(1.477,.103,.114),(1.487,.089,.105),(1.494,.081,.096)]
- shell=upright('liner',skin_at([(0,'Chest'),(5,neck),(9,neck)],10),[(0,y,-.025,w,d) for y,w,d in collect],22,.036,.89,seed=9)
- for j in (5,8):tube('hem',neck,shell[j]+[shell[j][0]],.00173,5)
+ # Taper the gaiter into the chin; use the exact same sample weights
+ # for the bound edge and zipper to avoid separation during a lean.
+ cloth=skin_at([(0,'Chest'),(5,neck),(9,neck)],10)
+ shell=upright('liner',cloth,[(0,y,-.025,w*(1-.009*i),d*(1-.006*i)) for i,(y,w,d) in enumerate(collect)],22,.036,.89,seed=9)
+ for j in (5,8):tube('hem',cloth[j],shell[j]+[shell[j][0]],.00173,5)
+ placket=[interp(row[5],row[6],.29)+V((0,0,-.002)) for row in shell]
+ tube('seamcloth',cloth,placket,.0063,6)
+ tube('braid',cloth,[(x+.002,y,z-.005) for x,y,z in placket],.00116,5)
+ tab=placket[5]
+ line('latch',neck,tab,tab+V((0,0,-.009)),.006,7)
+ tube('binding',neck,[tab+V(p) for p in [(0,0,-.008),(-.012,-.016,-.015),(-.018,-.021,-.016),(-.007,-.021,-.014),(0,0,-.006)]],.0021,5)
  start_head=len(verts)
  balaclava(s)
  visor(s)
  helmet_shell(s)
  earsets(s)
  headgear(s)
- # Keep the eye-line and crown height fixed and fit the outer shell to the
- # padded occipital ring. Do not rescale the cloth neck or the armature.
+ # Calibrate the fitted shell against the measured helmet silhouette:
+ # taper the temples, keep the optics centred at eye height, and draw
+ # the occiput in. All selectable components share the same rest space.
  for v in range(start_head,len(verts)):
   if weights[v]=={s:1}:
    x,z,y=verts[v]
-   verts[v]=(x*.912,.051+(z-.051)*.952,y)
+   temple=.846-.023*math.exp(-((y-1.574)/.048)**2)
+   verts[v]=(x*temple,.051+(z-.051)*.888,1.604+(y-1.604)*.94)
+
+def fit_crew():
+ # Fit each surface in bone space, so hard holsters, bound edges and
+ # shell layers move together. Preserve bind lengths, grips and sole height.
+ def fade(t):
+  t=min(1.,max(0.,t))
+  return t*t*(3-2*t)
+ for i,(x,d,y) in enumerate(verts):
+  w=weights[i]
+  joint=max(w,key=w.get)
+  if joint.startswith(('Thigh','Calf','Humerus','Radius')):
+   base,end,_=bones[joint]
+   axis=end-base
+   p=V((x,y,-d))
+   t=(p-base).dot(axis)/axis.length_squared
+   pivot=base+t*axis
+   if joint.startswith('Thigh'):
+    f=.058+.018*fade(t)
+   elif joint.startswith('Calf'):
+    f=.076*(1-fade((t-.61)/.24))
+   elif joint.startswith('Humerus'):
+    f=.074+.017*fade(t)
+   else:
+    f=.091*(1-fade((t-.51)/.27))
+   verts[i]=pt(p.lerp(pivot,f))
+  elif joint in ('Hips','Spine','Chest','Harness'):
+   # A lightly tapered waist under the carrier, snug pack to avoid
+   # clipping through walls when the operator leans back against cover.
+   waist=math.exp(-((y-1.015)/.165)**2)
+   verts[i]=(x*(1-.049*waist),d*(1-.049*waist-.13*fade((-d-.125)/.125)),y)
+
+
 def animate(rig):
  scene.frame_start=1;scene.frame_end=65;scene.render.fps=24
  # Sample a breathing and grip cycle in the bind rig. Locomotion and IK override the outer limb chains.
@@ -1199,6 +1311,7 @@ def export():
   for k in (-1,1):
    arms(k)
    if not front:legs(k)
+  if not front:fit_crew()
   rig=armature()
   make('Outerwear' if front else 'Operator',rig)
   animate(rig)

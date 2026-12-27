@@ -4,8 +4,8 @@ import {spawnArmor} from './support.mjs'
 import {freshLoadout,capacity,part,slots,reloadTime,armorCap} from './loadout.mjs'
 import {advanceHandling,applyDamage,resolveShot,cycleDelay,decayDelay} from './arsenal.mjs'
 
-export const rack=[4,9,0,1,8,7,5,10,6,2,3,11]
-export const hotkeys=['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal']
+export const rack=[4,9,0,1,8,7,5,10,6,2,3,11,12]
+export const hotkeys=['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal','BracketRight']
 export const line={x:115,y:12,z:80}
 export const sideWall=14.6,endWall=27.6
 const wallHeight=5
@@ -38,7 +38,7 @@ function origin(){
 const emptyScore=()=>({shots:0,hits:0,heads:0,kills:0,damage:0,paper:0})
 export function createRange(emit=()=>{},random=Math.random){
  const p={...origin(),id:0,name:'01',hp:100,armor:spawnArmor,heal:0,shot:0,seq:0,...freshLoadout()}
- p.owned.fill(true)
+ p.owned.fill(true);p.mags[12]=guns[12].mag
  const targets=lanes.map(([offset,distance,span],n)=>({
   ...origin(),id:n+1,name:distance+' m',weapon:3,bits:0,load:0,ads:false,
   offset,distance,span,x:line.x+offset,z:line.z-distance,yaw:Math.PI,forward:0,lateral:0
@@ -55,8 +55,8 @@ export function createRange(emit=()=>{},random=Math.random){
  function restore(q){
   q.hp=100;q.armor=state.armored?armorCap:0;q.respawn=0
  }
- function ready(){
-  p.mags[p.weapon]=capacity(p)
+ function ready(reset=false){
+  if(reset||p.weapon!==12)p.mags[p.weapon]=capacity(p)
   p.cd=.21;p.ads=false;p.load=p.sight=p.moveCone=p.heat=0
   for(const target of targets)restore(target)
  }
@@ -80,16 +80,16 @@ export function createRange(emit=()=>{},random=Math.random){
    q.x=line.x+q.offset
    q.travel=q.pace=q.speed=q.sink=q.lean=q.stride=q.lateral=0
   }
-  ready()
+  ready(true)
  }
  function setOption(key){
   if(!['armored','moving','endless'].includes(key))return
   state[key]=!state[key]
-  if(key==='endless'){p.load=0;p.mags[p.weapon]=capacity(p)}
+  if(key==='endless'){p.load=0;if(p.weapon!==12)p.mags[p.weapon]=capacity(p)}
   else for(const q of targets)restore(q)
  }
  function reload(){
-  if(p.weapon===3||p.load||p.mags[p.weapon]>=capacity(p))return
+  if(p.weapon===12||p.weapon===3||p.load||p.mags[p.weapon]>=capacity(p))return
   p.load=reloadTime(p.weapon,p.bits)
   emit({event:'reload',i:p.weapon,duration:p.load})
  }
@@ -107,7 +107,7 @@ export function createRange(emit=()=>{},random=Math.random){
  }
  function fire(){
   const i=p.weapon,score=scores[i]
-  if(!state.endless&&i!==3)p.mags[i]--
+  if((!state.endless||i===12)&&i!==3)p.mags[i]--
   p.cd=cycleDelay(p.cd,i);p.shot++;score.shots++
   const {x,y,z}=eyePoint(p)
   const poses=targets.filter(q=>q.hp>0).map(q=>[q,q])

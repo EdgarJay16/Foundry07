@@ -1,10 +1,11 @@
-import {train,school,campus,arenaName,activateArena,capacity} from './arena.mjs'
+import {buildDistrict,district} from './district.mjs'
+import {expedition,coop,train,school,campus,arenaName,activateArena,capacity} from './arena.mjs'
 import {trainBounds,trainGround,trainSpawns,populateTrain} from './train.mjs'
 import {details} from './precision.mjs'
 import {bays} from './cover.mjs'
 // Coordinates in metres. +Z is rail yard, -Z is coast. Feet are the player origin.
 export let halfWidth,halfDepth,initialRadius
-export const roadY=(x,z)=>train?trainGround(x,z):!school&&Math.abs(x-38)<3&&Math.abs(z)<55.2?-4:0
+export const roadY=(x,z)=>train?trainGround(x,z):!expedition&&!school&&Math.abs(x-38)<3&&Math.abs(z)<55.2?-4:0
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 export const mix=(a,b,f)=>a+(b-a)*f
 export function rng(seed){return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)}
@@ -20,7 +21,8 @@ export const guns=[
  {id:'pdw',name:'CX-5',mag:24,delay:.071,load:1.53,damage:17,head:1.65,kick:.012,spread:.02,ads:.0049,zoom:1.4,range:53,heat:.25,falloff:.38},
  {id:'heavy',name:'AR-68',mag:20,delay:.143,load:2.32,damage:30,head:1.87,kick:.024,spread:.035,ads:.00195,zoom:1.58,range:87,heat:.32,falloff:.15},
  {id:'twin',name:'TW-2',mag:2,delay:.185,load:2.04,damage:12,pellets:10,head:1.18,kick:.056,spread:.067,ads:.042,zoom:1.2,range:26,heat:.79,falloff:.82},
- {id:'revolver',name:'R-6',mag:6,delay:.36,load:2.8,damage:55,head:1.7,kick:.039,spread:.032,ads:.0022,zoom:1.44,range:68,heat:.57,falloff:.41}]
+ {id:'revolver',name:'R-6',mag:6,delay:.36,load:2.8,damage:55,head:1.7,kick:.039,spread:.032,ads:.0022,zoom:1.44,range:68,heat:.57,falloff:.41},
+ {id:'bow',name:'CB-40',mag:40,delay:1.04,load:0,damage:77,head:2.04,kick:.007,spread:.018,ads:.00055,zoom:1.57,range:92,heat:.46,falloff:.08,arrowSpeed:86,gravity:9.81}]
 const freightLanes=[-100,-60,-20,20,60,100].map(x=>({x,y:0,z:93}))
 export let spawns,blocks,bins,containers,rails,lamps,stairs,machines,loot,towers,stacks,cars,girders,markers,slabs,industry
 let rand,detailed
@@ -296,7 +298,12 @@ function populateWorld(){
  rand=rng(7734)
  detailed=new Map()
  slabs=school||train?[]:[[(35-halfWidth)/2,0,halfWidth+35,200],[(halfWidth+41)/2,0,halfWidth-41,200],[38,0,6,96],[38,77.6,6,44.8],[38,-77.6,6,44.8]]
-if(train){
+if(expedition){
+ const map=district(coop)
+ halfWidth=map.width;halfDepth=map.depth;initialRadius=105
+ towers=[];stacks=[];slabs=[];spawns=map.spawns
+ buildDistrict(coop,{box,stair,drop,blocked})
+}else if(train){
  populateTrain({box,drop,lamp,stairs})
 }else if(school){
  campus.populateCampus({box,drop,lamp,blocks,stairs,rails,markers,loot})

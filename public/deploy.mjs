@@ -1,4 +1,4 @@
-import {school,train} from './arena.mjs'
+import {expedition,school,train} from './arena.mjs'
 import {duelStarts} from './distribution.mjs'
 import * as railway from './train.mjs'
 import {blocked,floor,contacts,roadY,trace,clamp,move,loot,spawns,towers,stacks} from './world.mjs'
@@ -27,7 +27,7 @@ let sites
 // Joining players only integrate their own descent. Cache the set of possible
 // flight corridors once on the authority, never on a remote guest.
 export function warmDeployment(){
- if(train||school||sites)return
+ if(expedition||train||school||sites)return
  sites=spawns.map(s=>{
  const all=[]
  for(let z=-86;z<=94;z+=3)for(let x=s.x-13;x<s.x+14;x+=3){
@@ -67,6 +67,7 @@ function walkUp(s,l){
  return false
 }
 export function flightPlan(random=Math.random,players=null,layout=loot,seed=1){
+ if(expedition)return spawns.map(s=>({...s}))
  if(train)return duelStarts(seed).map(({side,roof,lane})=>railway.trainSpawn(side,roof,lane))
  if(school){
   const seats=spawns.map(p=>({...p,vy:0,vx:0,vz:0,drop:null,pitch:p.pitch??-.13}))

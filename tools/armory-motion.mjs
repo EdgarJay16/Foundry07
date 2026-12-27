@@ -18,7 +18,8 @@ const load=async name=>{
  return loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')
 }
 const V=(...v)=>new T.Vector3(...v)
-const guns3=await Promise.all(guns.map(async(_,i)=>(await load(i<6?i:'w'+i)).scene))
+import {compoundBow} from '../public/bow.mjs'
+const guns3=await Promise.all(guns.map(async(_,i)=>i===12?compoundBow():(await load(i<6?i:'w'+i)).scene))
 install(guns3,(await load(6)).scene)
 const scene=new T.Scene(),sleeves=await load('sleeves'),fp=firstPerson(scene,sleeves,guns3)
 const palms=['PalmL','PalmR'].map(n=>scene.getObjectByName(n))
@@ -191,6 +192,20 @@ function equip(id,bits){
 const rates=[30,60,120]
 for(const [id,gun] of guns3.entries()){
  if(id===3)continue
+ if(id===12){
+  for(const hz of rates){
+   equip(id,slots[id]);fp.shot(id)
+   let last
+   for(let k=0;k<=hz+1;k++){
+    last=sample(hz,'draw CB-40 '+k,last,false)
+    const arrow=gun.getObjectByName('F07_Shaft')
+    if(k>hz)assert(arrow.visible)
+    assert(arrow.matrixWorld.elements.every(Number.isFinite))
+   }
+   scene.remove(gun)
+  }
+  continue
+ }
  const node=name=>gun.getObjectByName('F07_'+name)
  const mag=node('Magazine'),home=mag.position.clone()
  const bolt=node('Bolt'),seat=bolt?.position.clone()

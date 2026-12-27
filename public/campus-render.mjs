@@ -167,6 +167,15 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
   receiver=null
  }
  const rand=random(172036),cache=new Map(),tints=new Map(),batches=new Map(),groups=[]
+ // The large plaster panels and soffits need interior vertices. Their
+ // irradiance otherwise interpolates straight from one dark end to the other.
+ function panel(w,h,d){
+  const divisions=[.26,.39,.51,.64][level]||.39
+  const nx=Math.ceil(w*divisions),ny=Math.ceil(h*(level>0?.89:.6)),nz=Math.ceil(d*divisions)
+  const id='panel/'+nx+'/'+ny+'/'+nz
+  if(!cache.has(id))cache.set(id,new T.BoxGeometry(1,1,1,nx,ny,nz))
+  return cache.get(id)
+ }
  const cube=new T.BoxGeometry(),flat=new T.PlaneGeometry(1,1),rod=new T.CylinderGeometry(.5,.5,1,level?8:6)
  const sphere=new T.SphereGeometry(.5,level?10:8,level?7:5),up=V(0,1,0),rotation=new T.Quaternion(),orient=new T.Quaternion()
  const point=V(),normal=V(),axis=V()
@@ -183,6 +192,9 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
   const rot=turn?(typeof turn==='number'?rotation.setFromAxisAngle(up,turn):turn):null
   const du=(x*.27+y*.41+z*.31)%1,dv=(z*.47+x*.49)%1
   const scale=key==='oak'?.62:.81
+  const architectural=zone==='structure'&&key==='paint'&&Math.max(w,d,h)>1.1
+  const furnishing=key==='paint'||key==='art'||key==='oak'
+  const bounced=furnishing&&zone!=='exterior'
   for(let i=0;i<a.count;i++){
    point.set(a.getX(i)*w,a.getY(i)*h,a.getZ(i)*d)
    normal.set(n.getX(i)/w,n.getY(i)/h,n.getZ(i)/d).normalize()
@@ -197,12 +209,36 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
    const local=Y-floor*4
    const window=clamp((Math.abs(Z)-2)*.123)
    const ceiling=normal.y<-.65&&(local>3||local<-.16)
-   const nearFloor=ceiling?1:.66+.34*clamp(local/.92)
-   const ambient=.70+.32*window+.063*clamp((local-1)*.7)
-   const shade=(key==='lamp'?3.25:zone==='exterior'?1.06:key==='stone'?1.06:
-    (normal.y<-.65?(ceiling?1.02:.77):1)*nearFloor*ambient)*(g.attributes.tone?.getX(i)??1)
-   const warm=zone!=='exterior'&&key!=='lamp'?1-window:0
-   b.color[s]=color.r*shade*(1+.096*warm);b.color[s+1]=color.g*shade;b.color[s+2]=color.b*shade*(1-.086*warm)
+   const nearFloor=ceiling?1:.56+.44*clamp(local/.68)
+   const ambient=.642+.437*window+.091*clamp((local-1)*.7)
+   let shade=(key==='lamp'?3.25:zone==='exterior'?1.06:key==='stone'?1.06:
+    (normal.y<-.65?(ceiling?1.22:.8):1)*nearFloor*ambient)*(g.attributes.tone?.getX(i)??1)
+   let bounce=0
+   if(bounced){
+    // Cool reflected sky faces the windows. The trim and soffit receive
+    // a second, warmer lobe from their actual strip-light layout.
+    const toward=normal.z*(Z<0?-1:1)
+    shade*=.96+window*(.17*toward+.10)
+    if(architectural||key==='art'){
+     const corridor=Z<1.08,office=Math.abs(X)>18
+     const anchor=corridor?Math.round(X/4)*4:office?Math.sign(X)*(Math.abs(X)>22?23.8:20.2):Math.round(X/12)*12
+     const offset=X-anchor
+     const dx=corridor||office?offset:Math.abs(offset)>1.665?Math.abs(offset)-3.33:offset
+     const dz=corridor?Math.min(Math.abs(Z+1.423),Math.abs(Z+9.46)):office?Math.min(Math.abs(Z-3.9),Math.abs(Z-7.34)):
+      Math.min(Math.abs(Z-3.1),Math.abs(Z-5.67),Math.abs(Z-8.57))
+     const metric=dx*dx*(corridor?.75:1)+dz*dz*(corridor?1:.72)
+     const pool=1/(1+.64*metric)
+     const corner=Math.min(25.78-Math.abs(X),10.79-Math.abs(Z))
+     const soffit=ceiling?.7+.34*clamp(corner/.83):.745+.255*clamp((3.74-local)/.53)
+     shade*=soffit
+     bounce=pool*(ceiling?.89:.36*clamp((local+.1)/2.7))
+    }
+   }
+   if(key==='art'&&floor===3&&Z>1.9&&Math.abs(normal.x)>.99&&local>1.72&&local<3.14&&Math.abs(X)<18&&Math.abs(Math.abs(X)%12-6)<.195)bounce+=.34*clamp((local-1.72)/1.08)
+   const warm=bounced?1-window:0
+   b.color[s]=color.r*shade*(1+.065*warm+bounce*1.18)
+   b.color[s+1]=color.g*shade*(1+bounce)
+   b.color[s+2]=color.b*shade*(1-.054*warm+bounce*.76)
    if(key==='foliage'){
     b.uv[t]=g.attributes.uv.getX(i);b.uv[t+1]=g.attributes.uv.getY(i)
    }else if(art){
@@ -222,7 +258,10 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
   }
   for(let i=0;i<index.length;i++)b.index[b.i++]=base+index[i]
  }
- const box=(c,x,y,z,w,h,d,rot=0,key='paint')=>emit(cube,key,c,x,y,z,w,h,d,rot)
+ const box=(c,x,y,z,w,h,d,rot=0,key='paint')=>{
+  const g=key==='paint'&&zone==='structure'&&Math.max(w,d)>2.25&&(h>1.2||h>.22&&Math.min(w,d)>1.5)?panel(w,h,d):cube
+  emit(g,key,c,x,y,z,w,h,d,rot)
+ }
  const wood=(c,x,y,z,w,h,d,rot=0)=>box(c,x,y,z,w,h,d,rot,'oak')
  const glow=(c,x,y,z,w,h,d,rot=0)=>box(c,x,y,z,w,h,d,rot,'lamp')
  function trim(c,x,y,z,w,h,d,r=.027,rot=0,key='oak'){
@@ -297,14 +336,17 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
  }
  // Structural shell. Each continuous floor has exactly one top face.
  function lining(x,y,z,w,h,d,axis=false){
-  const base=[0xcdb9a8,0x9ebec2,0xb7c1a7,0xdfb596][floor]??0xbebba9
-  box(0xe9e6d9,x,y,z,w,h,d)
+  const base=[0xccac8b,0x73a5ae,0x8cab88,0xd5976e][floor]??0xbebba9
+  box(0xeadeca,x,y,z,w,h,d)
   const a=y-h/2,side=axis?.037:0,end=axis?0:.037
   // Wrap the reveals around each end. Flush end faces used to overlap
   // on the exposed stair spine when viewed from the corridor.
   box(base,x,a+.575,z,w+side+.008,1.15,d+end+.008)
   box(0x6c756c,x,a+.064,z,w+side*2+.021,.128,d+end*2+.021)
-  wood(0x9e7e5e,x,a+1.159,z,w+side*2+.019,.056,d+end*2+.019)
+  wood(0x8b6344,x,a+1.159,z,w+side*2+.019,.056,d+end*2+.019)
+  box(0xd5b47e,x,a+1.191,z,w+side*2+.021,.011,d+end*2+.021)
+  box(0x69584b,x,a+1.119,z,w+side+.012,.026,d+end+.012)
+  box(0x45504d,x,a+.125,z,w+side*2+.024,.018,d+end*2+.024)
  }
  for(const p of plan.parts){
   const {x,y,z,w,h,d,kind}=p
@@ -313,7 +355,7 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
   if(kind==='floor'){
    // A separate soffit permits different ceiling and walking finishes.
    box(0xdbe1ec,x,y-.022,z,w,.236,d)
-   if(y<15)box(0xd5c8ae,x,y+.118,z,w,.044,d,0,'stone')
+   if(y<15)box(0xcdc2b1,x,y+.118,z,w,.044,d,0,'stone')
    else box(0xd6d1c7,x,y+.118,z,w,.044,d)
   }else if(kind==='outsideGlass'||kind==='clerestory'){
    box(kind==='outsideGlass'?0xb2cfd2:0x94b5af,x,y,z,w,h,d,0,'glass')
@@ -328,7 +370,7 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
   }else if(kind==='sideLintel'||kind==='lintel'||kind==='stairSpandrel')box(cream,x,y,z,w,h,d)
   else if(kind==='landing'){
    box(0xdbe1ec,x,y-.022,z,w,.236,d)
-   box(0xd5c8ae,x,y+.118,z,w,.044,d,0,'stone')
+   box(0xcdc2b1,x,y+.118,z,w,.044,d,0,'stone')
    for(const offset of [-.12,.12])box(0x927753,x,y+.142,z+d/2-.42+offset,w,.004,.082)
   }else if(kind==='tread'){
    box(0xbab8ab,x,y,z,w,h,d)
@@ -373,6 +415,40 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
    for(const p of [p0,p1])ball(0x80593c,...p,.091,.091,.091)
   }
  }
+ // Soft cotton panels, pinched at the tie band and released at the hem.
+ // The rod, fabric and cord sit on the window side of the walking capsule.
+ function curtain(edge,sign,Y,span){
+  const n=[12,16,20,24][level]||16,m=level>0?8:6
+  const g=new T.PlaneGeometry(1,1,n,m)
+  const attr=g.attributes.position,tone=new Float32Array(attr.count)
+  const angle=.44+edge*.215+sign*.19
+  const pick=(t,u)=>{
+   const gathered=Math.exp(-((t-.648)**2)*51)
+   const slack=.067*t*t*Math.sin(5*u+angle)
+   const fold=tau*(u*4.19+slack)-.61*t+angle
+   const crease=Math.cos(fold)+.18*Math.sin(fold*2.0-.33)
+   const width=span*(1-.567*gathered-.289*t)
+   return [(.192+u*width+.038*Math.sin(pi*t))*sign,
+    -t*(2.395+.019*crease+.042*Math.sin(angle))-.02*Math.sin(u*pi),
+    .031*crease*(1-.59*gathered)-.027*t+.009*Math.sin(u*6),crease]
+  }
+  for(let j=0;j<attr.count;j++){
+   const v=.5-sign*attr.getX(j),t=.5-attr.getY(j)
+   const [x,y,z,crease]=pick(t,v)
+   attr.setXYZ(j,x,y,z)
+   tone[j]=(.744-.23*crease+.11*Math.sin(4.7*v))*(t>.965||t<.047||v<.04||v>.978?.614:1)
+  }
+  g.setAttribute('tone',new T.BufferAttribute(tone,1));g.computeVertexNormals()
+  const tint=[0x51767e,0x4e7083,0x6d8076,0xb37d56][floor]
+  emit(g,'paint',tint,edge,Y+3.311,10.592,1,1,1)
+  // Fibre band and runners share the mullions' static batch.
+  const center=pick(.65,.5)
+  box(0xdecaa1,edge+center[0],Y+1.74,10.533,.32*span,.068,.055)
+  for(let k=0;k<5;k++){
+   const [x]=pick(0,(k+.05)/4.1)
+   box(0xbdab83,edge+x,Y+3.338,10.565,.038,.095,.056)
+  }
+ }
  for(floor=0;floor<4;floor++){
   const Y=floor*4
   for(const s of signs){
@@ -392,10 +468,16 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
     }
     box(0x647a79,r-.034,Y+2.04,Z,.068,2.332,.142)
     if(s>0){
+     // Floor portals can cull these soft furnishings without hiding the
+     // façade that casts the structural shadows.
+     zone='window'
      line(0x8b948c,[l,Y+3.36,Z-.338],[r,Y+3.36,Z-.338],.032)
      // The blinds stack in a shallow valance, leaving most glazing open.
      for(let j=0;j<4;j++)box(0xcbb993,X,Y+3.25-.059*j,Z-.27,L-.076,.024,.189,q(.28,0,0))
+     curtain(l,1,Y,n===5?.84:1.29)
+     curtain(r,-1,Y,n===5?.92:1.13)
      for(let X of [l+.17,r-.17])line(0xaca99a,[X,Y+3.35,Z-.31],[X,Y+2.45,Z-.31],.012)
+     zone='structure'
     }
    }
    for(let b of [-18,-6,6,18])box(0xd5d1be,b,Y+2.027,Z,.268,2.343,.344)
@@ -417,6 +499,21 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
   for(const x of [-18,-6,6,18]){
    for(const s of signs)wood(0x937054,x,Y+1.35,9.79+.943*s,.318,2.7,.074)
    wood(0x866046,x,Y+2.706,9.79,.316,.101,1.93)
+  }
+  // Surface-mounted electrical trunking and suspended ceiling tracks.
+  // The longitudinal pairs carry the light feeds, leaving the atrium clear.
+  for(const z of [-2.93,.28,1.65,4.35,6.98,9.87]){
+   box(0x8b9185,0,Y+3.691,z,51.42,.053,.104)
+   box(0xc4c6b9,0,Y+3.659,z,51.42,.014,.087)
+  }
+  for(let j=-12;j<=12;j++){
+   const X=j*2
+   box(0x9b9f91,X,Y+3.706,3.554,.052,.023,14.24)
+   if(j%4===0){
+    // Ceiling-mounted intake and the stepped bezel of its grille.
+    box(0x525958,X+.95,Y+3.655,-1.52,1.075,.119,.642)
+    for(let k=0;k<5;k++)box(0xc3c8bc,X+.95,Y+3.58,-1.776+k*.126,1.04,.035,.078,q(.16))
+   }
   }
   // Side keys in the terrazzo and a warm inlay along the main passage.
   for(let z of [-3.01,.37,-9.06]){
@@ -446,6 +543,35 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
   floor=r.f
   const {x,y,width,name,kind,doors}=r
   const label='name'+i
+  const hue=kind==='class'?societies[r.series][3]:uniforms[floor]
+  // The classroom projection units and cable runs follow the lintel.
+  // Fixtures share the paint batch and portal culling of the occupied room.
+  zone=kind==='office'?(x<0?'west':'east'):'class'+Math.round(x/12)
+  if(kind==='class'){
+   const X=x-5.73
+   for(const z of [4.081,7.199]){
+    box(0x3e4946,X,y+3.067,z,.16,.083,2.446)
+    box(0xbcc4bd,X+.036,y+3.076,z,.18,.074,2.37)
+    box(0xedece2,X+.147,y+3.011,z,.053,.048,2.24)
+   }
+   for(const z of [2.49,8.43]){
+    const X=x-5.703
+    box(0x343e40,X,y+2.76,z,.27,.447,.306)
+    box(0x939991,X+.14,y+2.758,z,.036,.425,.278)
+    for(let k=0;k<7;k++)box(0x344141,X+.159,y+2.612+.048*k,z,.018,.026,.228)
+    box(0xd6b965,X+.173,y+2.93,z,.009,.019,.12)
+   }
+  }
+  if(kind!=='office'){
+   // Slotted AC fascia with a recessed bank of downward-facing fins.
+   const X=x+1.18
+   box(0xd2d5c9,X,y+3.093,1.337,1.876,.441,.332)
+   box(0x384846,X,y+2.951,1.505,1.692,.114,.018)
+   for(let k=0;k<3;k++)box(0x808e84,X,y+2.911+.038*k,1.519,1.668,.014,.076,q(.23))
+   box(hue,X-.686,y+3.194,1.511,.233,.026,.017)
+   glow(0x92ebb7,X+.79,y+3.178,1.511,.027,.014,.014)
+  }
+  zone='structure'
   // Porcelain enamel door and projecting blade signs are readable from
   // both approaches. The door recess is outside the collision opening.
   for(let [j,X] of doors.entries()){
@@ -454,9 +580,31 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
    const side=j?-1:1,leaf=X+side*1.886
    wood(0xae8256,leaf,y+1.321,1.25,1.719,2.62,.099)
    box(0x465554,leaf,y+1.894,1.305,1.445,1.018,.026)
-   box(0x9ab2a6,leaf,y+1.895,1.321,1.354,.953,.012)
+   box(0x77908a,leaf,y+1.895,1.321,1.354,.953,.012)
    box(0x7b623d,leaf,y+.283,1.313,1.668,.312,.028)
    box(ink,leaf-side*.681,y+1.12,1.336,.066,.267,.071)
+   box(0x8f926f,leaf-side*.602,y+1.15,1.387,.195,.044,.056)
+   box(0xc0b08b,leaf-side*.688,y+1.036,1.379,.032,.049,.023)
+   // Wired glass, oxide strip and ventilation grille on sliding door.
+   box(0x5b6259,leaf,y+1.866,1.335,.028,.96,.023)
+   box(0x97846a,leaf,y+1.385,1.338,1.428,.037,.028)
+   box(0x503f30,leaf,y+.686,1.311,.922,.269,.025)
+   for(let k=-2;k<=2;k++)box(0x927456,leaf,y+.676+k*.05,1.336,.878,.031,.038,q(.32))
+   const latch=leaf+side*.633
+   box(cream,latch,y+1.142,1.308,.179,.158,.035)
+   for(let k=-1;k<=1;k++)box(0xa4a294,latch+.046*k,y+1.149,1.331,.034,.093,.019)
+   if(j===0){
+    // Schedule and class notes fixed beside the entry.
+    const X=x+(kind==='office'?1.54:-2.362)
+    wood(0x674e39,X,y+1.816,.91,.977,1.093,.089)
+    box(0xb19771,X,y+1.818,.852,.924,1.035,.044)
+    picture('plan',X,y+1.936,.824,.788,.652,pi)
+    for(let k=0;k<3;k++){
+     const B=X-.282+.275*k
+     box([0xeec588,0x9db7ac,0xe1d7b9][k],B,y+1.472,.821,.21,.209,.009,q(0,0,(k-1)*.073))
+     box(hue,B,y+1.553,.801,.034,.028,.032)
+    }
+   }
    if(j===0){
     box(0x717b72,X,y+2.967,.922,1.549,.465,.079)
     picture(label,X,y+2.967,.876,1.494,.413,pi)
@@ -504,8 +652,31 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
    else line(j%2?0xe6bd73:ink,tip,[tip[0],tip[1]+.015,tip[2]],.005)
   }
  }
+ // Stationery cases and enamel flasks only occupy an unused half desk.
+ // Their own seed does not change book layouts or nearby foliage.
+ const sundry=random(672132)
  function desktop(x,y,z,sign,surface){
-  if(rand()<.35)return
+  if(rand()<.35){
+   const k=sundry()
+   if(k>.68)return
+   const X=x-.384,Z=z+sign*.457,Y=y+.772
+   const c=[0x687964,0x874e47,0x426675,0xa56c2c,0xe3d6ac][Math.floor(sundry()*5)]
+   if(k<.316){
+    surface.stamp(X,Z,.086,.086,0,.062,.89,true)
+    cyl(c,X,Y+.105,Z,.041,.21,10)
+    cyl(0xacaeab,X,Y+.01,Z,.042,.018,10)
+    cyl(0xacaeab,X,Y+.213,Z,.042,.012,10)
+    cyl(ink,X,Y+.235,Z,.043,.032,10,.926)
+    box(0xf3eee0,X+.041,Y+.101,Z,.004,.063,.013)
+   }else{
+    surface.stamp(X,Z,.114,.236,0,.041,.76)
+    trim(c,X,Y+.025,Z,.114,.05,.236,.02,0,'paint')
+    box(0x403a34,X,Y+.051,Z,.008,.006,.193)
+    box(0xb7ac8a,X,Y+.059,Z+sign*.071,.012,.011,.04)
+    line(c,[X+.127,Y+.006,Z-.088],[X+.164,Y+.006,Z+.107],.005)
+   }
+   return
+  }
   const X=x-.284+.075*(rand()-.5),Z=z+sign*.351,A=half+rand()*.436-.218
   let Y=y+.772,count=1+Math.floor(rand()**2*3)
   for(let i=0;i<count;i++)Y=book(X,Y,Z,.266-i*.011,.352-i*.01,A+rand()*.212-.106,i===count-1&&rand()<.39,i?null:surface)
@@ -747,7 +918,7 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
   box(ink,x,y+.165,z-.064,.075,.311,.066)
   trim(rubber,x,y+.348,z,.565,.369,.057,.019,0,'paint')
   const id=(x>0?1:0)+(z>5?2:0)
-  const display=id<2?'dept'+(floor*2+id):id===2?'monitor':'sleep'
+  const display=id<2?'dept'+(floor*2+id):id===2?'monitor':'exam'
   picture(display,x,y+.363,z+.033,.534,.309)
   box(0x7ca475,x+.238,y+.188,z+.031,.017,.004,.005)
   box(ink,x,y+.016,z+.301,.457,.031,.15)
@@ -804,6 +975,16 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
    computer(x-.1,y+h,z-.077,surface)
    book(x+.539,y+h,z+.068,.32,.398,.11,sign>0,surface)
    cup(x-.662,y+h,z-.18,surface)
+   // Desktop in-trays, folded steel back and document bundles.
+   const X=x-.624,Z=z+.122,Y=y+h
+   surface.stamp(X,Z,.312,.284,0,.052,.84)
+   box(0x4a5750,X,Y+.077,Z-.138,.312,.154,.015)
+   for(const s of signs)box(0x526366,X+s*.15,Y+.077,Z,.011,.154,.283)
+   for(let i=0;i<2;i++){
+    box(0x647775,X,Y+.009+i*.086,Z,.294,.018,.272)
+    box(i===0?0xb6c3bd:0xf4dfbd,X,Y+.035+i*.086,Z+.008,.282,.033,.231)
+    box(i===0?0x975740:0x3f686e,X+.103,Y+.052+i*.086,Z+.107,.054,.003,.061)
+   }
   }
   if(kind==='officeChair'){
    cyl(ink,x,y+.239,z,.036,.478)
@@ -1004,8 +1185,20 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
    hang('class'+r.series,x+5.818,y+2.59,5.34,3.12,1.56,-half,societies[r.series][3])
   }else if(kind==='studio'){
    const works=[[6,5,4,0,2],[3,1,7,4,2],[0,6,2,5,3]][Math.round(x/12)+1]
+   // Picture rail, captive wires and warm wallwashers with vented shades.
+   // The spot effect is baked into the art vertices, no extra light pass.
+   box(0x534c43,face+.14,y+3.445,5.1,.074,.062,6.24)
    for(let i=-2;i<=2;i++){
-    hang('painting'+works[i+2],face+.013,y+2.453,5.1+i*1.257,.98,1.193,half)
+    const Z=5.1+i*1.257,X=face+.139
+    for(const sign of signs)line(0x50483c,[X,y+3.447,Z+sign*.304],[X-.103,y+3.112,Z+sign*.35],.008)
+    line(0x383f3b,[X,y+3.44,Z],[X+.35,y+3.517,Z],.026)
+    box(0x48504e,X+.35,y+3.467,Z,.076,.163,.059)
+    box(0x2c383e,X+.309,y+3.371,Z,.194,.107,.541,q(0,0,-.42))
+    box(0xac8354,X+.287,y+3.32,Z,.183,.021,.545,q(0,0,-.42))
+    glow(0xffdfac,X+.277,y+3.303,Z,.119,.017,.493,q(0,0,-.42))
+    hang('painting'+works[i+2],face+.013,y+2.453,Z,.98,1.193,half)
+    box(0x796344,face+.028,y+1.723,Z,.062,.081,.213)
+    box(0xe4d6b6,face+.063,y+1.723,Z,.016,.062,.186)
    }
    hang('poster2',x+5.82,y+2.53,5.31,2.147,1.219,-half)
   }else{
@@ -1023,6 +1216,16 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
   for(const s of signs){
    box(0xa5ac93,0,-.28,s*28,110,.48,34)
    box(0x71905e,0,-.046,s*19.1,78,.024,5.13)
+   // Two distinct courtyards beyond the windows. The track marks the
+   // south-facing side. North overlooks the planted service promenade.
+   if(s>0){
+    box(0xa95743,0,-.038,26.72,94,.044,7.22)
+    for(let i=0;i<=6;i++)box(0xffebc7,0,-.012,23.18+1.18*i,93,.007,.05)
+    for(let x=-33;x<38;x+=12)box(0xffebc7,x,-.012,26.72,.06,.007,7.031)
+   }else for(let x=-38;x<39;x+=8){
+    box(0x737869,x,-.022,-26.78,6.18,.044,3.79)
+    box(0x65824e,x,.163,-26.78,5.83,.331,3.43)
+   }
    for(let j=-9;j<=9;j++){
     const X=j*4.06,Z=s*35.6
     box(0xd1c8af,X,7.5,Z,4.06,15,3.24)
@@ -1034,6 +1237,16 @@ export function buildCampus(scene,{level=2,cam,materials}={}){
      box(0xccc9b8,X,y-1.219,Z-s*1.811,3.904,.21,.461)
     }
     box(0xb6ac93,X,15.08,Z,4.06,.239,3.98)
+    if(j%2===0){
+     box(0xb07052,X+2.031,7.62,Z-s*1.933,.464,15.28,.66)
+     if(j%6)box(0x8e9a95,X+1.44,15.47,Z-s*.613,1.913,.56,.887)
+    }
+    if(j%6===0){
+     box(0xc6c0b1,X,16.37,Z,6.19,2.39,3.08)
+     box(0x78888b,X,17.61,Z,6.41,.141,3.32)
+     box(0x42555a,X,16.72,Z-s*1.561,4.96,.844,.074)
+     for(let k=-2;k<=2;k++)box(0x889494,X+k*.876,16.72,Z-s*1.635,.095,.853,.081)
+    }
    }
    for(let i=-7;i<=7;i++){
     const x=i*5.37+.64*rand(),z=s*(17.8+2.58*rand()),h=3.23+rand()*5.93

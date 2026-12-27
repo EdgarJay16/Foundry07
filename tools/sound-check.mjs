@@ -104,7 +104,7 @@ if(train){
 ctx.advance(8)
 for(const [i,gun] of guns.entries()){
  if(i===3)continue
- for(const bits of [0,256]){
+ for(const bits of i===12?[]:[0,256]){
   const seconds=reloadTime(i,bits)
   const cancel=play('load',.57,null,false,0,seconds,i)
   const take=effects()
@@ -123,7 +123,7 @@ for(const [i,gun] of guns.entries()){
   ctx.advance(.04)
   assert.equal(effects().length,0)
  }
- for(const key of [gun.id,'quiet']){
+ for(const key of i===12?[gun.id]:[gun.id,'quiet']){
   play(key,.8,null,false,0,1,i)
   const report=effects()[0]
   assert(report.buffer.key.startsWith(key==='bolt'?'single':key))
@@ -172,7 +172,7 @@ assert.equal(diagnostics().victories,1)
 assert.equal(effects().filter(s=>s.buffer.key==='victory').length,1)
 play('roundReset');ctx.advance(3)
 assert(!musicStatus().victory)
-for(const [use,useDuration,n] of [['heal',4.8,5],['wrap',2.24,4],['plate',2,4],['heavyPlate',3.2,5]]){
+for(const [use,useDuration,n] of [['heal',4,5],['wrap',2,4],['plate',2,4],['heavyPlate',6,5]]){
  const player={id:0,x:1,y:0,z:0,hp:100,use,useDuration,heal:useDuration}
  const before=diagnostics().useCues
  for(let j=0;j<100;j++){
@@ -323,7 +323,7 @@ let reloadTrials=0
 const observing=[players[0],players[1]],operator=observing[1]
 const observe=()=>listen(observing[0],0,0,observing,0)
 for(const fps of [60,10,7,6,4])for(let i=0;i<guns.length;i++){
- if(i===3)continue
+ if(i===3||i===12)continue
  for(const bits of [0,256]){
   const dt=1/fps,length=reloadTime(i,bits)
   listen(players[0],0,0)

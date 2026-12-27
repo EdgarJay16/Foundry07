@@ -4,9 +4,10 @@ import {entries,supplies,options} from './arsenal.mjs'
 import {guns} from './world.mjs'
 import {part,gunFor,atlasRow,primaries,firearms,slotFull,isSidearm,quickSlots,has,mountPlan,magazine} from './loadout.mjs'
 import {itemLabel,suppliesKit} from './support.mjs'
+import {bowIcon} from './fittings.mjs'
 import {supplyIcon} from './wheel.mjs'
 
-export const preview=i=>'<i class="preview" style="--row:'+i+'" aria-hidden="true"></i>'
+export const preview=i=>i===12?bowIcon():'<i class="preview" style="--row:'+(i>12?i-1:i)+'" aria-hidden="true"></i>'
 const supplyMark=a=>'<span class="supplyIcon">'+supplyIcon(suppliesKit.indexOf(a))+'</span>'
 const ammoIcon='<svg viewBox="0 0 36 32" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 28V11l3-7 3 7v17zm9 0V11l3-7 3 7v17zm9 0V11l3-7 3 7v17zM6 24h6m3 0h6m3 0h6"/></svg>'
 // Keep the order shown to the player through a short G-key selection, even
@@ -61,7 +62,8 @@ export function fieldList(L,s,near,selected,filter){
    if(gun>=0){
     const g=guns[gun]
     cls='weapon';icon=preview(gun);label=g.name+(!packed&&l.kit?L(' · 满配',' · Fully fitted'):'')
-    detail=packed?(l.contents.rounds[gun]||0)+L(' 发 · 需换弹',' rds · reload'):has(s,gun)?L('相同武器 · 回收弹药','Duplicate · ammo'):g.damage+(g.pellets?' × '+g.pellets:'')+L(' 伤害 · ',' DMG · ')+magazine(gun,l.kit)+L(' 发',' rds')
+    if(g.arrowSpeed)detail=(packed?l.contents.rounds[gun]||0:g.mag)+L(' 支箭 · 不可补充',' arrows · No refills')
+    else detail=packed?(l.contents.rounds[gun]||0)+L(' 发 · 需换弹',' rds · reload'):has(s,gun)?L('相同武器 · 回收弹药','Duplicate · ammo'):g.damage+(g.pellets?' × '+g.pellets:'')+L(' 伤害 · ',' DMG · ')+magazine(gun,l.kit)+L(' 发',' rds')
    }else if(mod){
     cls='part';label=L(...mod.name);icon=preview(atlasRow(mod.id))
     const can=mod.allow.includes(selected)&&mountPlan(s,selected,mod.id).draft

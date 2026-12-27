@@ -3,7 +3,8 @@ import {hitDisplay,strikeDelayMs} from './hit-marker.mjs'
 import {LastMoment,actionOverlay} from './finale.mjs'
 import {settingsView} from './preferences.mjs'
 import {lobbyHome,bindMaps,sectorText,maps,selectedArena,commitArena} from './operations.mjs'
-import {school,train,arenaName,capacity,arenaPath,mapForCode,levelOf,outsideZone,floorGuide} from './arena.mjs'
+import {drawExpedition} from './mission-display.mjs'
+import {expedition,coop,school,train,arenaName,roomSize as capacity,arenaPath,mapForCode,levelOf,outsideZone,floorGuide} from './arena.mjs'
 import {meleeTitle} from './career-catalog.mjs'
 import {duelTarget,victory,launchAction} from './operations.mjs'
 import {parseFriend,joinInfo,friendSocket,hostSignal,stopPeers,roomLink,linkTarget} from './friends.mjs'
@@ -55,7 +56,7 @@ function changeArena(intent){
  return true
 }
 let readBag=null
-let air=!school&&!train&&readPref('entry')==='air'
+let air=!expedition&&!school&&!train&&readPref('entry')==='air'
 const dresser=customize(L,()=>show('home'))
 const career=careerPanel(L,dresser,webPlay&&!friendHome,{notify,preferences:applyPreferences,joinParty(code){
  if(!boot||room||switching||page!=='home'||socket?.readyState<=1||document.querySelector('dialog[open]')||sessionStorage.f07)return false
@@ -109,6 +110,7 @@ function describe(add,offer=false){
  if(!add)return ''
  let line=[]
  if(add.gun>=0&&!offer)line.push(guns[add.gun].name)
+ if(add.gun===12&&offer)line.push(L('箭矢有下坠 · 固定 40 支 · 不可补充','Arrow drop · Fixed 40 arrows · No refills'))
  for(const a of suppliesKit)if(add[a.key])line.push(L(...a.title)+' +'+add[a.key])
  if(!offer)for(const t of add.parts||[]){
   const fit=add.mounted?.find(a=>a.t===t)
@@ -126,7 +128,7 @@ const html=(s,v)=>{if(rendered[s]!==v){$(s).innerHTML=v;rendered[s]=v}}
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const action=(id,label,primary=false,icon='→')=>'<button class="action '+(primary?'primary':'')+'" id="'+id+'">'+label+'<span>'+icon+'</span></button>'
 const bind=(id,fn)=>{if($(id))$(id).onclick=fn}
-const weaponLabel=i=>[L('精确射手步枪','Marksman rifle'),L('冲锋枪','SMG'),L('手枪','Pistol'),L('战术刀','Knife'),L('自动步枪','Assault rifle'),L('霰弹枪','Shotgun'),L('栓动狙击步枪','Bolt-action rifle'),L('轻机枪','Light machine gun'),L('短突击卡宾枪','Compact carbine'),L('重型战斗步枪','Battle rifle'),L('双管霰弹枪','Double shotgun'),L('左轮手枪','Revolver')][i]
+const weaponLabel=i=>[L('精确射手步枪','Marksman rifle'),L('冲锋枪','SMG'),L('手枪','Pistol'),L('战术刀','Knife'),L('自动步枪','Assault rifle'),L('霰弹枪','Shotgun'),L('栓动狙击步枪','Bolt-action rifle'),L('轻机枪','Light machine gun'),L('短突击卡宾枪','Compact carbine'),L('重型战斗步枪','Battle rifle'),L('双管霰弹枪','Double shotgun'),L('左轮手枪','Revolver'),L('复合弓','Compound bow')][i]
 const gallery=briefing(L,weaponLabel)
 const lootLabel=i=>gunFor(i)>=0?guns[gunFor(i)].name+' · '+weaponLabel(gunFor(i)):part(i)?L(...part(i).name):itemLabel(i)?L(...itemLabel(i).title):i===2?L('弹药','Ammunition'):L('战术背包','Field pack')
 function plateHint(t){
@@ -277,15 +279,15 @@ function show(name,force=false){
    '<section class="deployDock"><div class="arenaChip"><div>'+L(...maps[arenaName][1])+'</div><strong>'+L(...maps[arenaName][0])+'</strong></div>'+deployment()+(host?launchAction('start',L('开始对局','Deploy')):'<p class="waiting">'+L('等待房主开始对局','Awaiting deployment')+'</p>')+'</section>'
  }else if(name==='end'){
   const survival=snapshot.standings?.find(s=>s.id===me.id)?.survival||0
-  const scores=snapshot.report||{},win=snapshot.winner===me.id,champ=snapshot.players.find(q=>q.id===snapshot.winner)
+  const scores=snapshot.report||{},win=coop?me.place===1:snapshot.winner===me.id,champ=snapshot.players.find(q=>q.id===snapshot.winner)
   const duel=snapshot.zone.duel
-  const outcome=duel?L('列车对决　','Duel　')+duel.score[me.id]+' – '+duel.score[1-me.id]+(duel.forfeit!=null?L('　·　弃权','  ·  Forfeit'):''):L('排名　','Place　')+(me.place||'—')+' / '+capacity
+  const outcome=expedition?(coop?L('泵站修复 ','Restored ')+snapshot.zone.ex.secured+' / 8':L('得分 ','Score ')+snapshot.zone.ex.scores[me.id]+L('　排名 ','  Rank ')+me.place):duel?L('列车对决　','Duel　')+duel.score[me.id]+' – '+duel.score[1-me.id]+(duel.forfeit!=null?L('　·　弃权','  ·  Forfeit'):''):L('排名　','Place　')+(me.place||'—')+' / '+capacity
   const stats=[[L('淘汰','Kills'),me.kills],[L('伤害','Damage'),scores.damage||0],
    [L('命中率','Accuracy'),Math.round(100*(scores.hits||0)/Math.max(1,scores.shots||0))+'%'],
    [L('拾取','Items'),scores.items||0],[L('存活时间','Survival'),time(survival)],[L('对局时长','Duration'),time(snapshot.time)]]
   content='<div class="matchBanner"><div class="placement">'+L(...maps[arenaName][0])+'　 /　 '+outcome+'</div>'+
    (win?victory(L):'<div class="defeat" role="status">YOU LOSE</div>')+
-   '<div class="laureate">'+(win?(train?L('对决优胜','Duel champion'):L('最后的幸存者','Last one standing')):L('本局胜者','Winner'))+'<b>'+escape(champ?.name||'—')+'</b></div></div>'+
+   '<div class="laureate">'+(expedition?(coop?L('协同防御','Joint operation'):L('本局最高分','Top score')):win?(train?L('对决优胜','Duel champion'):L('最后的幸存者','Last one standing')):L('本局胜者','Winner'))+'<b>'+escape(coop?(win?L('守卫成功','Secured'):L('防线失守','Overrun')):champ?.name||'—')+'</b></div></div>'+
    '<section class="debriefPanel"><div class="results">'+stats.map(([label,v])=>'<div>'+label+'<b>'+v+'</b></div>').join('')+'</div>'+
    '<div class="matchActions"><div class="debrief">'+back()+'<button id="rank">'+L('查看排名','Standings')+'　↗</button></div>'+
    (host?launchAction('again',L('原房再战','Rematch')):'<p>'+L('等待房主开启再战','Waiting for rematch')+'</p>')+'</div></section>'
@@ -293,7 +295,7 @@ function show(name,force=false){
  html('menu',content)
  career.mount()
  if(name==='end')career.refresh()
- document.body.classList.toggle('victorious',name==='end'&&snapshot?.winner===snapshot?.id)
+ document.body.classList.toggle('victorious',name==='end'&&(coop?me?.place===1:snapshot?.winner===snapshot?.id))
  if(name==='home')bindMaps(L)
  if(dedicated&&name==='home'){
   const note=$('menu').querySelector('.disclaimer')
@@ -319,6 +321,7 @@ function show(name,force=false){
  bind('back',leave)
 }
 function deployment(){
+ if(expedition)return '<div class="floorEntry">'+L(...maps[arenaName][3])+'</div>'
  if(train){
   const n=snapshot.zone.duel?.target||1
   return '<div class="floorEntry">'+(n===1?L('一命决胜','Single elimination'):L('抢先达到 ','First to ')+n+L(' 分',''))+L('　·　车厢 / 车顶随机　·　四把满配枪','　·　Car or roof　·　4 fitted guns')+'</div>'
@@ -332,8 +335,8 @@ function standings(){
  const board=document.createElement('dialog')
  board.id='board';board.setAttribute('aria-labelledby','boardtitle')
  board.innerHTML='<div class="eyebrow">'+L('对局结束','MATCH OVER')+'</div><h2 id="boardtitle">'+L('本局排名','Standings')+'</h2><table><thead><tr>'+
-  ['#',L('代号','Callsign'),L('淘汰','Kills'),L('伤害','Damage'),L('存活','Survival')].map(label=>'<th>'+label+'</th>').join('')+
-  '</tr></thead><tbody>'+snapshot.standings.map(s=>'<tr class="'+(s.id===me.id?'mine':'')+'"><td>'+s.place+'</td><td>'+who(s.id)+'</td><td>'+s.kills+'</td><td>'+s.damage+'</td><td>'+time(s.survival)+'</td></tr>').join('')+'</tbody></table>'+action('dismiss',L('返回结算','Back to results'),true)
+  ['#',L('代号','Callsign'),...(expedition?[L('得分','Score')]:[]),L('淘汰','Kills'),L('伤害','Damage'),L('存活','Survival')].map(label=>'<th>'+label+'</th>').join('')+
+  '</tr></thead><tbody>'+snapshot.standings.map(s=>'<tr class="'+(s.id===me.id?'mine':'')+'"><td>'+s.place+'</td><td>'+who(s.id)+'</td>'+(expedition?'<td>'+snapshot.zone.ex.scores[s.id]+'</td>':'')+'<td>'+s.kills+'</td><td>'+s.damage+'</td><td>'+time(s.survival)+'</td></tr>').join('')+'</tbody></table>'+action('dismiss',L('返回结算','Back to results'),true)
  board.onclose=()=>board.remove()
  document.body.append(board);bind('dismiss',()=>board.close());board.showModal()
 }
@@ -367,7 +370,7 @@ function applyPreferences(switched){
  config=preferences(readPref('controls'));toggleRun=false
  sensitivity=readSensitivity(readPref('sens'));bob=readBob(readPref('bob'))
  metrics=readPref('stats')==='1'
- air=!school&&!train&&readPref('entry')==='air'
+ air=!expedition&&!school&&!train&&readPref('entry')==='air'
  volume(readPref('vol'),false)
  musicVolume(readPref('score'),false)
  balance(readPref('amb'),readPref('fx'),false)
@@ -610,10 +613,15 @@ function receive(m){
     // Leave the final human victim time to finish the local 0.44× replay.
     const finale=prev?.phase==='play'&&m.players.some(p=>!p.bot&&p.online&&!p.hp&&prev.players[p.id]?.hp)
     replayDeadline=finale?received+4250:0
-    play(m.winner===me.id?'win':'loss',.67)
+    play((coop?me.place===1:m.winner===me.id)?'win':'loss',.67)
    }
   }
   if(playing){
+   if(expedition&&watch&&me.hp>0){
+    watch=false;spec=-1;yaw=me.yaw;pitch=me.pitch;focusY=undefined;aim=debt=hurt=0
+    shots.reset(me.weapon);trigger.reset();replay.clear();clearMarkers();pending=[];resetInput()
+    announceFor(L('已重返战区','Redeployed'),1.3)
+   }
    while(pending.length&&pending[0].seq<=m.seq)pending.shift()
    trigger.sync(m,me,pending)
    moveCone=m.moveCone??me.speed??0
@@ -621,7 +629,7 @@ function receive(m){
    if(m.time>0)for(let u of pending)advance(p,u,1/30)
    if(!watch&&prev?.phase==='play'&&!me.drop&&(prev.players[m.id]?.drop||prev.time<0&&m.time>=0)){
     equipAt=received;mouse=right=tap=jump=false
-    announceFor(train?L('选择满配武器　·　F 拾取　G 切换','F Take weapon　G Cycle'):L('寻找枪械　·　靠近后按 F 拾取','Find a gun　·　Press F to pick it up'),3.6)
+    announceFor(expedition?L('跟随罗盘抵达信标　·　7 / 8 / 9 选择强化','Follow the beacon · 7 / 8 / 9 to draft'):train?L('选择满配武器　·　F 拾取　G 切换','F Take weapon　G Cycle'):L('寻找枪械　·　靠近后按 F 拾取','Find a gun　·　Press F to pick it up'),3.6)
    }
    if(me.drop?.stage===3&&prev?.players[m.id]?.drop?.stage===2)play('rustle',.53)
    self=p
@@ -635,7 +643,7 @@ function receive(m){
    if(prev?.zone?.closing!==m.zone.closing&&m.zone.closing){play('ring',.45);announceFor(school?(m.zone.last+1)+'F '+L('已封锁','closed'):L('封锁区正在收缩','Ring closing'))}
    if(!me.hp&&!watch){
     bag.close();resetInput();watch=true;trigger.reset();stopReload?.();stopReload=null;pickHistory=[];selected=-1
-    announceFor(L('已被淘汰　·　第 ','Eliminated　·　#')+me.place+L(' 名',''),1.8);play('loss',.37)
+    announceFor(expedition?L('等待增援','Awaiting redeployment'):L('已被淘汰　·　第 ','Eliminated　·　#')+me.place+L(' 名',''),1.8);play('loss',.37)
    }
    if(watch&&!m.players.find(q=>q.id===spec&&q.hp))followNext(m)
    if(!watch&&prev?.players?.find(p=>p.id===m.id)?.hp>me.hp)hurt=.8
@@ -688,7 +696,7 @@ function receive(m){
   }
   if(m.normal&&m.i!==3){
    const [x,y,z]=m.to
-   if(self&&distance(watch?snapshot.players[spec]||self:self,{x,y,z})<18)play(m.hard?'crack':'thud',own?.24:.32,{x,y:y-1,z})
+   if(self&&distance(watch?snapshot.players[spec]||self:self,{x,y,z})<18)play(m.hard?'crack':'thud',own?.24:.32,{x,y:y-1,z},false,m.flight||0)
   }
   r.shot(m,own||watch&&spec===m.id);break
  }
@@ -704,8 +712,8 @@ function receive(m){
 }
 function followNext(m){
  stopReload?.();stopReload=null
- const live=m.players.filter(q=>q.hp)
- if(!live.length)return
+ const live=m.players.filter(q=>q.hp&&(!coop||q.id<4))
+ if(!live.length){spec=m.id;return}
  spec=live[(live.findIndex(q=>q.id===spec)+1)%live.length].id
  shots.reset(m.players[spec].weapon);clearMarkers();hurt=wounded=0;focusY=undefined;aim=m.players[spec].ads?1:0
  if(!reduced.matches)$('spectate').animate([{opacity:.25,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:180})
@@ -853,6 +861,9 @@ document.addEventListener('keydown',e=>{
  if(!combatKeys.has(c))return
  e.preventDefault()
  if(e.repeat||controlsPaused()||!self||!drill&&socket?.readyState!==1)return
+ if(expedition&&/^Digit[789]$/.test(c)&&!bag.visible&&snapshot.zone?.ex){
+  send({type:'draft',stage:snapshot.zone.ex.i,pick:Number(c[5])-7});return
+ }
  if(watch){if(c==='Tab')followNext(snapshot);else if(c==='KeyM')keys.KeyM=true;return}
  if(!captured())return
  if(wheel.active){
@@ -930,7 +941,9 @@ function hud(p,alive,t){
  const route=school?floorGuide(p,z):null
  const target=route?(route.dir>0?'↑':'↓')+' '+route.goal+'F':''
  const floorNote=school?'<span class="floorInfo'+(route?.blocked?' sealed':'')+'">'+(levelOf(p.y)+1)+'F'+(target?'　'+target:'')+'</span>':''
- if(train){
+ $('expHUD').hidden=!expedition||bag.visible||full
+ if(expedition&&z.ex)drawExpedition(L,html,time,snapshot,me)
+ else if(train){
   const d=z.duel
   html('zone','<b>'+L('第 ','ROUND ')+d.number+L(' 回合','')+'</b>　'+(p.y>2.45?L('车顶','ROOF'):L('车厢','COACH')))
   html('score','<div><b>'+d.score[me.id]+'</b>'+L('我方','YOU')+'</div><div>'+L('目标 ','TO ')+d.target+'</div><div><b>'+d.score[1-me.id]+'</b>'+L('对手','FOE')+'</div>')
@@ -947,7 +960,7 @@ function hud(p,alive,t){
  $('ammo').classList.toggle('low',w!==3&&mags[w]<magazine(w,p.bits)*.28)
  const skin=w===3&&(p.melee??(watch?0:career.melee))
  const gunLabel=skin?L('近战','Melee'):weaponLabel(w)
- html('ammo','<div class="gun-name"><small>'+gunLabel+'</small>'+(skin?meleeTitle(L,skin):guns[w].name)+'</div>'+(w===3||mags[w]==null?'':'<b>'+String(mags[w]).padStart(2,'0')+'</b>'+(watch?'':'<span> / '+ammo[w]+'</span>')))
+ html('ammo','<div class="gun-name"><small>'+gunLabel+'</small>'+(skin?meleeTitle(L,skin):guns[w].name)+'</div>'+(w===3||mags[w]==null?'':'<b>'+String(mags[w]).padStart(2,'0')+'</b>'+(w===12?'<span> '+L('支箭','arrows')+'</span>':watch?'':'<span> / '+ammo[w]+'</span>')))
  let tip=''
  if(watch&&p.load)tip=L('换弹中','Reloading')
  if(!watch&&!f&&!wheel.active){
@@ -957,7 +970,7 @@ function hud(p,alive,t){
   const bar=(name,left,max)=>'<div class="task">'+name+'　'+left.toFixed(1)+'<b style="width:'+clamp(100*(1-left/max),0,100)+'%"></b></div>'
   if(snapshot.search)tip=bar(L('搜寻中','Searching'),snapshot.search.left,searchTime)
   else if(p.load>0)tip=bar(L('换弹','Reloading'),p.load,reloadTime(w,p.bits))
-  else if(p.heal>0)tip=bar(L(...(useDisplay(p.use)?.title||['使用中','Using']))+L(' · 左键取消',' · LMB cancel'),p.heal,useDisplay(p.use)?.duration||4.8)
+  else if(p.heal>0)tip=bar(L(...(useDisplay(p.use)?.title||['使用中','Using']))+L(' · 左键取消',' · LMB cancel'),p.heal,useDisplay(p.use)?.duration||4)
   else if(best&&aim<.4&&!mouse)tip=nearby.slice(0,2).map(({l,add,d},j)=>'<div class="offer '+(j?'alt':'')+'"'+(gunFor(l.t)>=0?' data-gun':'')+'>'+
    (j?(add?'<kbd>G</kbd> ':''):add||l.t===5||canTrade(l)?'<kbd>F</kbd> '+(l.t===5?L('查看 ','Browse '):''):'')+lootLabel(l.t)+' <span>'+d.toFixed(1)+' m</span>'+
    (j?'':'<small>'+(l.t===5?add?L('查看内容 · 长按 F 快速搜集','Browse contents · Hold F to collect'):L('查看内容，管理装备','Browse and manage kit'):add?(part(l.t)?L(...part(l.t).hint):isPlate(l.t)?plateHint(l.t):describe(add,gunFor(l.t)>=0)):canTrade(l)?isSidearm(gunFor(l.t))?L('已携带副武器 · F 选择替换','Sidearm equipped · F to swap'):L('主武器已满 · F 选择替换','Rack full · F to swap'):L('已满','Full'))+'</small>')+'</div>').join('')
@@ -973,7 +986,7 @@ function hud(p,alive,t){
   route&&z.warning!==undefined&&z.left<=22?L('撤离　','EVAC　')+target+'　'+time(z.left):''
  html('message',socket?.readyState!==1||t-received>900?L('正在恢复连接…','Restoring connection…'):bag.visible?'':!document.pointerLockElement?L('点击进入战斗　·　F1 设置','Click to capture mouse　·　F1 Settings'):elapsed<0?L('即将开始　','Deploying　')+Math.ceil(-elapsed):floorAlert?floorAlert:t<until?announce:outside?(watch?L('安全区外','Outside ring'):L('离开封锁区，进入橙圈！','Get inside the orange ring!')):'')
  html('spectate',watch?L('正在观战　','Spectating　')+'<b>'+who(p.id)+'</b>　<kbd>Tab</kbd> '+L('切换','Next'):'')
- $('stance').textContent=(p.crouch>.25?L('蹲伏　','CROUCH  '):'')+(Math.abs(p.peek)>.3?(p.peek<0?L('◂ 左探','◂ LEAN L'):L('右探 ▸','LEAN R ▸')):'')
+ $('stance').textContent=(w===3&&p.ads?L('静步　','SILENT  '):'')+(p.crouch>.25?L('蹲伏　','CROUCH  '):'')+(Math.abs(p.peek)>.3?(p.peek<0?L('◂ 左探','◂ LEAN L'):L('右探 ▸','LEAN R ▸')):'')
 }
 // Keep the reticle on the same clock as the report. Only smooth the base
 // spread and shot pulse. Post-collision movement has already been filtered.
@@ -981,7 +994,7 @@ const cross=$('cross')
 let gapBase=0,reticleGun=-1
 function reticle(p,loc,dt){
  const w=p.weapon,sight=p.bits&2?'hasScope':p.bits&64?'hasPrism':''
- const hip=guns[w].pellets?'scatter':w===0||w===6?'precision':w===1?'pdw':guns[w].id
+ const hip=guns[w].pellets?'scatter':w===0||w===6||w===12?'precision':w===1?'pdw':guns[w].id
  const name=aim<=.6?hip:aim>.96&&sight?'aim glassAim '+sight:p.bits&67?'aim':'aim iron'
  if(cross.className!==name)cross.className=name
  if(sight&&aim>.96)cross.style.setProperty('--axis',((loc.peek||0)*.15)+'rad')
@@ -1244,7 +1257,7 @@ async function openStage(map,intent,entry){
    if(!baseView)baseView=await createBaseStage(world,progress)
    baseView.activate();useRenderer(baseView)
   }
-  air=!school&&!train&&readPref('entry')==='air'
+  air=!expedition&&!school&&!train&&readPref('entry')==='air'
   commitArena(map,range)
   linkedRoom=entry?.code||''
   if(range)await beginRange()
@@ -1262,7 +1275,7 @@ async function openStage(map,intent,entry){
   stageError(error,()=>openStage(map,intent,entry),()=>openStage(previous,'home'))
  }
 }
-const initialPractice=!school&&!train&&!linkedRoom&&args.get('range')==='1'
+const initialPractice=!expedition&&!school&&!train&&!linkedRoom&&args.get('range')==='1'
 if(initialPractice||args.has('clean')){
  bootTitle(arenaName,initialPractice)
  if(initialPractice)drill=(await import('./range.mjs')).createRange(receive)
@@ -1276,7 +1289,7 @@ if(initialPractice||args.has('clean')){
 }
 if(webPlay&&location.hash.startsWith('#join=')){
  const url=new URL(location.href);url.hash=''
- if(school||train)url.searchParams.set('map',arenaName)
+ if(expedition||school||train)url.searchParams.set('map',arenaName)
  else url.searchParams.delete('map')
  history.replaceState(null,'',url)
 }

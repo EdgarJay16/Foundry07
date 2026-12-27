@@ -38,6 +38,7 @@ const profiles={
  bolt:{...AK,family:'bolt',climb:3.18,side:.16,cap:6,returnRate:6.6,stroke:.078,lift:4.15,bank:.89,mass:1.24,settle:.30,pulses:[]},
  pistol:{...UMP,family:'pistol',climb:1.08,side:.22,cap:5,returnRate:7.4,stroke:.036,lift:2.9,bank:.52,delay:.20,settle:.14,pulses:[]},
  revolver:{...UMP,family:'pistol',climb:2.28,side:.31,cap:6,returnRate:6.7,stroke:.056,lift:7.6,bank:.61,delay:.18,settle:.223,pulses:[]},
+ bow:{...AK,family:'bow',climb:.31,side:.1,cap:.68,taper:.21,returnRate:9.8,stroke:.019,lift:.85,bank:.28,mass:.93,settle:.24,pulses:[]},
  blade:{family:'blade',mass:.9,settle:.1}
 }
 export const handling=guns.map(({id})=>Object.freeze(profiles[id]))

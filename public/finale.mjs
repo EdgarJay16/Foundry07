@@ -1,7 +1,7 @@
 // Keep actual received poses, never inputs or additional information about
 // opponents. A local playback cannot send commands or modify the live state.
 import {trace,clamp,mix} from './world.mjs'
-import {train} from './arena.mjs'
+import {train,expedition} from './arena.mjs'
 import {victory} from './operations.mjs'
 const shortest=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t
 const ease=t=>t*t*(3-2*t)
@@ -115,7 +115,7 @@ export function actionOverlay(L){
    if(progress.textContent!==caption)progress.textContent=caption
    return
   }
-  const line=!cut&&watch&&me&&!me.hp&&!duel?'YOU LOSE':''
+  const line=!expedition&&!cut&&watch&&me&&!me.hp&&!duel?'YOU LOSE':''
   if(old!==line){
    card.className=''
    if(line)restart(card,'lastDefeat 2.5s both')

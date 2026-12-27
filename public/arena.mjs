@@ -4,21 +4,24 @@ export const isSchoolCode=code=>/^A[0-9A-F]{5}$/i.test(code||'')
 const here=typeof location!=='undefined'?new URL(location.href):null
 const join=here?.hash.match(/^#join=([a-f0-9]{6})$/i)
 export const isTrainCode=code=>/^B[0-9A-F]{5}$/i.test(code||'')
-export const mapForCode=code=>isSchoolCode(code)?'school':isTrainCode(code)?'train':'foundry'
+export const mapForCode=code=>isSchoolCode(code)?'school':isTrainCode(code)?'train':/^C[0-9A-F]{5}$/i.test(code)?'tide':/^D[0-9A-F]{5}$/i.test(code)?'relay':'foundry'
 const requested=here?join?mapForCode(join[1]):here.searchParams.get('map'):globalThis.process?.env?.F07_MAP
 // Per-process on a room server, live bindings in the client. Prepare optional
 // modules before committing the change so a failed fetch leaves the old arena intact.
-export let arenaName,school,train,campus,capacity,arenaPath,stageSeconds,matchSeconds
+export let expedition,coop,roomSize,arenaName,school,train,campus,capacity,arenaPath,stageSeconds,matchSeconds
 export async function activateArena(map){
  const building=map==='school'?await import('./campus.mjs'):null
- arenaName=map==='school'||map==='train'?map:'foundry'
+ coop=map==='tide'
+ expedition=coop||map==='relay'
+ arenaName=expedition||map==='school'||map==='train'?map:'foundry'
  school=arenaName==='school'
  train=arenaName==='train'
  campus=building
- capacity=capacityFor(arenaName)
- arenaPath=arenaName==='foundry'?'/':'/'+arenaName
- stageSeconds=school?80:140
- matchSeconds=stageSeconds*3
+ roomSize=capacityFor(arenaName)
+ capacity=coop?12:roomSize
+ arenaPath=expedition?'/?arena='+arenaName:arenaName==='foundry'?'/':'/'+arenaName
+ stageSeconds=expedition?165:school?80:140
+ matchSeconds=stageSeconds*(expedition?8:3)
 }
 await activateArena(requested)
 export const levelOf=y=>Math.min(3,Math.max(0,Math.floor((y+.6)/4)))

@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import {texture,uv,length,smoothstep,uniform} from 'three/tsl'
 import {attachments} from './loadout.mjs'
 import {opticFit,railDepth,railHeight} from './sight-fit.mjs'
-export const muzzleZ=[-.71,-.49,-.21,0,-.588,-.75,-.864,-.718,-.482,-.654,-.593,-.281]
+export const muzzleZ=[-.71,-.49,-.21,0,-.588,-.75,-.864,-.718,-.482,-.654,-.593,-.281,-.45]
 export const accessory=(group,a)=>group.getObjectByName('F07_'+a.key)
 // One shared, periodic walnut board for the fore-end and stock. Tangential
 // grain, open pores, oil and the corresponding normal all use the same cut.

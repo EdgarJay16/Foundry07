@@ -3,9 +3,10 @@
 import {EventEmitter} from 'node:events'
 import {Worker, MessageChannel, parentPort, workerData} from 'node:worker_threads'
 
-export const child=['school','train'].includes(workerData?.role)
-const counts=child?workerData.counts:new Int32Array(new SharedArrayBuffer(16))
-const index=workerData?.role==='train'?3:child?1:0
+const counters={school:1,train:3,tide:4,relay:5}
+export const child=Object.hasOwn(counters,workerData?.role)
+const counts=child?workerData.counts:new Int32Array(new SharedArrayBuffer(24))
+const index=child?counters[workerData.role]:0
 export class Rooms extends Map{
  reserve(limit){
   if(!limit)return true
@@ -35,7 +36,7 @@ function sendToArena(ws,role,settle){
   simulation.on('error',e=>console.error(role+' simulation stopped',e.message))
   simulation.on('exit',()=>{
    instances.delete(role)
-   Atomics.sub(counts,2,Atomics.exchange(counts,role==='school'?1:3,0))
+   Atomics.sub(counts,2,Atomics.exchange(counts,counters[role],0))
    for(const ws of clients)ws.terminate()
   })
  }
@@ -95,9 +96,10 @@ export function route(io,cloud,privateHost,settle){
  }else{
   io.on('connection',(ws,req)=>{
    if(cloud)ws.roomLimit=cloud.roomLimit
-   if(!privateHost&&['/school','/train'].includes(req?.url)){
+   const role={'/school':'school','/train':'train','/?arena=tide':'tide','/?arena=relay':'relay'}[req?.url]
+   if(!privateHost&&role){
     ws.bridged=true
-    sendToArena(ws,req.url.slice(1),settle)
+    sendToArena(ws,role,settle)
    }
   })
  }

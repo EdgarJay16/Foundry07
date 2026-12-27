@@ -13,7 +13,7 @@ export function backpack(L,send,lock,resetInput){
  const sheet=window.f07Asset?.('rack.png')||'assets/rack.png'
  panel.style.setProperty('--kit-sheet','url("'+sheet+'")')
  panel.style.setProperty('--fit-sheet','url("'+(window.f07Asset?.('fittings.png')||'assets/fittings.png')+'")')
- panel.style.setProperty('--kit-rows',guns.length+attachments.length)
+ panel.style.setProperty('--kit-rows',guns.length-1+attachments.length)
  panel.setAttribute('aria-labelledby','bagTitle')
  document.body.append(panel)
  let priority=-1,filter=0,selected=-1,state,player,key='',lastAction=0
@@ -59,8 +59,8 @@ export function backpack(L,send,lock,resetInput){
   const offsets=[...panel.querySelectorAll('.bagBody section')].map(n=>n.scrollTop)
   const left=panel.querySelector('.bagList')?.scrollTop||0
   const hint=panel.querySelector('output')?.textContent||''
-  let head='<div class="bagHead"><div><small>'+L(...{foundry:['铸造厂 07','FOUNDRY 07'],school:['白桦教学楼','BIRCH ACADEMY'],train:['海峡特快','STRAIT EXPRESS']}[arenaName])+L('　 /　个人装备','　 /　 PERSONAL KIT')+'</small><h2 id="bagTitle">'+L('战术背包','Field pack')+'</h2></div>'+action('Esc　'+L('返回','Return'),'close',0)+'</div>'
-  const weapons=owned.map(g=>action('<div><kbd>'+(keys.indexOf(g)+1)+'</kbd>　'+guns[g].name+'<small>'+(p.weapon===g?L('手持','ACTIVE'):'')+'</small></div>'+preview(g)+'<span>'+s.mags[g]+' / '+s.ammo[g]+'</span>','select',g,i===g?'selected':'')).join('')
+  let head='<div class="bagHead"><div><small>'+L(...{tide:['潮汐泵站','TIDEWORKS'],relay:['星湾游乐园','STARBAY PARK'],foundry:['铸造厂 07','FOUNDRY 07'],school:['白桦教学楼','BIRCH ACADEMY'],train:['海峡特快','STRAIT EXPRESS']}[arenaName])+L('　 /　个人装备','　 /　 PERSONAL KIT')+'</small><h2 id="bagTitle">'+L('战术背包','Field pack')+'</h2></div>'+action('Esc　'+L('返回','Return'),'close',0)+'</div>'
+  const weapons=owned.map(g=>action('<div><kbd>'+(keys.indexOf(g)+1)+'</kbd>　'+guns[g].name+'<small>'+(p.weapon===g?L('手持','ACTIVE'):'')+'</small></div>'+preview(g)+'<span>'+s.mags[g]+(g===12?L(' 支箭',' arrows'):' / '+s.ammo[g])+'</span>','select',g,i===g?'selected':'')).join('')
   const mounts=slots.map((slot,k)=>{
    const a=attachments.find(a=>bits&a.bit&slot)
    const label=L(...[['瞄具','Optic'],['枪口','Muzzle'],['弹匣','Magazine'],['下挂','Underbarrel']][k])
@@ -75,7 +75,10 @@ export function backpack(L,send,lock,resetInput){
   }).join('')
   const stat=(label,n)=>'<span>'+label+' <b>'+n+'</b></span>'
   const {vertical,horizontal}=recoilScale(bits)
- const spec=[
+ const spec=i===12?[
+  stat(L('箭袋容量','Quiver'),guns[i].mag),stat(L('倍率','Zoom'),magnification(i,bits)+'×'),
+  stat(L('箭速','Speed'),guns[i].arrowSpeed+' m/s'),stat(L('箭矢','Arrows'),L('不可补充','Fixed supply'))
+ ].join(''):[
   stat(L('弹容量','Capacity'),magazine(i,bits)),stat(L('倍率','Zoom'),magnification(i,bits)+'×'),
   stat(L('垂直后坐','Vertical recoil'),Math.round(vertical*100)+'%'),
   stat(L('水平后坐','Horizontal recoil'),Math.round(horizontal*100)+'%')
@@ -137,7 +140,7 @@ export function backpack(L,send,lock,resetInput){
   const active=discardArea(e),i=d.i
   panel.classList.toggle('gun-out',active)
   const parts=attachments.filter(a=>a.bit&state.mods[i]).length
-  d.hint.textContent=guns[i].name+'  ·  '+(state.mags[i]+state.ammo[i])+L(' 发',' rounds')+'  ·  '+parts+L(' 件配件',' mods')+'   '+(active?L('松开放下','Release to drop'):L('拖至附近或面板外','Drag outside or to Nearby'))
+  d.hint.textContent=guns[i].name+'  ·  '+(state.mags[i]+state.ammo[i])+(i===12?L(' 支箭',' arrows'):L(' 发',' rounds'))+'  ·  '+parts+L(' 件配件',' mods')+'   '+(active?L('松开放下','Release to drop'):L('拖至附近或面板外','Drag outside or to Nearby'))
   d.hint.style.left=Math.max(10,Math.min(innerWidth-d.hint.offsetWidth-10,e.clientX+15))+'px'
   d.hint.style.top=Math.max(10,Math.min(innerHeight-d.hint.offsetHeight-10,e.clientY+14))+'px'
  })

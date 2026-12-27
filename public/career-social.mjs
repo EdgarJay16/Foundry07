@@ -6,7 +6,7 @@ const el=id=>document.getElementById(id)
 const rosterOps=new Set(['friendAdd','friendAccept','friendReject','friendCancel','friendRemove',
  'partyInvite','partyDecline','partyCancel','partyAccept','partyLeave','partyKick','partyPromote','partyDismiss'])
 const confirm=new Set(['friendRemove','partyKick','partyPromote','partyDismiss','partyLeave'])
-const arenaOf=code=>code[0]==='A'?'school':code[0]==='B'?'train':'foundry'
+import {mapForCode as arenaOf} from './arena.mjs'
 const compare={online:0,playing:1,offline:2}
 const name=peer=>escape(peer.nickname)
 const avatar=peer=>`<span class="cr-face"${frame(peer.frame)}>${emblem(peer.badge)}</span>`

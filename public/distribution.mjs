@@ -1,6 +1,6 @@
 // Stable world indices, per-round contents. All peers run the same integer RNG.
 // Spatial stratification keeps a cold start viable in each of the 18 sectors.
-import {school,levelOf,train} from './arena.mjs'
+import {expedition,school,levelOf,train} from './arena.mjs'
 import {loot,rng} from './world.mjs'
 import {attachments,weaponTypes,primaries,slots} from './loadout.mjs'
 
@@ -119,7 +119,7 @@ export function lootFor(seed){
    layout[j]={...loot[j],t,inactive:i>=n}
   }
  }
- if(!train&&!school)stockFoundry(layout,r)
+ if(!train&&!school&&!expedition)stockFoundry(layout,r)
  // Bounded on clients and servers. Active rooms retain their own layout reference.
  if(cache.size>=12)cache.delete(cache.keys().next().value)
  cache.set(seed,layout)

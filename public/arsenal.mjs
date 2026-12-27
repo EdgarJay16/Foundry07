@@ -11,7 +11,7 @@ export const searchTime=.72
 export function entries(c){
  const rows=[]
  for(const i of [c.gun,...(c.extra||[])])if(i>=0)rows.push({key:'g'+i,gun:i})
- for(const [i,n] of c.rounds.entries())if(n)rows.push({key:'a'+i,ammo:i,n})
+ for(const [i,n] of c.rounds.entries())if(n&&i!==12)rows.push({key:'a'+i,ammo:i,n})
  for(const t of new Set(c.parts))rows.push({key:'p'+t,part:t,n:c.parts.filter(i=>i===t).length})
  for(const a of suppliesKit)if(c[a.key])rows.push({key:a.key,supply:a,n:c[a.key]})
  return rows
@@ -72,7 +72,12 @@ export function transfer(p,l,add){
   }
   p.owned[add.gun]=true
   if(p.mods)p.mods[add.gun]=l.kit||0
-  p.mags[add.gun]=l.t===5?0:magazine(add.gun,l.kit||0)
+  // A bow and its quiver travel as one item. Re-looting a dropped bow
+  // must preserve even an empty quiver without creating spare arrows.
+  if(add.gun===12&&l.t===5){
+   p.mags[12]=clamp(l.contents.rounds[12]||0,0,guns[12].mag)
+   l.contents.rounds[12]=0
+  }else p.mags[add.gun]=l.t===5?0:magazine(add.gun,l.kit||0)
  }
  for(let [i,n] of add.ammo.entries())if(n)p.ammo[i]=(p.ammo[i]||0)+n
  for(const a of suppliesKit)p[a.key]=(p[a.key]||0)+(add[a.key]||0)
@@ -178,7 +183,10 @@ export function characterHit(from,ray,target,limit,blade=false){
  const sn=Math.sin(target.yaw),cs=Math.cos(target.yaw)
  ;[x,z,a,c]=[cs*x+sn*z,cs*z-sn*x,cs*a+sn*c,cs*c-sn*a]
  const crouch=target.crouch||0,sink=.426*crouch+(target.sink||0)
- const stride=target.stride||0,lean=(target.lean||0)+.072*crouch
+ // The rewind history stores pace*sin(phase). Apply the same stance
+ // timing as the foot solver so the shins follow the visible boot arc.
+ const gait=target.stride||0,phase=target.pace?clamp(gait/target.pace,-1,1):0
+ const stride=gait*(1+.22*(1-phase*phase)),lean=(target.lean||0)+.072*crouch
  let head=false,found=false
  const test=(h,r,...s)=>{
   let d=capsule(x,y,z,a,b,c,...s,r+(blade?.187:0))
@@ -190,13 +198,15 @@ export function characterHit(from,ray,target,limit,blade=false){
  const hx=.3175*side+.021*pitch
  const hy=1.61-sink-drop+.055*pitch-.087*pitch*pitch+.032*sq+crouch*(.024*pitch-.006)+pace*(.01*pitch-.004)
  const hz=-.0655-lean+.215*pitch+.018*pitch*pitch+.04*crouch+.022*pace-.016*sq
- const hs=.06*Math.sin(.9*pitch)-.0085*Math.cos(.9*pitch),hc=.06*Math.cos(.9*pitch)+.0085*Math.sin(.9*pitch)
- test(true,.143,hx-.009*side,hy-hc,hz-hs,hx+.009*side,hy+hc,hz+hs)
+ // Fit the smaller helmet and ear cups while keeping one hit volume
+ // for every cosmetic. Neither the lamp nor the folded optic adds a target.
+ const hs=.056*Math.sin(.9*pitch)-.0085*Math.cos(.9*pitch),hc=.056*Math.cos(.9*pitch)+.0085*Math.sin(.9*pitch)
+ test(true,.134,hx-.009*side,hy-hc,hz-hs,hx+.009*side,hy+hc,hz+hs)
  test(false,.205,0,.88-sink,.067*crouch,.204*side,1.285-sink-.59*drop,-lean)
  for(let s of [-1,1]){
   const lateral=target.lateral||0,along=target.forward??1
   const offset=Math.abs(lateral)*pace*.051-stride*.128*lateral
-  const ahead=.30*stride*along+.062*Math.abs(lateral)*pace
+  const ahead=.302*stride*along+.062*Math.abs(lateral)*pace
   const knee=[s*(.129+.054*crouch+offset*.48),.48-.17*crouch,-.078+s*ahead*.47-.222*crouch]
   test(false,.101,s*.104,.85-sink,.067*crouch,...knee)
   test(false,.083,...knee,s*(.143+.032*pace+offset+.05*crouch),.109,s*(ahead+.13*(1-pace)))
@@ -219,20 +229,50 @@ export function applyDamage(p,amt,armored=true){
  return {amount:prior-p.hp+absorb,kill:p.hp<=0,shield:absorb>0&&!p.armor}
 }
 
+// Trace a parabola in short chords. At 86 m/s a 3 m chord misses the
+// analytic curve by less than 1.5 mm. Each chord tests both solids and
+// rewound poses so that arrows clear low cover but cannot pass through walls.
+export function arrowTrace(from,ray,targets,g=guns[12]){
+ const [x,y,z]=from,[dx,dy,dz]=ray
+ const drop=g.gravity/(2*g.arrowSpeed*g.arrowSpeed)
+ let a=from
+ for(let s=0;s<g.range;s+=3){
+  const t=Math.min(s+3,g.range),b=[x+t*dx,y+t*dy-drop*t*t,z+t*dz]
+  const vx=b[0]-a[0],vy=b[1]-a[1],vz=b[2]-a[2],length=Math.hypot(vx,vy,vz)
+  const chord=[vx/length,vy/length,vz/length],surface={}
+  let d=trace(...a,...chord,length,surface),target,head=false
+  for(const [q,pos] of targets){
+   const h=characterHit(a,chord,pos,d)
+   if(h){d=h.d;target=q;head=h.head}
+  }
+  if(target||surface.normal||d<length||t===g.range){
+   const range=s+(t-s)*d/length
+   return {d:range,target,head,surface,to:a.map((v,i)=>v+chord[i]*d)}
+  }
+  a=b
+ }
+}
+
 // A target is paired with its pose at shot time. Rooms rewind this pose to
 // compensate for latency, while an offline drill uses the current pose.
 export function resolveShot(p,targets,from,damage,report=true,random=Math.random){
  const i=p.weapon,g=guns[i],[x,y,z]=from
  const hits=new Map(),solids=[]
- let miss
+ let miss,flight
  for(let n=0;n<(g.pellets||1);n++){
-  const ray=ballisticRay(p,random),[dx,dy,dz]=ray,surface={}
-  let d=trace(x,y,z,dx,dy,dz,g.range,surface),target,head=false
-  for(let [q,pos] of targets){
-   const h=characterHit(from,ray,pos,d,i===3)
-   if(h){d=h.d;target=q;head=h.head}
+  const ray=ballisticRay(p,random),[dx,dy,dz]=ray
+  let d,target,head=false,to,surface={}
+  if(g.arrowSpeed){
+   ;({d,target,head,surface,to}=arrowTrace(from,ray,targets,g))
+   flight=d/g.arrowSpeed
+  }else{
+   d=trace(x,y,z,dx,dy,dz,g.range,surface)
+   for(let [q,pos] of targets){
+    const h=characterHit(from,ray,pos,d,i===3)
+    if(h){d=h.d;target=q;head=h.head}
+   }
+   to=[x+d*dx,y+d*dy,z+d*dz]
   }
-  const to=[x+d*dx,y+d*dy,z+d*dz]
   if(target){
    const falloff=g.falloff*clamp((d-g.range*(g.pellets?.2:.42))/(g.range*(g.pellets?.8:.58)),0,1)
    const h=hits.get(target)||{damage:0,head:false,to,count:0}
@@ -261,6 +301,7 @@ export function resolveShot(p,targets,from,damage,report=true,random=Math.random
  contacts.push(...solids)
  const main=contacts.shift()||miss
  const shot={id:p.id,i,seq:p.seq,serial:p.shot,from,bits:mask(p),...main,extra:contacts.length?contacts:undefined}
+ if(flight!==undefined)shot.flight=flight
  return {hit,shot}
 }
 

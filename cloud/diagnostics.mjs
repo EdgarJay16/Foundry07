@@ -56,7 +56,7 @@ function clear(){last=0;times=[];elapsed=0;ping=0;latencies=[];loopMax=0;slowMs=
 function metadata(){
  const q=render?.stats
  const h=innerHeight
- const scene=q?{map:q.train?'train':q.school?'school':'foundry',path:q.rescue?'rescue':q.lite?'lite':'full'}:{}
+ const scene=q?{map:q.arenaName||(q.train?'train':q.school?'school':'foundry'),path:q.rescue?'rescue':q.lite?'lite':'full'}:{}
  return {...device,...scene,phase,backend:q?q.gpu?'WebGPU':'WebGL2':'loading',
   quality:['Low','Medium','High','Ultra'][render?.level]||'unknown',
   screen:h<=720?'720p':h<=900?'900p':h<=1080?'1080p':h<=1440?'1440p':h<=2160?'2160p':'larger',

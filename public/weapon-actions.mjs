@@ -7,6 +7,11 @@ import {sightHeight,aimDepth} from './sight-fit.mjs'
 const handgun=id=>id===2||id===11
 export function levelWeapon(gun,id,bits,ads){
  const rest=1-ads,pistol=handgun(id)
+ if(id===12){
+  gun.position.set(.15*rest,-.145*rest-sightHeight(id,bits)*ads,-.479*rest-aimDepth*ads)
+  gun.rotation.set(0,.125*rest,-.32*rest,'XYZ')
+  return
+ }
  gun.position.set((pistol?.151:.182)*rest,-(pistol?.152:.182)*rest-sightHeight(id,bits)*ads,
                   -.419+((bits&67?-aimDepth:-.362)+.419)*ads)
  gun.rotation.set(0,rest*.098,-.08*rest,'XYZ')
@@ -184,7 +189,7 @@ export function magazineCycle(root,mag,bolt){
 export function presentAction(gun,state,motion){
  const {weapon:id,ads,loading,healing}=state
  const p=state.reload||0
- if(!(p>0)){
+ if(!(p>0)||id===12){
   if(healing){
    gun.position.y-=.256*loading;gun.position.z+=.045*loading
    gun.rotation.x-=.653*loading;gun.rotation.z-=.379*loading

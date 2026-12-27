@@ -13,7 +13,8 @@ import assert from 'node:assert/strict'
 
 const load=async name=>new GLTFLoader().parseAsync(Uint8Array.from(readFileSync('public/assets/'+name+'.glb')).buffer,'')
 const asset=await load('crew')
-const weapons=await Promise.all(guns.map(async (_,id)=>(await load(id===3?'3':(id>=6?'w':'')+id+'-far')).scene))
+import {compoundBow} from '../public/bow.mjs'
+const weapons=await Promise.all(guns.map(async (_,id)=>id===12?compoundBow(true):(await load(id===3?'3':(id>=6?'w':'')+id+'-far')).scene))
 install(weapons,(await load('6-far')).scene)
 const man=actor(new T.Scene(),asset,weapons,1,undefined,true)
 const skins=[]
@@ -226,6 +227,24 @@ for(const travel of [0,Math.PI/2.56]){
  assert(heights[swing]>.09,'The advancing foot should be airborne')
 }
 
+// Preserve a planted right sole as locomotion eases between a walk,
+// sprint and aimed movement. Measure clearance on the actual left boot.
+q.travel=0
+const lift=(speed,ads=false)=>{
+ Object.assign(q,{speed,ads})
+ for(let k=0;k<60;k++)frame()
+ finite(all);stable(true)
+ const feet=soles()
+ close(feet.BootR,0,.003)
+ return feet.BootL
+}
+const walkLift=lift(.5),runLift=lift(1),aimLift=lift(1,true)
+assert(runLift>walkLift+.025,'A sprint should clear the toe more than a walk')
+close(aimLift,walkLift,.001)
+q.speed=0;q.ads=false
+// Ear cups count as head hits. Optional side lamps project past them.
+assert(characterHit([.122,1.61,-3],[0,0,1],q,4)?.head)
+assert(!characterHit([.141,1.61,-3],[0,0,1],q,4)?.head)
 for(const angle of [0,Math.PI/2,Math.PI,-Math.PI/2,Math.PI/4,-Math.PI*.75]){
  q.lateral=Math.sin(angle);q.forward=Math.cos(angle)
  let lo=Infinity,hi=-Infinity

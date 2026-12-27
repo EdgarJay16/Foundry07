@@ -4,10 +4,10 @@ export const armorUnit=25,armorCap=4*armorUnit,spawnArmor=2*armorUnit
 // Ground id 14 is the legacy single insert. Keep old authored sites valid.
 export const isPlate=t=>t===3||t===14||t===17
 export const suppliesKit=[
- {key:'med',type:'heal',t:4,title:['医疗包','Med kit'],stat:'hp',duration:4.8,value:58,limit:3,cap:100},
- {key:'wraps',type:'wrap',t:16,title:['急救绷带','Bandage'],stat:'hp',duration:2.24,value:24,limit:5,cap:100},
+ {key:'med',type:'heal',t:4,title:['医疗包','Med kit'],stat:'hp',duration:4,value:58,limit:3,cap:100},
+ {key:'wraps',type:'wrap',t:16,title:['急救绷带','Bandage'],stat:'hp',duration:2,value:24,limit:5,cap:100},
  {key:'plates',type:'plate',t:3,title:['小护甲板','Light plate'],stat:'armor',duration:2,value:armorUnit,limit:4,cap:armorCap},
- {key:'heavyPlates',type:'heavyPlate',t:17,title:['大护甲板','Heavy plate'],stat:'armor',duration:3.2,value:2*armorUnit,limit:2,cap:armorCap}
+ {key:'heavyPlates',type:'heavyPlate',t:17,title:['大护甲板','Heavy plate'],stat:'armor',duration:6,value:armorCap,limit:2,cap:armorCap}
 ]
 export const itemAction=key=>suppliesKit.find(a=>a.type===key)
 export const useDisplay=itemAction
@@ -23,6 +23,22 @@ export function useStatus(p,item,counts=p){
  if(!(counts[item.key]>0))return 'missing'
  if(p[item.stat]>=item.cap)return 'reserve'
  return 'ok'
+}
+// Prefer a short interruptible action in contact. Save the full carrier
+// for a protected six-second window or when the pouch cannot cover the gap.
+export function recovery(p,t,safe){
+ const missing=armorCap-p.armor
+ const hurt=p.hp<88,urgent=p.hp<=40
+ const recent=t-p.underFire<2.3
+ const brief=recent||!safe&&p.memory?.until>t
+ const medical=p.wraps&&(brief||p.hp>=68||!p.med)?'wrap':p.med?'heal':null
+ if(urgent&&medical)return medical
+ if(p.weapon!==3&&missing>0&&t-p.underFire>.65){
+  if(p.plates&&(brief||missing<=armorUnit*Math.min(2,p.plates))&&missing>=12)return 'plate'
+  if(!brief&&p.heavyPlates&&missing>=2*armorUnit)return 'heavyPlate'
+  if(p.plates&&missing>=12)return 'plate'
+ }
+ return hurt&&medical?medical:null
 }
 export function beginUse(p,item){
  const status=useStatus(p,item)

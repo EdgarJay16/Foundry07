@@ -79,6 +79,7 @@ for(const i of rack){
  assert.equal(range.scores[i].shots,1)
  assert.equal(p.mags[i],capacity(p)-Number(i!==3))
  if(i===3)continue
+ if(i===12){range.reload();assert.equal(p.load,0);assert.equal(p.mags[i],39);continue}
  range.reload()
  assert.equal(last('reload').duration,reloadTime(i,0))
  ticks(2,{fire:true})
