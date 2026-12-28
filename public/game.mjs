@@ -669,7 +669,7 @@ function receive(m){
    while(pending.length&&pending[0].seq<=m.seq)pending.shift()
    trigger.sync(m,me,pending)
    moveCone=m.moveCone??me.speed??0
-   let p=predicted({...me,vx:m.vx,vz:m.vz})
+   let p=predicted({...me,lift:m.lift,vx:m.vx,vz:m.vz})
    if(m.time>0&&!roundPaused())for(let u of pending)advance(p,u,1/30)
    if(!watch&&prev?.phase==='play'&&!me.drop&&(prev.players[m.id]?.drop||prev.time<0&&m.time>=0)){
     equipAt=received;mouse=right=tap=jump=false
@@ -1108,11 +1108,11 @@ function reticle(p,loc,dt,draw){
  const name=aim<=.6?hip:aim>.96&&sight?'aim glassAim '+sight:p.bits&67?'aim':'aim iron'
  if(cross.className!==name)cross.className=name
  if(sight&&aim>.96)cross.style.setProperty('--axis',((loc.peek||0)*.15)+'rad')
- const air=Math.abs(loc.vy)>.25,heat=(watch?p.heat:snapshot.heat)||0
+ const air=loc.lift??(Math.abs(loc.vy)>0),heat=(watch?p.heat:snapshot.heat)||0
  const speed=watch?(p.moveCone??p.speed??p.pace):moveCone
- const unit=innerHeight*.64*(1-.17*(loc.crouch||0))
- const rest=cone(w,aim,0,air,heat,p.bits)
- const moving=cone(w,aim,speed,air,heat,p.bits)-rest
+ const unit=innerHeight*.64
+ const rest=cone(w,aim,0,air,heat,p.bits,loc.crouch)
+ const moving=cone(w,aim,speed,air,heat,p.bits,loc.crouch)-rest
  const target=4+(rest+(w===bowId&&draw?arrowSpread(draw):0))*unit+6*clamp(1-shots.age*8,0,1)
  gapBase=reticleGun===w?mix(gapBase,target,1-Math.exp(-28*dt)):target
  reticleGun=w
@@ -1163,9 +1163,9 @@ function frame(now){
   // Sample each input on its own tick. Two shots in a long frame must
   // not reuse the direction from before the first report.
   const targetAim=(watch?p.ads:u.ads)&&!p.drop&&!(watch?p.climb:self.climb)&&p.weapon!==3&&!p.load&&!p.heal?1:0
-  const aimRate=sightRate(p.weapon,p.bits)*2.8
+  const aimRate=targetAim?sightRate(p.weapon,p.bits):9
   function advanceGun(elapsed){
-   aim=mix(aim,targetAim,1-Math.exp(-elapsed*aimRate))
+   aim=clamp(aim+(targetAim?1:-1)*elapsed*aimRate,0,1)
    shots.advance(elapsed)
   }
   let remaining=dt

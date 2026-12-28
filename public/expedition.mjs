@@ -77,7 +77,7 @@ function deploy(r,p,s){
   grace:r.time+R.grace,down:0,cd:.25,peek:0,crouch:0,vx:0,vy:0,vz:0,pace:0,speed:0,
   drawTicks:0,drawSeq:0,focus:null,memory:null,heal:0,load:0,use:'',heat:0,sight:0,ads:false,noise:null,
   history:[],input:{x:0,z:0,yaw:s.yaw,pitch:0},queue:[],route:[],next:0,think:0,search:null,climb:null,
-  moveCone:0,evade:0,hold:0,patrol:null,stuckTime:0,coverAfter:0,inventoryNext:0,underFire:-99,landed:r.time})
+  moveCone:0,lift:0,evade:0,hold:0,patrol:null,stuckTime:0,coverAfter:0,inventoryNext:0,underFire:-99,landed:r.time})
  prepareBuild(p)
  // A bow is issued once per round. A return, supply pulse or kill never
  // creates new arrows. An empty quiver always falls back to the sidearm.
@@ -102,7 +102,7 @@ function reserveSpawn(r,p){
 }
 function stop(p){
  p.queue=[];p.input={x:0,z:0,yaw:p.yaw,pitch:p.pitch};p.seq=p.receivedSeq
- p.drawTicks=p.drawSeq=p.pace=p.vx=p.vy=p.vz=p.speed=p.heal=p.load=p.heat=0
+ p.drawTicks=p.drawSeq=p.pace=p.lift=p.vx=p.vy=p.vz=p.speed=p.heal=p.load=p.heat=0
  p.use='';p.ads=false;p.search=p.climb=null
 }
 function mark(e){

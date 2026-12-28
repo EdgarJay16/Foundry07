@@ -3,7 +3,7 @@
 // transmission, with a full refresh at least every two simulation seconds.
 export const wireVersion=9
 const fields=['id','name','bot','online','look','air','x','y','z','yaw','pitch','hp','armor','kills','weapon','ads','pace','load','heal','travel','speed','vy','shot','place','crouch','peek','bits','drop','use','rounds','heat','forward','lateral','moveCone','melee','drawTicks']
-const own=['id','mags','ammo','bag','wraps','mods','med','armor','owned','search','cd','heat','report','seq','vx','vz','vy','rack','climb','moveCone','plates','heavyPlates']
+const own=['id','mags','ammo','bag','wraps','mods','med','armor','owned','search','cd','heat','report','seq','vx','vz','vy','rack','climb','moveCone','plates','heavyPlates','lift']
 const pack=(keys,obj)=>keys.map(k=>obj[k])
 function expand(keys,values,skipNull=false){
  const obj={}

@@ -35,7 +35,7 @@ export function installDeck(){
 }
 
 function origin(){
- return {...line,vx:0,vy:0,vz:0,peek:0,crouch:0,yaw:0,pitch:0,travel:0,pace:0,speed:0,climb:null}
+ return {...line,vx:0,vy:0,vz:0,lift:0,peek:0,crouch:0,yaw:0,pitch:0,travel:0,pace:0,speed:0,climb:null}
 }
 const emptyScore=()=>({shots:0,hits:0,heads:0,kills:0,damage:0,paper:0})
 export function createRange(emit=()=>{},random=Math.random){
@@ -159,7 +159,7 @@ export function createRange(emit=()=>{},random=Math.random){
   p.yaw=u.yaw;p.pitch=u.pitch;p.seq=u.seq
   p.ads=!!u.ads&&!p.load
   const x=p.x,z=p.z
-  move(p,u,dt)
+  move(p,{...u,run:u.run&&!u.crouch&&!u.peek&&!u.fire&&!u.ads&&!p.load},dt)
   const travel=Math.hypot(p.x-x,p.z-z)
   p.travel+=travel;p.speed=clamp(travel/(dt*7.6),0,1);p.pace=clamp(p.speed*1.5,0,1)
   advanceHandling(p,dt)

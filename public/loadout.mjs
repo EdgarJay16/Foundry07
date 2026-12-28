@@ -75,8 +75,9 @@ export function fit(p,i,t,remove){
  const bits=(old&~slots[a.slot])|(remove?0:a.bit)
  const overflow=Math.max(0,p.mags[i]-magazine(i,bits))
  if(p.ammo[i]+overflow>reserve[i])return 'reserve'
- if(!remove)p.bag.splice(j,1)
- if(other)p.bag.push(attachments.find(k=>k.bit===other).id)
+ if(remove)p.bag.push(t)
+ else if(other)p.bag[j]=attachments.find(k=>k.bit===other).id
+ else p.bag.splice(j,1)
  p.mags[i]-=overflow;p.ammo[i]+=overflow;p.mods[i]=bits
  return 'ok'
 }
@@ -89,10 +90,52 @@ export function mountPlan(p,i,t){
  if(draft.bag.length>bagCap)return {result:'full'}
  return {result:'ok',draft}
 }
+// Only exchange objects that the original drag still refers to. Build a
+// complete replacement before committing so that a full reserve on the
+// second gun cannot leave the first gun with a partially removed magazine.
+export function arrange(p,m){
+ const {i,j,kind}=m
+ if(kind==='primary'){
+  const rack=quickSlots(p).slice(0,2)
+  if(!primaries.includes(i)||!rack.includes(i)||!rack.includes(j)||i===j)return 'changed'
+  p.rack=rack.reverse()
+  return 'ok'
+ }
+ if(kind==='bag'){
+  if(!Number.isInteger(i)||!Number.isInteger(j)||i===j||i<0||j<0||
+     i>=p.bag.length||j>=p.bag.length||p.bag[i]!==m.t||p.bag[j]!==m.other)return 'changed'
+  const [item]=p.bag.splice(i,1)
+  p.bag.splice(j,0,item)
+  return 'ok'
+ }
+ if(kind==='sort'){
+  p.bag.sort((a,b)=>part(a).slot-part(b).slot||a-b)
+  return 'ok'
+ }
+ if(kind!=='mounted')return 'invalid'
+ const a=part(m.t)
+ if(i===j||!a?.allow.includes(i)||!a.allow.includes(j)||!has(p,i)||!has(p,j))return 'incompatible'
+ const slot=slots[a.slot],before=mask(p,i),after=mask(p,j),back=after&slot
+ if((before&slot)!==a.bit||back!==m.other||back===a.bit)return 'changed'
+ const other=attachments.find(k=>k.bit===back)
+ const toBag=other&&!other.allow.includes(i)
+ if(toBag&&p.bag.length>=bagCap)return 'full'
+ const updates=[[i,(before&~slot)|(toBag?0:back)],[j,(after&~slot)|a.bit]]
+ for(const [gun,bits] of updates){
+  const extra=Math.max(0,p.mags[gun]-magazine(gun,bits))
+  if(p.ammo[gun]+extra>reserve[gun])return 'reserve'
+ }
+ if(toBag)p.bag.push(other.id)
+ for(const [gun,bits] of updates){
+  const extra=Math.max(0,p.mags[gun]-magazine(gun,bits))
+  p.mods[gun]=bits;p.ammo[gun]+=extra;p.mags[gun]-=extra
+ }
+ return 'ok'
+}
 export function newPack(p){
  return {x:p.x,y:p.y,z:p.z,t:5,contents:{gun:-1,rounds:guns.map(()=>0),med:0,parts:[],wraps:0,plates:0,heavyPlates:0}}
 }
-export function discard(p,kind,i){
+export function discard(p,kind,i,t){
  if(!Number.isInteger(i))return
  const pack=newPack(p),c=pack.contents
  if(kind==='weapon'&&firearms.includes(i)&&has(p,i)){
@@ -100,6 +143,13 @@ export function discard(p,kind,i){
   for(const a of attachments)if(mask(p,i)&a.bit)c.parts.push(a.id)
   if(primaries.includes(i))p.rack=quickSlots(p).slice(0,2).map(k=>k===i?-1:k)
   p.ammo[i]=p.mags[i]=p.mods[i]=0;p.owned[i]=false
+ }else if(kind==='mounted'){
+  const a=part(t)
+  if(!a?.allow.includes(i)||!has(p,i)||!(mask(p,i)&a.bit))return
+  const bits=mask(p,i)&~a.bit,extra=Math.max(0,p.mags[i]-magazine(i,bits))
+  if(p.ammo[i]+extra>reserve[i])return
+  p.mods[i]=bits;p.ammo[i]+=extra;p.mags[i]-=extra
+  c.parts.push(t)
  }else if(kind==='part'&&p.bag.includes(i)){
   c.parts.push(i);p.bag.splice(p.bag.indexOf(i),1)
  }else if(suppliesKit.some(a=>a.key===kind||a.type===kind)){

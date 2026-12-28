@@ -10,19 +10,19 @@ export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 export const mix=(a,b,f)=>a+(b-a)*f
 export function rng(seed){return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)}
 export const guns=[
- {id:'rifle',name:'SR-7',mag:12,delay:.332,load:2.1,damage:51,head:2.12,kick:.03,spread:.027,ads:.00081,zoom:1.62,range:90,heat:.51,falloff:.11},
- {id:'smg',name:'K-39',mag:32,delay:.084,load:1.68,damage:19,head:1.6,kick:.011,spread:.024,ads:.004,zoom:1.43,range:64,heat:.23,falloff:.32},
- {id:'pistol',name:'P-12',mag:15,delay:.199,load:1.38,damage:27,head:1.91,kick:.019,spread:.028,ads:.0045,zoom:1.35,range:55,heat:.34,falloff:.27},
+ {id:'rifle',name:'SR-7',mag:12,delay:.332,load:2.1,damage:53,head:2.03,kick:.03,spread:.027,ads:.00081,zoom:1.62,range:90,heat:.51,falloff:.11},
+ {id:'smg',name:'K-39',mag:32,delay:.084,load:1.68,damage:20,head:1.58,kick:.011,spread:.024,ads:.004,zoom:1.43,range:64,heat:.23,falloff:.32},
+ {id:'pistol',name:'P-12',mag:15,delay:.199,load:1.38,damage:28,head:1.84,kick:.019,spread:.028,ads:.0045,zoom:1.35,range:55,heat:.34,falloff:.27},
  {id:'blade',name:'M-4',mag:1,delay:.465,load:0,damage:74,head:1.4,kick:.011,spread:0,ads:0,zoom:1.13,range:2.24,heat:0,falloff:0},
- {id:'carbine',name:'V-21',mag:28,delay:.101,load:1.97,damage:24,head:1.73,kick:.016,spread:.026,ads:.0029,zoom:1.47,range:81,heat:.22,falloff:.2},
- {id:'scatter',name:'SG-8',mag:6,delay:.68,load:2.49,damage:14,pellets:8,head:1.24,kick:.047,spread:.069,ads:.031,zoom:1.24,range:38,heat:.67,falloff:.76},
- {id:'bolt',name:'BR-9',mag:5,delay:1.19,load:2.68,damage:89,head:2.18,kick:.061,spread:.057,ads:.00036,zoom:1.84,range:95,heat:.81,falloff:.075},
- {id:'belt',name:'LM-42',mag:72,delay:.094,load:4.15,damage:23,head:1.62,kick:.019,spread:.042,ads:.004,zoom:1.46,range:84,heat:.19,falloff:.24},
- {id:'pdw',name:'CX-5',mag:24,delay:.071,load:1.53,damage:17,head:1.65,kick:.012,spread:.02,ads:.0049,zoom:1.4,range:53,heat:.25,falloff:.38},
- {id:'heavy',name:'AR-68',mag:20,delay:.143,load:2.32,damage:30,head:1.87,kick:.024,spread:.035,ads:.00195,zoom:1.58,range:87,heat:.32,falloff:.15},
- {id:'twin',name:'TW-2',mag:2,delay:.185,load:2.04,damage:12,pellets:10,head:1.18,kick:.056,spread:.067,ads:.042,zoom:1.2,range:26,heat:.79,falloff:.82},
- {id:'revolver',name:'R-6',mag:6,delay:.36,load:2.8,damage:55,head:1.7,kick:.039,spread:.032,ads:.0022,zoom:1.44,range:68,heat:.57,falloff:.41},
- {id:'bow',name:'CB-40',mag:40,delay:1.04,load:0,damage:77,head:2.04,kick:.007,spread:.018,ads:.00055,zoom:1.57,range:92,heat:.46,falloff:.08,arrowSpeed:86,gravity:9.81}]
+ {id:'carbine',name:'V-21',mag:28,delay:.101,load:1.97,damage:25,head:1.7,kick:.016,spread:.029,ads:.0027,zoom:1.47,range:81,heat:.22,falloff:.2},
+ {id:'scatter',name:'SG-8',mag:6,delay:.68,load:2.49,damage:14,pellets:8,head:1.24,kick:.047,spread:.078,ads:.027,zoom:1.24,range:38,heat:.67,falloff:.76},
+ {id:'bolt',name:'BR-9',mag:5,delay:1.19,load:2.68,damage:92,head:2.22,kick:.061,spread:.057,ads:.00036,zoom:1.84,range:95,heat:.81,falloff:.075},
+ {id:'belt',name:'LM-42',mag:72,delay:.094,load:4.15,damage:22,head:1.57,kick:.019,spread:.042,ads:.004,zoom:1.46,range:84,heat:.235,falloff:.24},
+ {id:'pdw',name:'CX-5',mag:24,delay:.071,load:1.53,damage:18,head:1.61,kick:.012,spread:.02,ads:.0049,zoom:1.4,range:53,heat:.25,falloff:.38},
+ {id:'heavy',name:'AR-68',mag:20,delay:.143,load:2.32,damage:32,head:1.79,kick:.024,spread:.035,ads:.00195,zoom:1.58,range:87,heat:.32,falloff:.15},
+ {id:'twin',name:'TW-2',mag:2,delay:.185,load:2.04,damage:12,pellets:10,head:1.18,kick:.056,spread:.051,ads:.043,zoom:1.2,range:26,heat:.79,falloff:.82},
+ {id:'revolver',name:'R-6',mag:6,delay:.36,load:2.8,damage:59,head:1.72,kick:.039,spread:.032,ads:.0022,zoom:1.44,range:68,heat:.57,falloff:.41},
+ {id:'bow',name:'CB-40',mag:40,delay:1.04,load:0,damage:82,head:1.94,kick:.007,spread:.018,ads:.00055,zoom:1.57,range:92,heat:.46,falloff:.08,arrowSpeed:86,gravity:9.81}]
 const freightLanes=[-100,-60,-20,20,60,100].map(x=>({x,y:0,z:93}))
 export let spawns,blocks,bins,containers,rails,lamps,stairs,machines,loot,towers,stacks,cars,girders,markers,slabs,industry
 let rand,detailed
@@ -651,7 +651,7 @@ function climb(p,dt){
  const prev=p.y
  p.x=mix(m.x,m.X,forward);p.z=mix(m.z,m.Z,forward)
  p.y=mix(m.y,m.Y,h)+.045*Math.sin(t*Math.PI)
- p.vx=p.vz=p.peek=p.crouch=0;p.vy=(p.y-prev)/dt
+ p.vx=p.vz=p.peek=p.crouch=p.lift=0;p.vy=(p.y-prev)/dt
  if(t>=1){p.vy=0;delete p.climb}
 }
 export function move(p,u,dt){
@@ -702,7 +702,12 @@ export function move(p,u,dt){
  let dy=(p.vy-=18*dt)*dt
  if(dy>0&&blocked(p.x,p.z,p.y,.34,head+dy)){dy=0;p.vy=0}
  p.y+=dy
- if(p.y<=f){p.y=f;p.vy=0}
+ // Preserve the jump through its apex and let the landing settle. Walking
+ // down a 20 cm step must not be classified as a jump.
+ if(p.y<=f){
+  p.y=f;p.vy=0;p.lift=Math.max(0,(p.lift||0)-dt*7.5)
+ }else if(p.vy>0||p.y-f>.22||p.vy< -3||p.lift===1)p.lift=1
+ else p.lift=Math.max(0,(p.lift||0)-dt*7.5)
  const old=p.peek||0
  p.peek=leanLimit(p,u.yaw||0,old+clamp(side-old,-dt*6.65,dt*6.65))
 }

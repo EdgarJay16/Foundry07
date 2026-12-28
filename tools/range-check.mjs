@@ -48,7 +48,7 @@ for(const q of range.targets){
  shotAt(q)
  assert.equal(last('shot').victim,q.id,q.name)
  assert.equal(last('hit').head,false)
- assert.equal(last('hit').amount,q.distance===40?23:24)
+ assert.equal(last('hit').amount,q.distance===40?24:25)
 }
 range.setOption('moving')
 const runner=range.targets.find(q=>q.span),x=runner.x

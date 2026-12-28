@@ -30,15 +30,22 @@ export function recovery(p,t,safe){
  const missing=armorCap-p.armor
  const hurt=p.hp<88,urgent=p.hp<=40
  const recent=t-p.underFire<2.3
- const brief=recent||!safe&&p.memory?.until>t
+ const contact=p.memory?.until>t
+ const exposed=contact&&!safe
+ const brief=recent||exposed
+ // Never commit to a long treatment after losing a pursuer around a corner.
+ // A bot must break contact before spending six seconds on the full carrier.
+ const pressure=exposed&&t-(p.lostAt??-99)<1.26
+ if(pressure&&p.hp>25)return null
  const medical=p.wraps&&(brief||p.hp>=68||!p.med)?'wrap':p.med?'heal':null
- if(urgent&&medical)return medical
+ if(urgent&&medical)return medical==='heal'&&exposed?null:medical
+ if(p.hp<60&&!brief&&p.med)return 'heal'
  if(p.weapon!==3&&missing>0&&t-p.underFire>.65){
   if(p.plates&&(brief||missing<=armorUnit*Math.min(2,p.plates))&&missing>=12)return 'plate'
-  if(!brief&&p.heavyPlates&&missing>=2*armorUnit)return 'heavyPlate'
+  if(!brief&&p.heavyPlates&&missing>=2*armorUnit&&(!contact||t-(p.lostAt??-99)>2.65))return 'heavyPlate'
   if(p.plates&&missing>=12)return 'plate'
  }
- return hurt&&medical?medical:null
+ return hurt&&medical&&(!exposed||medical==='wrap')?medical:null
 }
 export function beginUse(p,item){
  const status=useStatus(p,item)

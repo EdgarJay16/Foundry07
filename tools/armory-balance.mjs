@@ -1,6 +1,7 @@
 // Dev.cmd node tools/armory-balance.mjs
 // Runs the shared 30 Hz trigger and collision geometry with seeded dispersion.
 import assert from 'node:assert/strict'
+import {bowId,bowStep,fullDraw,nockTime} from '../public/archery.mjs'
 import {guns,rng,clamp} from '../public/world.mjs'
 import {quickSlots,has,mask,part,slots,freshLoadout,discard,fit,magazine,reloadTime,attachments,weaponTypes,gunFor,firearms,atlasRow,sightRate,recoil} from '../public/loadout.mjs'
 import {lootFor} from '../public/distribution.mjs'
@@ -87,6 +88,18 @@ for(let i of firearms){
 
 function cadence(i){
  let cd=0,count=0
+ if(i===bowId){
+  const archer={},period=Math.ceil(nockTime*30)+fullDraw
+  for(let tick=0;tick<2400;tick++){
+   cd=decayDelay(cd,false)
+   const loose=archer.drawTicks===fullDraw
+   if(!bowStep(archer,{fire:!loose,loose,seq:tick},cd<=0))continue
+   assert.equal(tick,fullDraw+period*count,'bow must nock before drawing')
+   cd=cycleDelay(cd,i);count++
+  }
+  assert.ok(count>0)
+  return count
+ }
  for(let tick=0;tick<2400;tick++){
   cd=decayDelay(cd,true)
   if(cd>0)continue
@@ -95,6 +108,7 @@ function cadence(i){
  }
  return count
 }
+const interval=i=>i===bowId?(Math.ceil(nockTime*30)+fullDraw)/30:guns[i].delay
 function spreadTest(i,d){
  const g=guns[i],random=rng(707*i+d),target={x:0,z:-d,y:0,yaw:0}
  const p={weapon:i,mods:[],yaw:0,pitch:0,sight:1,speed:0,vy:0,heat:0}
@@ -112,10 +126,10 @@ function spreadTest(i,d){
     points+=g.damage*(hit.head?g.head:1)*(1-falloff)
    }
    damage+=Math.round(points)
-   p.heat=Math.max(0,Math.min(1,p.heat+g.heat)-1.49*g.delay)
+   p.heat=Math.max(0,Math.min(1,p.heat+g.heat)-1.49*interval(i))
    shots++
   }
-  if(damage>=175)rounds.push((shots-1)*g.delay)
+  if(damage>=175)rounds.push((shots-1)*interval(i))
  }
  rounds.sort((a,b)=>a-b)
  const pct=100*rounds.length/count
@@ -129,7 +143,7 @@ for(let [i,g] of guns.entries()){
  assert(cone(i,1,1,true,1)>cone(i,1,0,false,0))
  const short=spreadTest(i,3)
  assert(short.pct>=98,g.name+' missed too often at 3m')
- const record={gun:g.name,rpm:Math.round(60/g.delay),shots}
+ const record={gun:g.name,rpm:Math.round(60/interval(i)),shots}
  for(const d of [3,8,20,45,75]){
   if(d>g.range)continue
   const {pct,ttk}=spreadTest(i,d)

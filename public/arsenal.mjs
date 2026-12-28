@@ -164,15 +164,39 @@ export function options(p,inventory,items,drops=[],prior=-1,loot=lootFor(invento
  return arr.sort((a,b)=>a.rank-b.rank||a.i-b.i)
 }
 // Cone in radians. First shot after settling is the most accurate.
-export function cone(i,sight,speed,air,heat,bits=0){
- const g=guns[i]
- return (g.spread+(g.ads-g.spread)*sight*sight)*(1-(bits&2?.21*sight:bits&64?.13*sight:0))*(bits&16?1-.2*clamp(speed*2.3,0,1):1)*(1+speed*(.39+.42*sight)+(air?1.74:0)+heat*.62)
+// Movement at full speed, airborne angular floor (milliradians), sustained
+// bloom and the benefit of planting the stock. Indexed by the weapon table.
+const dispersion=[
+ [1.18,36,.62,.19], [.46,19,.57,.12], [.56,21,.43,.12], [0,0,0,0],
+ [.82,27,.68,.17], [.72,43,.19,.09], [1.52,54,.64,.22], [1.16,37,.92,.27],
+ [.37,16,.68,.11], [.94,32,.80,.20], [.44,30,.15,.08], [.86,27,.63,.16],
+ [1.02,33,.24,.16]
+]
+export function cone(i,sight=0,speed=0,air=false,heat=0,bits=0,crouch=0){
+ const g=guns[i],[motion,leap,bloom,brace]=dispersion[i]
+ const a=clamp(sight,0,1),ads=a*a*(3-2*a),v=clamp(speed,0,1)
+ const lift=clamp(+air,0,1),support=clamp(crouch,0,1)*(1-lift)
+ const still=(g.spread+(g.ads-g.spread)*ads)*(1-(bits&2?.21*ads:bits&64?.13*ads:0))
+ // Heavy rifles need a steady platform even when their optic is aligned.
+ // Sight magnification cannot cancel the error of firing during a jump.
+ const walking=still*(1+v*motion)+ads*v*motion*g.spread*.39
+ const grip=bits&16?1-.2*clamp(v*2.3,0,1):1
+ const grounded=walking*grip*(1+clamp(heat,0,1)*bloom)*(1-support*brace)
+ return Math.hypot(grounded,leap*.001*lift)
+}
+export function shotSpread(p,draw=fullDraw){
+ const lift=p.lift??(Math.abs(p.vy)>0)
+ return cone(p.weapon,p.sight,p.moveCone??p.speed,lift,p.heat,mask(p),p.crouch)
+  +(p.weapon===bowId?arrowSpread(draw):0)
 }
 export function ballisticRay(p,random=Math.random,draw=fullDraw){
- const spread=cone(p.weapon,p.sight,p.moveCone??p.speed,Math.abs(p.vy)>.25,p.heat,mask(p))
- const r=Math.sqrt(random())*(1-.17*(p.crouch||0))*(spread+(p.weapon===bowId?arrowSpread(draw):0))
- const th=random()*Math.PI*2
- return dir(p.yaw+Math.cos(th)*r,p.pitch+Math.sin(th)*r)
+ // A disk in the tangent plane avoids collapsing horizontal spread as the
+ // view approaches vertical. Preserve two random draws per pellet.
+ const r=Math.sqrt(random())*shotSpread(p,draw),th=random()*Math.PI*2
+ const h=Math.cos(th)*r,v=Math.sin(th)*r,k=1/Math.sqrt(1+r*r)
+ const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw),up=Math.sin(p.pitch),flat=Math.cos(p.pitch)
+ const f=flat-up*v
+ return [(sn*f+cs*h)*k,(up+flat*v)*k,(sn*h-cs*f)*k]
 }
 import {capsule} from './precision.mjs'
 export {capsule}

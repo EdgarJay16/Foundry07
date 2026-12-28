@@ -17,6 +17,12 @@ import assert from 'node:assert/strict'
  assert.equal(recovery({...base,hp:23},1,false),'wrap')
  assert.equal(recovery({...base,hp:23},7,true),'heal')
  assert.equal(recovery({...base,armor:51},8,true),'plate')
+ const flank={...base,hp:80,memory:{until:15},lostAt:8,plates:0}
+ assert.equal(recovery(flank,8.5,false),null)
+ assert.notEqual(recovery(flank,9,true),'heavyPlate')
+ assert.equal(recovery(flank,11,true),'heavyPlate')
+ assert.equal(recovery({...flank,hp:44},11,true),'heal')
+ assert.equal(recovery({...flank,hp:23},8.3,false),'wrap')
  const track={},q={weapon:3,ads:true,travel:0,speed:3/7.6}
  for(let i=0;i<40;i++){q.travel+=.3;assert.equal(footfall(track,q,100*i),null)}
  q.vy=-4;footfall(track,q,4000);q.vy=0
