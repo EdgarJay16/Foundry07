@@ -46,7 +46,7 @@ export function advanceArrow(a,dt,players,damage,eligible){
   if(!result)return {}
   const {kill,shield}=result
   const contact={victim:victim.id,to,head}
-  const impact={id,i,from,serial,body:true,kill,shield,count:1,...contact}
+  const impact={id,i,from,serial,body:true,kill,shield,armored:!!result.armored,count:1,...contact}
   const hit={event:'hit',victim:victim.id,head,...result,marks:[{...contact,...result}]}
   return {hit,impact}
  }

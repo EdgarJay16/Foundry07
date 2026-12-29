@@ -254,7 +254,7 @@ export function applyDamage(p,amt,armored=true){
  const prior=p.hp
  const absorb=armored?Math.min(p.armor,Math.ceil(amt*.7)):0
  p.armor-=absorb;p.hp=Math.max(0,p.hp-amt+absorb)
- return {amount:prior-p.hp+absorb,kill:p.hp<=0,shield:absorb>0&&!p.armor}
+ return {amount:prior-p.hp+absorb,kill:p.hp<=0,armored:absorb>0,shield:absorb>0&&!p.armor}
 }
 
 // Trace a parabola in short chords. At 86 m/s a 3 m chord misses the
@@ -320,9 +320,9 @@ export function resolveShot(p,targets,from,damage,report=true,random=Math.random
   const result=damage(target,Math.round(h.damage),h.head)
   amount+=result.amount;head||=h.head;kill||=result.kill;shield||=result.shield
   if(report)marks.push({victim:target.id,to:h.to,head:h.head,...result})
-  contacts.push({body:true,victim:target.id,to:h.to,head:h.head,kill:result.kill,shield:result.shield,count:h.count})
+  contacts.push({body:true,victim:target.id,to:h.to,head:h.head,kill:result.kill,shield:result.shield,armored:!!result.armored,count:h.count})
  }
- const hit=amount?{event:'hit',head,kill,shield,amount,marks,victim:hits.size===1?contacts[0].victim:null}:null
+ const hit=amount?{event:'hit',head,kill,shield,armored:contacts.some(c=>c.armored),amount,marks,victim:hits.size===1?contacts[0].victim:null}:null
  // Only send this to the shooter. A client may synchronize a confirmed
  // close hit with its predicted swing, but cannot influence the hit test.
  if(hit&&i===3)hit.swing=p.shot

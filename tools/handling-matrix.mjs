@@ -128,9 +128,17 @@ for(const armor of [0,25,50,100])for(const g of guns){
  const u={hp:100,armor}
  const d=applyDamage(u,Math.round(g.damage*g.head))
  assert.equal(d.amount,100+armor-u.hp-u.armor)
+ assert.equal(d.armored,armor>u.armor)
  assert.equal(d.kill,u.hp===0)
  assert.equal(d.shield,armor>0&&!u.armor)
 }
+const layered={hp:100,armor:10}
+assert.equal(applyDamage(layered,4,false).armored,false)
+const chip=applyDamage(layered,4)
+assert(chip.armored&&!chip.shield)
+const broken=applyDamage(layered,15)
+assert(broken.armored&&broken.shield)
+assert.equal(applyDamage(layered,8).armored,false)
 // Exercise every legal weapon pair with empty, identical, exchangeable
 // and incompatible receiver parts. No payload can lose a round or a part.
 let moves=0
