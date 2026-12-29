@@ -320,7 +320,7 @@ function inventory(r,p,m){
    const pack=discard(p,'weapon',m.swap)
    placePack(r,p,pack,site)
   }
-  if(!add)return 'full'
+  if(!add)return m.key==='restock'?'reserve':'full'
   collect(r,p,m.i,l,add)
   if(add.gun>=0)equip(p,add.gun)
   if(to!==undefined&&primaries.includes(add.gun)&&p.rack[to]!==add.gun)p.rack.reverse()

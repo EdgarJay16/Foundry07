@@ -563,14 +563,14 @@ export function blocked(x,z,y,r=.36,head=1.74){
 }
 export const eyeHeight=p=>1.57-.426*(p.crouch||0)-.064*(p.peek||0)**2
 export function eyePoint(p,yaw=p.yaw||0){
- const d=.322*(p.peek||0)
+ const d=.398*(p.peek||0)
  return {x:p.x+d*Math.cos(yaw),y:p.y+eyeHeight(p),z:p.z+d*Math.sin(yaw)}
 }
 // Lean from the pelvis. Check a swept head and a second, shorter shoulder
 // displacement, even on the return path when turning into a wall.
 export function leanLimit(p,yaw,amount){
  if(!amount)return 0
- const dx=.322*Math.cos(yaw),dz=.322*Math.sin(yaw),height=1.57-.426*(p.crouch||0)
+ const dx=.398*Math.cos(yaw),dz=.398*Math.sin(yaw),height=1.57-.426*(p.crouch||0)
  function free(k){
   let hit=false
   for(const [t,r,low,high] of [[1,.158,height-.166,height+.195],[.61,.241,height-.513,height-.113]]){
@@ -584,7 +584,9 @@ export function leanLimit(p,yaw,amount){
   }
   return !hit
  }
- if(free(amount))return amount
+ // A thin post may lie between the body and the final eye position.
+ if(!free(amount*.5))amount*=.5
+ else if(free(amount))return amount
  let a=0,b=amount
  for(let j=0;j<6;j++){let k=(a+b)*.5;if(free(k))a=k;else b=k}
  return a
@@ -676,9 +678,9 @@ export function move(p,u,dt){
  // spend a few ticks braking, then re-enter the same launch curve.
  const speed2=vx*vx+vz*vz,alignment=vx*u.x+vz*u.z
  const push=clamp(speed2/7,0,1)
- const launch=mix(.69,1.08,push*(2-push))*(u.run&&!u.ads?20.4:25.7)
+ const launch=mix(.62,1.06,push*(2-push))*(u.run&&!u.ads?19.1:24.4)
  const brake=alignment<0?mix(29,40,push):vx*dx+vz*dz<0?36:launch
- const accel=airborne?7.8:m<.01?49:brake
+ const accel=airborne?5.6:m<.01?39:brake*(1-.24*(p.lift||0))
  const blend=d<.0001?1:Math.min(1,dt*accel/d)
  p.vx=vx+dx*blend;p.vz=vz+dz*blend
  // No sprint carry into a healing / ADS jump, including the first airborne tick.
@@ -698,13 +700,17 @@ export function move(p,u,dt){
    if(b.tag==='step'&&Math.abs(b.hi-f)<.001)p.y=f
   })
  }
- if(u.jump&&!p.crouch&&p.y<=f+.01&&p.vy<=0)p.vy=5.8
- let dy=(p.vy-=18*dt)*dt
+ if(u.jump&&!p.crouch&&p.y<=f+.01&&p.vy<=0)p.vy=6.12
+ let dy=(p.vy-=20.4*dt)*dt
  if(dy>0&&blocked(p.x,p.z,p.y,.34,head+dy)){dy=0;p.vy=0}
  p.y+=dy
  // Preserve the jump through its apex and let the landing settle. Walking
  // down a 20 cm step must not be classified as a jump.
  if(p.y<=f){
+  if(p.vy< -3.9&&p.lift===1){
+   const settle=clamp(1-(-p.vy-3.9)*.048,.79,1)
+   p.vx*=settle;p.vz*=settle
+  }
   p.y=f;p.vy=0;p.lift=Math.max(0,(p.lift||0)-dt*7.5)
  }else if(p.vy>0||p.y-f>.22||p.vy< -3||p.lift===1)p.lift=1
  else p.lift=Math.max(0,(p.lift||0)-dt*7.5)

@@ -45,11 +45,13 @@ export function supplies(p,l,key='',automatic=true){
  else if(part(t))add.parts.push(t)
  else if(t===5){
   const {rounds:bank,gun,parts=[],extra=[]}=l.contents
+  // One atomic restock. Both gun and part selection require their own explicit keys.
+  const restock=key==='restock'
   add.gun=[gun,...extra].find(i=>i>=0&&(!key||key==='g'+i)&&!slotFull(p,i)&&!has(p,i))??-1
   for(let i=0;i<guns.length;i++){
-   if(i===add.gun||has(p,i)&&(!key||key==='a'+i))rounds(i,bank[i])
+   if(i===add.gun||has(p,i)&&(restock||!key||key==='a'+i))rounds(i,bank[i])
   }
-  for(const a of suppliesKit)if(!key||key===a.key)store(a,l.contents[a.key]||0)
+  for(const a of suppliesKit)if(restock||!key||key===a.key)store(a,l.contents[a.key]||0)
   add.parts=key?parts.filter(t=>key==='p'+t).slice(0,1):parts.slice()
  }
  if(add.parts.length){

@@ -1,7 +1,7 @@
 // Regression sweep in the actual 30 Hz drill, including every legal combination.
 import assert from 'node:assert/strict'
 import {guns,dir,rng,eyePoint} from '../public/world.mjs'
-import {ballisticRay,shotSpread,applyDamage} from '../public/arsenal.mjs'
+import {supplies,transfer,ballisticRay,shotSpread,applyDamage} from '../public/arsenal.mjs'
 import {bowId,fullDraw} from '../public/archery.mjs'
 import {installDeck,createRange} from '../public/range.mjs'
 import {attachments,slots,freshLoadout,fit,magazine,discard,reloadTime,mask,arrange,quickSlots,bagCap,reserve,part} from '../public/loadout.mjs'
@@ -90,10 +90,25 @@ for(const [i,g] of guns.entries()){
   for(const t of parts)assert(range.mount(t.id))
  }
 }
+{
+ const k=freshLoadout()
+ k.weapon=4;k.owned[4]=true;k.med=k.plates=k.ammo[4]=0
+ const contents={gun:6,parts:[9],med:1,plates:2,rounds:guns.map(()=>10)}
+ const box={t:5,contents}
+ const refill=supplies(k,box,'restock')
+ assert.deepEqual(refill.parts,[]);assert.equal(refill.gun,-1)
+ assert(transfer(k,box,refill))
+ assert.equal(k.med,1);assert.equal(k.plates,2);assert.equal(k.ammo[4],10)
+ assert.equal(contents.rounds[6],10);assert.equal(contents.gun,6)
+ assert.deepEqual(contents.parts,[9]);assert.equal(supplies(k,box,'restock'),null)
+ k.bag=Array(bagCap).fill(9);k.mods[4]=1
+ assert.equal(supplies(k,box,'p9'),null)
+ k.mods[4]=0;transfer(k,box,supplies(k,box,'p9'));assert.equal(k.mods[4],2)
+}
 range.select(6)
 for(const side of [-1,1]){
  range.reset();tick(16,{peek:side,crouch:true,ads:true,run:true})
- close(p.peek,side);close(eyePoint(p).x-p.x,.322*side)
+ close(p.peek,side);close(eyePoint(p).x-p.x,.398*side)
  tick(14,{peek:-side,crouch:true});close(p.peek,-side)
  tick(10);close(p.peek,0)
 }

@@ -208,7 +208,7 @@ ctx.advance(6) // let any ambient one-shot finish before inspecting the next hee
 const l=ctx.listener
 const dot=['X','Y','Z'].reduce((sum,axis)=>sum+l['forward'+axis].value*l['up'+axis].value,0)
 assert(Math.abs(dot)<1e-5)
-assert(Math.abs(l.positionX.value-.72*.322*.5)<1e-5)
+assert(Math.abs(l.positionX.value-.72*.398*.5)<1e-5)
 for(const surface of ['stone','tile','metal','splash','grate','roof']){
  for(let phase=0;phase<2;phase++){
   step(surface,{speed:1},true,phase)
@@ -259,7 +259,7 @@ if(school){
   }
   const blocked=sample(0),open=sample(1)
   assert(blocked.frequency.value<2200&&open.frequency.value>12000)
-  assert(Math.abs(open.outputs[0].positionX.value-shooter.x-.322)<.001)
+  assert(Math.abs(open.outputs[0].positionX.value-shooter.x-.398)<.001)
   ctx.advance(1)
  }
 }else if(!train){
