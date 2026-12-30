@@ -5,7 +5,9 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
 import {spawns,loot,trace,dir,guns,box,blocked,distance,eyeHeight,move} from '../public/world.mjs'
-import {supplies,transfer,fallen,options,has,inReach,characterHit,reserve,cone} from '../public/arsenal.mjs'
+import {supplies,transfer,fallen,options,has,inReach,characterHit,reserve,cone,resolveShot} from '../public/arsenal.mjs'
+import {advanceArrow,launchArrow} from '../public/arrow-flight.mjs'
+import {fullDraw} from '../public/archery.mjs'
 const player=()=>({...spawns[0],vy:0,yaw:0,pitch:0,weapon:2,owned:[false,false,true,true],mags:[0,0,15,1],ammo:[0,0,45],armor:0,med:1})
 const all='1'.repeat(loot.length),p=player(),give=(p,l)=>transfer(p,l,supplies(p,l))
 for(let [i,v] of loot.entries()){
@@ -41,6 +43,21 @@ assert(cone(0,1,0,0,0)<cone(0,0,0,0,0))
 let test=(x,y,d=41)=>characterHit([x,y,0],[0,0,-1],{x:0,y:0,z:-40,yaw:Math.PI},d)
 assert(test(0,1.625)?.head);assert.equal(test(0,1.2)?.head,false)
 assert(!test(.29,1.63));assert(!test(0,.22));assert(!test(0,1.63,39))
+for(const [x,y,region] of [[0,1.64,'head'],[0,1.23,'chest'],[0,.94,'abdomen'],[.28,1.15,'arm'],[.14,.27,'leg']]){
+ assert.equal(test(x,y)?.region,region)
+ const shooter={...player(),id:0,heat:0},target={id:1,hp:100,x:0,y:60,z:-5,yaw:Math.PI},from=[x,60+y,0]
+ const regions=[]
+ function contact(q,n,head,area){
+  assert.equal(q,target);assert.equal(head,area==='head')
+  regions.push(area)
+  return {amount:n}
+ }
+ resolveShot(shooter,[[target,target]],from,contact,true,()=>0)
+ shooter.weapon=12
+ const arrow=launchArrow(shooter,from,fullDraw,()=>0)
+ for(let i=0;i<2;i++)if(advanceArrow(arrow,1/30,[target],(q,n,head,shot,area)=>contact(q,n,head,area)))break
+ assert.deepEqual(regions,[region,region])
+}
 let duck=player()
 for(let j=0;j<6;j++)move(duck,{crouch:true,x:0,z:0},1/30)
 assert(eyeHeight(duck)<1.15)

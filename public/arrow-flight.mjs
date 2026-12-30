@@ -23,7 +23,7 @@ export function advanceArrow(a,dt,players,damage,eligible){
  const y=shot.from[1]+ray[1]*next-.5*g.gravity*(next/g.arrowSpeed)**2
  const z=shot.from[2]+ray[2]*next
  const dx=x-at[0],dy=y-at[1],dz=z-at[2],elapsed=(next-a.distance)/step
- let fraction=1,victim,head=false
+ let fraction=1,victim,head=false,region
  for(const q of players){
   if(!q.hp||q.id===shot.id||q.drop?.stage===1||eligible&&!eligible(q))continue
   const current=q.history?.at(-1-rewind)||q
@@ -34,7 +34,7 @@ export function advanceArrow(a,dt,players,damage,eligible){
   const length=Math.hypot(rx,ry,rz)
   if(length<.00001)continue
   const h=characterHit([at[0]+vx,at[1]+vy,at[2]+vz],[rx/length,ry/length,rz/length],current,length*fraction)
-  if(h){fraction=h.d/length;victim=q;head=h.head}
+  if(h){fraction=h.d/length;victim=q;head=h.head;region=h.region}
  }
  const {id,i,from,serial}=shot
  if(victim){
@@ -42,7 +42,7 @@ export function advanceArrow(a,dt,players,damage,eligible){
   const to=[at[0]+dx*fraction,at[1]+dy*fraction,at[2]+dz*fraction]
   const falloff=g.falloff*clamp((distance/g.range-.42)/.58,0,1)
   const points=Math.round(g.damage*(head?g.head:1)*(1-falloff))
-  const result=damage(victim,points,head,shot)
+  const result=damage(victim,points,head,shot,region)
   if(!result)return {}
   const {kill,shield}=result
   const contact={victim:victim.id,to,head}

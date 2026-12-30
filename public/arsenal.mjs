@@ -218,10 +218,10 @@ export function characterHit(from,ray,target,limit,blade=false){
  // timing as the foot solver so the shins follow the visible boot arc.
  const gait=target.stride||0,phase=target.pace?clamp(gait/target.pace,-1,1):0
  const stride=gait*(1+.22*(1-phase*phase)),lean=(target.lean||0)+.072*crouch
- let head=false,found=false
- const test=(h,r,...s)=>{
+ let region
+ const test=(part,r,...s)=>{
   let d=capsule(x,y,z,a,b,c,...s,r+(blade?.187:0))
-  if(d<limit){limit=d;head=h;found=true}
+  if(d<limit){limit=d;region=part}
  }
  const side=target.peek||0,drop=.064*side*side
  // Fit to helmet centre and cap axis measured from the posed skeleton.
@@ -232,19 +232,26 @@ export function characterHit(from,ray,target,limit,blade=false){
  // Fit the smaller helmet and ear cups while keeping one hit volume
  // for every cosmetic. Neither the lamp nor the folded optic adds a target.
  const hs=.056*Math.sin(.9*pitch)-.0085*Math.cos(.9*pitch),hc=.056*Math.cos(.9*pitch)+.0085*Math.sin(.9*pitch)
- test(true,.134,hx-.009*side,hy-hc,hz-hs,hx+.009*side,hy+hc,hz+hs)
- test(false,.205,0,.88-sink,.067*crouch,.204*side,1.285-sink-.59*drop,-lean)
+ test('head',.134,hx-.009*side,hy-hc,hz-hs,hx+.009*side,hy+hc,hz+hs)
+ test('torso',.205,0,.88-sink,.067*crouch,.204*side,1.285-sink-.59*drop,-lean)
  for(let s of [-1,1]){
   const lateral=target.lateral||0,along=target.forward??1
   const offset=Math.abs(lateral)*pace*.051-stride*.128*lateral
   const ahead=.302*stride*along+.062*Math.abs(lateral)*pace
   const knee=[s*(.129+.054*crouch+offset*.48),.48-.17*crouch,-.078+s*ahead*.47-.222*crouch]
-  test(false,.101,s*.104,.85-sink,.067*crouch,...knee)
-  test(false,.083,...knee,s*(.143+.032*pace+offset+.05*crouch),.109,s*(ahead+.13*(1-pace)))
-  test(false,.095,s*.19+.224*side,1.353-sink-.68*drop-.057*s*side,-lean,s*.274+.18*side,1.1-sink-drop,-.13-lean)
-  test(false,.078,s*.274+.18*side,1.1-sink-drop,-.13-lean,s*.112+.239*side,1.286-sink-drop,(s>0?-.32:-.52)-lean)
+  test('leg',.101,s*.104,.85-sink,.067*crouch,...knee)
+  test('leg',.083,...knee,s*(.143+.032*pace+offset+.05*crouch),.109,s*(ahead+.13*(1-pace)))
+  test('arm',.095,s*.19+.224*side,1.353-sink-.68*drop-.057*s*side,-lean,s*.274+.18*side,1.1-sink-drop,-.13-lean)
+  test('arm',.078,s*.274+.18*side,1.1-sink-drop,-.13-lean,s*.112+.239*side,1.286-sink-drop,(s>0?-.32:-.52)-lean)
  }
- return found?{d:limit,head}:null
+ // Keep the original shared torso capsule. Split the contact point along
+ // its posed axis only after the closest arm, leg and head have competed.
+ if(region==='torso'){
+  const dx=.204*side,dy=.405-.59*drop,dz=-lean-.067*crouch
+  const along=(x+limit*a)*dx+(y+limit*b-.88+sink)*dy+(z+limit*c-.067*crouch)*dz
+  region=along<(dx*dx+dy*dy+dz*dz)*.5?'abdomen':'chest'
+ }
+ return region?{d:limit,head:region==='head',region}:null
 }
 
 export function advanceHandling(p,dt){
@@ -271,14 +278,14 @@ export function arrowTrace(from,ray,targets,g=guns[12]){
   const t=Math.min(s+3,g.range),b=[x+t*dx,y+t*dy-drop*t*t,z+t*dz]
   const vx=b[0]-a[0],vy=b[1]-a[1],vz=b[2]-a[2],length=Math.hypot(vx,vy,vz)
   const chord=[vx/length,vy/length,vz/length],surface={}
-  let d=trace(...a,...chord,length,surface),target,head=false
+  let d=trace(...a,...chord,length,surface),target,head=false,region
   for(const [q,pos] of targets){
    const h=characterHit(a,chord,pos,d)
-   if(h){d=h.d;target=q;head=h.head}
+   if(h){d=h.d;target=q;head=h.head;region=h.region}
   }
   if(target||surface.normal||d<length||t===g.range){
    const range=s+(t-s)*d/length
-   return {d:range,target,head,surface,to:a.map((v,i)=>v+chord[i]*d)}
+   return {d:range,target,head,region,surface,to:a.map((v,i)=>v+chord[i]*d)}
   }
   a=b
  }
@@ -292,23 +299,23 @@ export function resolveShot(p,targets,from,damage,report=true,random=Math.random
  let miss,flight
  for(let n=0;n<(g.pellets||1);n++){
   const ray=ballisticRay(p,random,draw),[dx,dy,dz]=ray
-  let d,target,head=false,to,surface={}
+  let d,target,head=false,region,to,surface={}
   if(g.arrowSpeed){
-   ;({d,target,head,surface,to}=arrowTrace(from,ray,targets,g))
+   ;({d,target,head,region,surface,to}=arrowTrace(from,ray,targets,g))
    flight=d/g.arrowSpeed
   }else{
    d=trace(x,y,z,dx,dy,dz,g.range,surface)
    for(let [q,pos] of targets){
     const h=characterHit(from,ray,pos,d,i===3)
-    if(h){d=h.d;target=q;head=h.head}
+    if(h){d=h.d;target=q;head=h.head;region=h.region}
    }
    to=[x+d*dx,y+d*dy,z+d*dz]
   }
   if(target){
    const falloff=g.falloff*clamp((d-g.range*(g.pellets?.2:.42))/(g.range*(g.pellets?.8:.58)),0,1)
-   const h=hits.get(target)||{damage:0,head:false,to,count:0}
+   const h=hits.get(target)||{damage:0,head:false,to,region,count:0}
    // Place a critical spray at the actual head pellet, not the first graze.
-   if(head&&!h.head)h.to=to
+   if(head&&!h.head){h.to=to;h.region=region}
    h.head||=head;h.count++;h.damage+=g.damage*(head?g.head:1)*(1-falloff)
    hits.set(target,h)
   }else if(surface.normal)solids.push({to,body:false,...surface})
@@ -320,7 +327,7 @@ export function resolveShot(p,targets,from,damage,report=true,random=Math.random
  const contacts=[],marks=[]
  let amount=0,head=false,kill=false,shield=false
  for(const [target,h] of hits){
-  const result=damage(target,Math.round(h.damage),h.head)
+  const result=damage(target,Math.round(h.damage),h.head,h.region)
   amount+=result.amount;head||=h.head;kill||=result.kill;shield||=result.shield
   if(report)marks.push({victim:target.id,to:h.to,head:h.head,...result})
   contacts.push({body:true,victim:target.id,to:h.to,head:h.head,kill:result.kill,shield:result.shield,armored:!!result.armored,count:h.count})
