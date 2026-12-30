@@ -84,15 +84,15 @@ console.log('PASS wire',wireVersion,'prediction, early/duplicate release, timeou
 // a release. The confirmation must not emit a second arrow or sound.
 const state={mags:guns.map(g=>g.mag),cd:0,seq:12,time:9,report:{shots:0}}
 const q={weapon:bowId,hp:100,drawTicks:12}
-const waiting=Array.from({length:11},(_,i)=>({fire:true,seq:i+13}))
+const waiting=Array.from({length:fullDraw-q.drawTicks},(_,i)=>({fire:true,seq:state.seq+i+1}))
 trigger.reset();trigger.sync(state,q,waiting)
 assert.equal(trigger.drawTicks,fullDraw)
-const edge={loose:true,seq:24}
+const edge={loose:true,seq:waiting.at(-1).seq+1}
 assert.equal(trigger.step(edge),true)
 trigger.sync(state,q,[...waiting,edge])
 assert.equal(trigger.remaining,39)
 assert.equal(trigger.accept(1),false);assert.equal(trigger.accept(1),false)
-console.log('PASS one confirmation after resimulation of 12 unacknowledged inputs')
+console.log('PASS one confirmation after resimulation of',waiting.length+1,'unacknowledged inputs')
 
 const samples=[]
 for(const ticks of [minimumDraw,15,fullDraw]){

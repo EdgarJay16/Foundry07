@@ -27,6 +27,8 @@ const bounds=(p,draw=fullDraw)=>{
  return radius
 }
 let accepted=0,rejected=0,configs=0,shots=0
+close(reloadTime(6,0),3.25)
+close(reloadTime(7,0),5.05)
 for(const [i,g] of guns.entries()){
  range.select(i)
  assert.equal(p.weapon,i)
@@ -56,8 +58,10 @@ for(const [i,g] of guns.entries()){
   assert.equal(p.mags[i],capacity)
   tick(10)
   const hip=bounds(p)
+  close(hip,g.spread*(i===bowId?1:g.pellets?1.10:1.20))
   tick(16,{ads:true})
   const still=bounds(p)
+  close(still,g.ads*(mask(p)&2?.79:mask(p)&64?.87:1))
   if(i!==3){
    assert(hip>still)
    const posture=fields=>shotSpread({...p,...fields})

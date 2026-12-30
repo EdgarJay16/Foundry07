@@ -89,13 +89,16 @@ take('heavyPlates');assert.equal(q.heavyPlates,1);assert.equal(q.armor,0)
 for(const walk of [true,false]){
  const a={x:-100,y:0,z:93,vy:0,peek:0,crouch:0,vx:0,vz:0,drop:null},b=predicted(a)
  const v=[],release=[]
- for(let k=0;k<22;k++){
-  const u={x:k<15?1:0,z:0,run:!walk}
+ for(let k=0;k<25;k++){
+  const u={x:k<18?1:0,z:0,run:!walk}
   move(a,u,1/30);advance(b,u,1/30)
   assert.deepEqual(b,a)
-  ;(k<15?v:release).push(+a.vx.toFixed(3))
+  ;(k<18?v:release).push(+a.vx.toFixed(3))
  }
- assert(v[0]<1&&v[3]>v[1]&&v.at(-1)===(walk?5.15:7.6))
+ const top=walk?4.35:7.6
+ assert(v[0]>0&&v[0]<.35&&v[3]>v[1]&&v[5]<top*.55)
+ assert(v.every((n,i)=>i===0||n>=v[i-1]))
+ assert.equal(v.at(-1),top)
  assert.equal(release.at(-1),0)
  console.log(JSON.stringify({walk,v,release}))
 }

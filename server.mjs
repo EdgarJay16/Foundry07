@@ -1,5 +1,5 @@
 import {allies,startRun,expeditionZone,runTick,runDeath,runDamage,runGoal,draftMessage,runLocked,onMission,passParcel} from './public/expedition.mjs'
-import {arenaName,expedition,coop,roomSize,mapForCode,train,school,outsideZone,capacity as seats,isSchoolCode,isTrainCode,stageSeconds,matchSeconds,levelOf,floorOrder,evacuation,floorGuide} from './public/arena.mjs'
+import {arenaName,expedition,coop,roomSize,mapForCode,train,school,outsideZone,zoneDamage,capacity as seats,isSchoolCode,isTrainCode,stageSeconds,matchSeconds,levelOf,floorOrder,evacuation,floorGuide} from './public/arena.mjs'
 import {child,Rooms,route} from './arena-host.mjs'
 import {createCareer,beginSeries,finishSeries,recordDeath,recordActivity} from './ws/career.mjs'
 import {creationError,reserveGroup,reservedElsewhere,boardingCount,announceRoom} from './ws/career-boarding.mjs'
@@ -83,7 +83,7 @@ const empty=()=>({x:0,z:0,yaw:0,pitch:0})
 const botNames=['ARGON','VESPER','CINDER','LARCH','QUARTZ','KITE','FALCON','ORBIT','RAVEN','TUNDRA','SLATE','EMBER']
 const rnum=(a,b)=>a+Math.random()*(b-a)
 function reset(p){
- p.drawTicks=p.drawSeq=0
+ p.drawTicks=p.drawSeq=0;p.blockTrigger=false
  Object.assign(p,spawns[p.id],{hp:100,armor:spawnArmor,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,moveCone:0,lift:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})
  delete p.climb;p.patrol=null;p.memory=null;p.lastHeard=-99;p.lostAt=-99;p.lastReport=-99;p.noise=null;p.underFire=-99;p.evade=0;p.coverAfter=0;p.hold=0;p.sprint=false;p.stuckTime=0;p.switchAfter=0;p.strafeAfter=0;p.sprintUntil=0;p.recoverAfter=0;p.arcError=null
  p.lateral=0;p.forward=1
@@ -375,8 +375,7 @@ function damage(r,p,amt,k=null,head=false,shot){
   if(expedition)runDeath(r,p,k,shot)
   else{
    p.place=r.players.filter(q=>q.hp>0).length+1;p.survival=Math.max(0,Math.floor(r.time))
-   const kit=fallen(p)
-   if(p.owned.some((v,i)=>v&&i!==3)||p.bag.length||suppliesKit.some(a=>p[a.key]))placePack(r,p,kit)
+   if(!train&&(p.owned.some((v,i)=>v&&i!==3)||p.bag.length||suppliesKit.some(a=>p[a.key])))placePack(r,p,fallen(p))
   }
   const n=r.feed.length+1
   r.feed.push({event:'kill',n,at:r.time,round:r.round,source:k?.id,target:p.id,weapon:shot?.i??k?.weapon,head})
@@ -860,8 +859,10 @@ function tick(r){
    if(p.kills>before&&!r.players.some(q=>q!==p&&q.hp>0))break
   }else if(!p.mags[p.weapon]&&p.ammo[p.weapon]&&p.cd<=0)reload(p)
   if(!p.ws&&!p.bot&&Date.now()-p.left>30000)damage(r,p,200)
-  let z=r.zone
-  if(!expedition&&!train&&outsideZone(p,z)&&Math.floor(r.time)!==Math.floor(r.time-dt))damage(r,p,school?6+z.stage*2:z.stage*4)
+  if(Math.floor(r.time)!==Math.floor(r.time-dt)){
+   const loss=zoneDamage(p,r.zone)
+   if(loss)damage(r,p,loss)
+  }
  }
  if(r.arrows.length)flyArrows(r)
  if(expedition)return
@@ -1086,6 +1087,12 @@ io.on('connection',ws=>{
   if(m.type==='input'){
    if(!Number.isSafeInteger(m.seq)||m.seq<=p.receivedSeq||m.seq>1e9)return
    p.last=Date.now();p.receivedSeq=m.seq
+   // A cancel click (including held samples in a burst) belongs entirely
+   // to treatment. Only a fresh release can arm the next trigger press.
+   if(p.blockTrigger||p.heal>0){
+    p.blockTrigger=!!(m.fire||m.loose)
+    if(p.blockTrigger)m={...m,fire:false,loose:false}
+   }
    p.queue.push({x:num(m.x),z:num(m.z),yaw:num(m.yaw,1e5),pitch:num(m.pitch,1.51),jump:!!m.jump,crouch:!!m.crouch,peek:num(m.peek),gather:!!m.gather,fire:!!m.fire,loose:p.weapon===bowId&&!!m.loose,ads:!!m.ads,run:!!m.run,seq:num(m.seq,1e9)})
    if(p.queue.length>2){
     const lost=p.queue.shift()
@@ -1099,7 +1106,11 @@ io.on('connection',ws=>{
    }
   }else if(r.time>=0&&!p.drop){
    if(m.type==='cancelUse'){
-    if(p.heal>0&&m.use===p.use)interrupt(p)
+    if(p.heal>0&&m.use===p.use){
+     interrupt(p)
+     lowerBow(p) // Also clears held and queued gunfire.
+     p.blockTrigger=true
+    }
     return
    }
    if(itemAction(m.type)||['fit','discard','loot','arrange'].includes(m.type)){

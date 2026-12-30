@@ -1,8 +1,11 @@
 // Simulation timestamps (30 Hz), shared by the room, practice and prediction.
 // Only button edges travel upstream. Neither elapsed time nor strength is trusted.
-export const bowId=12,minimumDraw=5,fullDraw=23,steadyUntil=52,drawLimit=88
+// Animation and sound use the exact threshold. The referee can first
+// observe it on the following whole tick. Keep the steady window intact.
+export const fullDrawThreshold=23+.15*30
+export const bowId=12,minimumDraw=5,fullDraw=Math.ceil(fullDrawThreshold),steadyUntil=fullDraw+29,drawLimit=steadyUntil+36
 export const nockTime=.46
-export const tension=ticks=>Math.min(1,Math.max(0,ticks||0)/fullDraw)
+export const tension=ticks=>Math.min(1,Math.max(0,ticks||0)/fullDrawThreshold)
 export const fatigue=ticks=>Math.min(1,Math.max(0,(ticks||0)-steadyUntil)/(drawLimit-steadyUntil))
 export const arrowSpread=ticks=>(1-tension(ticks))**2*.021+fatigue(ticks)*.0028
 

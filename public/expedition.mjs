@@ -103,6 +103,7 @@ function reserveSpawn(r,p){
 function stop(p){
  p.queue=[];p.input={x:0,z:0,yaw:p.yaw,pitch:p.pitch};p.seq=p.receivedSeq
  p.drawTicks=p.drawSeq=p.pace=p.lift=p.vx=p.vy=p.vz=p.speed=p.heal=p.load=p.heat=0
+ p.blockTrigger=false
  p.use='';p.ads=false;p.search=p.climb=null
 }
 function mark(e){

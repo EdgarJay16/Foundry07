@@ -178,7 +178,10 @@ export function cone(i,sight=0,speed=0,air=false,heat=0,bits=0,crouch=0){
  const g=guns[i],[motion,leap,bloom,brace]=dispersion[i]
  const a=clamp(sight,0,1),ads=a*a*(3-2*a),v=clamp(speed,0,1)
  const lift=clamp(+air,0,1),support=clamp(crouch,0,1)*(1-lift)
- const still=(g.spread+(g.ads-g.spread)*ads)*(1-(bits&2?.21*ads:bits&64?.13*ads:0))
+ // Widen hip fire only. Keep the existing movement error at full ADS,
+ // and a smaller adjustment for weapons already firing a pellet pattern.
+ const hip=i===bowId?1:g.pellets?1.10:1.20
+ const still=(g.spread+(g.ads-g.spread)*ads)*(1+(hip-1)*(1-ads))*(1-(bits&2?.21*ads:bits&64?.13*ads:0))
  // Heavy rifles need a steady platform even when their optic is aligned.
  // Sight magnification cannot cancel the error of firing during a jump.
  const walking=still*(1+v*motion)+ads*v*motion*g.spread*.39

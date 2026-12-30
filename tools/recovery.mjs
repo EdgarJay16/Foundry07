@@ -69,6 +69,17 @@ try{
    c.send({type:'take',i:station[c.s.id][0]})
   }
   if(!school){
+   const cancelHeld=async use=>{
+    const mag=b.s.mags[2],shots=b.p.shot,held=b.seq+9
+    b.input={fire:true,pitch:1.32}
+    b.send({type:'cancelUse',use})
+    await until(()=>!b.p.heal&&b.s.seq>=held)
+    b.input={}
+    const released=b.seq+2
+    await until(()=>b.s.seq>=released)
+    assert.equal(b.p.shot,shots,'held cancel fired a shot while using '+use)
+    assert.equal(b.s.mags[2],mag)
+   }
    await until(()=>b.s.heavyPlates===1&&b.p.weapon===2&&a.p.weapon===2)
    assert(!b.p.use&&!b.p.heal)
    assert.equal(b.p.armor,50)
@@ -77,8 +88,12 @@ try{
    assert.equal(a.s.players[1].heavyPlates,undefined)
    b.send({type:'cancelUse',use:'plate'});await sleep(175)
    assert.equal(b.p.use,'heavyPlate')
-   b.send({type:'cancelUse',use:'heavyPlate'});await until(()=>!b.p.heal)
+   await cancelHeld('heavyPlate')
    assert.equal(b.s.heavyPlates,1);assert.equal(b.p.armor,50)
+   const shots=b.p.shot
+   b.input={fire:true,pitch:1.32}
+   await until(()=>b.p.shot>shots)
+   b.input={}
    d.send({type:'heavyPlate'})
    await until(()=>d.p.use==='heavyPlate')
    d.ws.close();await until(()=>!a.s.players[2].online)
@@ -106,7 +121,7 @@ try{
    b.send({type:'heal'});await until(()=>b.p.use==='heal')
    b.input={jump:true,x:1,run:true};await until(()=>b.p.y>y+.1)
    b.input={x:1,run:true};assert(Math.hypot(b.s.vx,b.s.vz)<=2.61)
-   b.send({type:'cancelUse',use:'heal'});await until(()=>!b.p.heal);b.input={}
+   await cancelHeld('heal')
    assert.equal(b.s.med,oldMed);assert.equal(b.p.hp,oldHp)
    await until(()=>b.p.y===y&&!b.p.vy)
    b.input={ads:true,jump:true,x:1,run:true};await until(()=>b.p.y>y+.1&&b.p.ads)

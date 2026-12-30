@@ -27,6 +27,7 @@ export async function activateArena(map){
 await activateArena(requested)
 export const levelOf=y=>Math.min(3,Math.max(0,Math.floor((y+.6)/4)))
 export const outsideZone=(p,z)=>z.sealed!==undefined?!!(z.sealed&(1<<levelOf(p.y))):z.duel||z.ex?false:Math.hypot(p.x-z.x,p.z-z.z)>z.r||z.height!==undefined&&Math.abs(p.y-z.y)>z.height
+export const zoneDamage=(p,z)=>!expedition&&!train&&!p.drop&&p.hp>0&&outsideZone(p,z)?(school?6+z.stage*2:z.stage*4):0
 
 // The final floor is announced a stage before the vertical boundary moves.
 // A horizontal circle alone can look safe even while another floor is sealed.

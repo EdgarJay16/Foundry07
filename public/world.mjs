@@ -16,8 +16,8 @@ export const guns=[
  {id:'blade',name:'M-4',mag:1,delay:.465,load:0,damage:74,head:1.4,kick:.011,spread:0,ads:0,zoom:1.13,range:2.24,heat:0,falloff:0},
  {id:'carbine',name:'V-21',mag:28,delay:.101,load:1.97,damage:25,head:1.7,kick:.016,spread:.029,ads:.0027,zoom:1.47,range:81,heat:.22,falloff:.2},
  {id:'scatter',name:'SG-8',mag:6,delay:.68,load:2.49,damage:14,pellets:8,head:1.24,kick:.047,spread:.078,ads:.027,zoom:1.24,range:38,heat:.67,falloff:.76},
- {id:'bolt',name:'BR-9',mag:5,delay:1.19,load:2.68,damage:92,head:2.22,kick:.061,spread:.057,ads:.00036,zoom:1.84,range:95,heat:.81,falloff:.075},
- {id:'belt',name:'LM-42',mag:72,delay:.094,load:4.15,damage:22,head:1.57,kick:.019,spread:.042,ads:.004,zoom:1.46,range:84,heat:.235,falloff:.24},
+ {id:'bolt',name:'BR-9',mag:5,delay:1.19,load:3.25,damage:92,head:2.22,kick:.061,spread:.057,ads:.00036,zoom:1.84,range:95,heat:.81,falloff:.075},
+ {id:'belt',name:'LM-42',mag:72,delay:.094,load:5.05,damage:22,head:1.57,kick:.019,spread:.042,ads:.004,zoom:1.46,range:84,heat:.235,falloff:.24},
  {id:'pdw',name:'CX-5',mag:24,delay:.071,load:1.53,damage:18,head:1.61,kick:.012,spread:.02,ads:.0049,zoom:1.4,range:53,heat:.25,falloff:.38},
  {id:'heavy',name:'AR-68',mag:20,delay:.143,load:2.32,damage:32,head:1.79,kick:.024,spread:.035,ads:.00195,zoom:1.58,range:87,heat:.32,falloff:.15},
  {id:'twin',name:'TW-2',mag:2,delay:.185,load:2.04,damage:12,pellets:10,head:1.18,kick:.056,spread:.051,ads:.043,zoom:1.2,range:26,heat:.79,falloff:.82},
@@ -669,7 +669,7 @@ export function move(p,u,dt){
  freeRail(p,head)
  const airborne=Math.abs(p.vy)>.9||p.y>floor(p.x,p.z,p.y)+.012
  const side=!u.run&&!u.jump&&!airborne?clamp(u.peek||0,-1,1):0
- const rate=(side?.73:1)*mix(u.treat?2.6:u.ads?3:u.run?7.6:5.15,u.treat?1.5:u.ads?1.79:2.47,p.crouch||0)
+ const rate=(side?.73:1)*mix(u.treat?2.6:u.ads?3:u.run?7.6:4.35,u.treat?1.5:u.ads?1.79:2.47,p.crouch||0)
  // Approach a normalized target velocity in metres/second. The same integrator
  // handles ground traction, release, reversals and prediction after a correction.
  const m=Math.hypot(u.x,u.z),k=rate/Math.max(1,m),vx=p.vx||0,vz=p.vz||0
@@ -677,8 +677,10 @@ export function move(p,u,dt){
  // Weight goes onto the leading foot before the push. Fast reversals
  // spend a few ticks braking, then re-enter the same launch curve.
  const speed2=vx*vx+vz*vz,alignment=vx*u.x+vz*u.z
- const push=clamp(speed2/7,0,1)
- const launch=mix(.62,1.06,push*(2-push))*(u.run&&!u.ads?19.1:24.4)
+ const push=clamp(speed2/10,0,1)
+ // A short tap should only shift weight. Keep braking crisp and allow
+ // controlled, faster starts for small adjustments behind a sight.
+ const launch=mix(u.ads?.61:.42,1.06,push*(2-push))*(u.run&&!u.ads?18.2:20)
  const brake=alignment<0?mix(29,40,push):vx*dx+vz*dz<0?36:launch
  const accel=airborne?5.6:m<.01?39:brake*(1-.24*(p.lift||0))
  const blend=d<.0001?1:Math.min(1,dt*accel/d)

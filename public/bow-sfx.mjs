@@ -1,4 +1,4 @@
-import {fullDraw} from './archery.mjs'
+import {fullDrawThreshold} from './archery.mjs'
 
 // Dry cable friction, roller chatter and the two stops. These short mono
 // buffers are made once at the output rate, never in the input/render loop.
@@ -23,7 +23,7 @@ export function bowSamples(context,bank){
   bank.set(key,clip)
  }
  const ring=(t,hz,loss)=>t<0?0:Math.sin(t*tau*hz)*Math.exp(-t*loss)
- build('bowDraw',fullDraw/30,(t,x,rub,edge,body)=>{
+ build('bowDraw',fullDrawThreshold/30,(t,x,rub,edge,body)=>{
   // Two contact points pass over the eccentric. Fewer teeth are heard
   // near the stop as the cam unloads into the anchor.
   const pull=Math.sin(Math.PI*x),roll=16*x+4*x*x-7*x*x*x
