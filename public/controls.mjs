@@ -95,17 +95,28 @@ export class StrideCamera{
   const travel=planted?Math.min(1,pace)*(1-.46*(p.crouch||0)):0
   const follow=1-Math.exp(-dt*(travel>this.weight?19:26))
   this.weight+=(travel-this.weight)*follow
-  const pulse=this.time*16
+  const pulse=this.time*11.2
   const settle=this.impact*pulse*Math.exp(1-pulse)
   const scale=amount*(1-ads)**2
   const tilt=-Math.sin(phase)*.008*this.weight*(1-.72*Math.abs(p.peek||0))
-  const offset=-Math.cos(phase*2)*.016*this.weight-.033*settle
+  const pushOff=Math.min(1,Math.max(0,((p.vy||0)-2.1)/3.2))
+  const offset=-Math.cos(phase*2)*.016*this.weight-.041*settle-.016*pushOff
   const k=1-Math.exp(-dt*33)
   this.lift+=(offset*scale-this.lift)*k
   this.roll+=(tilt*scale-this.roll)*k
   if(ads>=.98)this.roll=this.lift=0
   return this
  }
+}
+
+// A small inhale/exhale orbit, scaled in screen space for every optic. The
+// render pass projects the unchanged ballistic ray through the moving lens.
+export function sightBreath(seconds,ads,amount,verticalFov,crouch=0,stamina=100){
+ const phase=seconds*1.56
+ const strength=Math.min(1,amount/.35)*ads*ads*(1-.28*crouch)*(1+.32*(1-stamina/100))
+ const angular=strength*Math.tan(verticalFov*Math.PI/360)
+ return {pitch:angular*.006*(Math.sin(phase)+.14*Math.sin(2*phase+.46)),
+  yaw:angular*.0034*Math.sin(phase+.83)}
 }
 
 // Camera roll is presentation only. Collision still constrains the eye

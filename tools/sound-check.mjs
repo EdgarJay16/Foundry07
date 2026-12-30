@@ -4,8 +4,33 @@ import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import {contacts,blocks,guns,halfWidth,halfDepth,industry,trace,leanLimit} from '../public/world.mjs'
 import {reloadTime} from '../public/loadout.mjs'
-import {school,train,capacity} from '../public/arena.mjs'
-import {tread,transmission,roomAt} from '../public/acoustics.mjs'
+import {school,train,capacity,arenaName,expedition} from '../public/arena.mjs'
+import {tread,transmission,roomAt,stepMix} from '../public/acoustics.mjs'
+import {combatKeys,combatTakes,combatPCM} from '../public/combat-sfx.mjs'
+const byLength=new Map(combatKeys.map(key=>[combatPCM(key,0,48000).length,key]))
+assert.equal(byLength.size,combatKeys.length)
+// Check the real PCM separately from the silent graph. Never normalize
+// individual takes on the fly or change tension with the device rate.
+const level=(a,t0,t1)=>{
+ const from=Math.round(t0*48000),to=Math.round(t1*48000)
+ let sum=0
+ for(let i=from;i<to;i++)sum+=a[i]*a[i]
+ return 10*Math.log10(sum/(to-from))
+}
+for(let v=0;v<combatTakes;v++){
+ const take={}
+ for(const key of combatKeys){
+  const pcm=take[key]=combatPCM(key,v,48000)
+  assert.deepEqual(pcm,combatPCM(key,v,48000))
+  assert(pcm[0]===0&&pcm.at(-1)===0)
+  assert(Math.abs(pcm.reduce((a,x)=>a+x,0)/pcm.length)<.001)
+  const peak=pcm.reduce((a,x)=>Math.max(a,Math.abs(x)),0)
+  assert(peak>.68&&peak<.85,key+' headroom')
+ }
+ assert(level(take.fxStamp,.12,.23)>level(take.fxWetStrike,.12,.23)+5,'steel ring')
+ assert(level(take.fxCord,.48,.7)>level(take.fxCord,0,.075)+3,'rising tension')
+ assert(level(take.fxFlex,0,.075)>level(take.fxFlex,.12,.23)+12,'elastic snap')
+}
 
 const scheduled=new Set()
 class Parameter {
@@ -30,14 +55,17 @@ class AudioNode {
 class Context {
  currentTime=0
  state='running'
- sampleRate=48000
+ sampleRate=Number(process.env.F07_TEST_OUTPUT_HZ)||48000
  destination=new AudioNode()
  listener=new AudioNode()
  async resume(){this.state='running';this.onstatechange?.()}
- createBuffer(n,samples){return {getChannelData:()=>new Float32Array(samples)}}
+ createBuffer(n,samples,hz=this.sampleRate){
+  const data=Array.from({length:n},()=>new Float32Array(samples))
+  return {duration:samples/hz,sampleRate:hz,key:byLength.get(samples)||'generated',getChannelData:i=>data[i]}
+ }
  decodeAudioData({bytes,key}){
   assert.equal(bytes.toString('ascii',0,4),'RIFF')
-  assert.equal(bytes.readUInt32LE(24),this.sampleRate)
+  assert.equal(bytes.readUInt32LE(24),48000)
   return {key,duration:(bytes.length-44)/bytes.readUInt32LE(28)}
  }
  advance(dt){
@@ -58,7 +86,7 @@ globalThis.fetch=async url=>({
  ok:true,
  arrayBuffer:async()=>({bytes:await readFile('public/'+url),key:url.split('/').pop().slice(0,-4)})
 })
-const {unlock,listen,play,step,diagnostics,monitor,audioCount,confirmedHit,postureSound,musicStatus,musicVolume}=await import('../public/sound.mjs')
+const {unlock,listen,play,step,diagnostics,monitor,audioCount,confirmedHit,receivedHit,postureSound,musicStatus,musicVolume}=await import('../public/sound.mjs')
 await unlock();await unlock()
 const ctx=monitor().context
 assert.deepEqual(diagnostics().failed,[])
@@ -77,16 +105,54 @@ postureSound(0,0,true)
 assert.equal(diagnostics().postureCues,2)
 const beds=loops()
 assert.equal(beds.length,6)
-assert.deepEqual(beds.map(s=>s.buffer.key).filter(k=>['atrium','surf','rolling'].includes(k)),[school?'atrium':train?'rolling':'surf'])
+const bedKey={foundry:'surf',school:'atrium',train:'rolling',tide:'rolling',relay:'atrium'}
+assert.deepEqual(beds.map(s=>s.buffer.key).filter(k=>['atrium','surf','rolling'].includes(k)),[bedKey[arenaName]])
+for(const key of combatKeys){
+ const clips=[]
+ for(let i=0;i<combatTakes*3;i++){
+  play(key,.5)
+  const clip=effects()[0].buffer
+  assert.equal(clip.sampleRate,48000)
+  assert.equal(clip.key,key)
+  assert.notEqual(clips.at(-1),clip,key+' adjacent repeat')
+  clips.push(clip);ctx.advance(1)
+  if(clips.length%combatTakes===0)assert.equal(new Set(clips.slice(-combatTakes)).size,combatTakes)
+ }
+}
 for(const kill of [false,true])for(const head of [false,true])for(const shield of [false,true]){
  const stop=confirmedHit({kill,head,shield,amount:38})
  const layers=effects().map(s=>s.buffer.key)
  assert(stop)
- assert.equal(layers.filter(k=>k.startsWith(kill?'kill':'hit')).length,1)
+ assert.equal(layers.filter(k=>k===(kill?'fxStamp':'hit')).length,1)
+ assert(!layers.some(k=>k.startsWith('kill')||kill&&k==='hit'))
+ assert.equal(layers.includes('fxWetStrike'),!shield)
  assert.equal(layers.some(k=>k.startsWith('headshot')),head)
  assert.equal(layers.some(k=>k.startsWith('crack')),shield)
  assert(layers.some(k=>k.startsWith('thud')))
  ctx.advance(2)
+}
+confirmedHit({kill:true,replay:true})
+receivedHit({flesh:true,replay:true})
+assert.equal(effects().length,0)
+confirmedHit({armored:true,shield:false})
+assert(!effects().some(e=>e.buffer.key==='fxWetStrike'))
+ctx.advance(1)
+for(const [armor,flesh] of [[false,true],[true,false],[true,true]]){
+ receivedHit({armor,flesh});receivedHit({armor,flesh})
+ assert.equal(effects().filter(e=>e.buffer.key==='fxWound').length,+flesh)
+ assert.equal(effects().filter(e=>e.buffer.key.startsWith('shield')).length,+armor)
+ ctx.advance(.88)
+}
+const stopCord=play('bowDraw',.34)
+assert.equal(effects().filter(e=>e.buffer.key==='fxCord').length,1)
+stopCord();ctx.advance(.05);assert.equal(effects().length,0)
+play('bow',.81,null,false,0,1,12)
+assert.equal(effects().filter(e=>e.buffer.key==='fxFlex').length,1)
+ctx.advance(4)
+for(const local of [true,false]){
+ const gain=(speed,crouch=0)=>stepMix('stone',{speed:speed/7.6,crouch},local,1).level
+ assert(gain(3.2)<gain(6.1)*.55)
+ assert(gain(2.1,1)<gain(3.2)*.48)
 }
 if(train){
  const style=y=>roomAt({x:0,y,z:0},false,[],trace,true)
@@ -144,7 +210,7 @@ for(const key of ['metal','grate','roof','stone','splash','tile']){
   ctx.advance(1)
  }
 }
-const contact=p=>tread(p,contacts,train,school,false)
+const contact=p=>tread(p,contacts,train,school,false,null,arenaName)
 const atop=b=>contact({...b,y:b.hi})
 if(train){
  assert.equal(contact({x:0,y:0,z:41}),'metal')
@@ -152,6 +218,10 @@ if(train){
  assert.equal(atop(blocks.find(b=>b.tag==='step')),'grate')
 }else if(school){
  for(let y=0;y<=12;y+=4)assert.equal(contact({x:0,y,z:0}),'tile')
+}else if(expedition){
+ assert.equal(contact({x:0,y:0,z:0}),'tile')
+ if(arenaName==='tide')assert.equal(contact({x:-46,y:0,z:28}),'stone')
+ else assert.equal(contact({x:36,y:0,z:0}),'metal')
 }else{
  assert.equal(atop(blocks.find(b=>b.tag==='bridge')),'grate')
  assert.equal(atop(blocks.find(b=>b.tag==='cargo')),'roof')
@@ -262,6 +332,10 @@ if(school){
   assert(Math.abs(open.outputs[0].positionX.value-shooter.x-.398)<.001)
   ctx.advance(1)
  }
+}else if(expedition){
+ const at=(x,z)=>roomAt({x,y:0,z},false,[],trace,false,arenaName)
+ if(arenaName==='tide')assert(at(46,28).late>at(0,0).late)
+ else assert(at(36,0).late<at(0,0).late)
 }else if(!train){
  const at=(x,y,z)=>roomAt({x,y,z},false,industry.shops,trace)
  assert(at(0,0,0).inside>.9)
@@ -399,4 +473,4 @@ window.dispatchEvent(new Event('online'))
 for(let j=0;j<100&&damaged.diagnostics().failed.length;j++)await new Promise(resolve=>setTimeout(resolve,10))
 assert.deepEqual(damaged.diagnostics().failed,[])
 assert.equal(damaged.diagnostics().loads,audioCount)
-console.log(JSON.stringify({map:school?'school':train?'train':'factory',capacity,reloadTrials,failedTakeTriggers:24,...after}))
+console.log(JSON.stringify({map:arenaName==='foundry'?'factory':arenaName,capacity,reloadTrials,failedTakeTriggers:24,...after}))

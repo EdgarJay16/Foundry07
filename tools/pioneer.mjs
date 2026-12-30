@@ -96,7 +96,8 @@ for(const walk of [true,false]){
   ;(k<18?v:release).push(+a.vx.toFixed(3))
  }
  const top=walk?walkSpeed:sprintSpeed
- assert(v[0]>0&&v[0]<.35&&v[3]>v[1]&&v[5]<top*.55)
+ assert(v[0]>(walk?.4:.85)&&v[0]<(walk?.65:1.15)&&v[3]>v[1])
+ assert(v[5]<top&&v[7]===top)
  assert(v.every((n,i)=>i===0||n>=v[i-1]))
  assert.equal(v.at(-1),top)
  assert.equal(release.at(-1),0)

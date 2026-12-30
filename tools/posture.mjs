@@ -238,7 +238,7 @@ const lift=(speed,ads=false)=>{
  close(feet.BootR,0,.003)
  return feet.BootL
 }
-const walkLift=lift(3.2/7.6),runLift=lift(6.1/7.6),aimLift=lift(6.1/7.6,true)
+const walkLift=lift(3.52/7.6),runLift=lift(6.71/7.6),aimLift=lift(6.71/7.6,true)
 assert(runLift>walkLift+.025,'A sprint should clear the toe more than a walk')
 close(aimLift,walkLift,.001)
 q.speed=0;q.ads=false

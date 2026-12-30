@@ -31,12 +31,16 @@ for(const side of [0,1])for(const roof of [false,true])for(const lane of [-1,0,1
 }
 for(const [x,y,z] of trainViews)assert(!blocked(x,z,y-.4,.24,.84))
 let paths=0,ticks=0
-for(const s of stairs){
+for(const s of stairs)for(const run of [false,true]){
  const p={x:s.x,z:s.z-s.dir*1.1,y:0,vy:0}
  for(const n of [1,-1]){
-  for(let t=0;t<47;t++)move(p,{x:0,z:s.dir*n},1/30)
+  // Cross the actual landing. A fixed timer can stop short of the top step.
+  const target=s.z+s.dir*(n===1?s.n*.36+.24:-.65)
+  let t=0
+  while((target-p.z)*s.dir*n>.05&&t++<90)move(p,{x:0,z:s.dir*n,run},1/30)
+  assert(t<=90,'Stalled on stair '+JSON.stringify({p,s,n,run}))
   for(let i=0;i<16;i++)move(p,{x:0,z:0},1/30)
-  assert(Math.abs(p.y-(n===1?3.2:0))<.05,'Failed return on stair '+JSON.stringify({p,s,n}))
+  assert(Math.abs(p.y-(n===1?s.rise:0))<.05,'Failed return on stair '+JSON.stringify({p,s,n,run}))
  }
 }
 for(const roof of [false,true])for(const dir of [-1,1]){

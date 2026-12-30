@@ -15,7 +15,8 @@ import {part,primaries,recoilScale,sightRate} from '../public/loadout.mjs'
 import {comparison} from '../public/gear.mjs'
 import {WeaponRecoil,handling,movementSpread,pumpPull} from '../public/recoil.mjs'
 import {GunMotion} from '../public/gun-motion.mjs'
-import {DamageLabels,HitMarker,strikeDelayMs} from '../public/hit-marker.mjs'
+import {sightBreath} from '../public/controls.mjs'
+import {incomingRay,incomingDisplay,DamageLabels,HitMarker,strikeDelayMs} from '../public/hit-marker.mjs'
 import {start,lobby,fire} from './authority.mjs'
 
 const close=(a,b,tol=1e-7)=>assert(Math.abs(a-b)<tol,a+' != '+b)
@@ -249,6 +250,39 @@ labels.add({...entry,head:true},115)
 labels.add({...entry,head:true,kill:true},125)
 assert.equal(labels.items.length,4)
 labels.expire(780);assert.equal(labels.items.length,0)
+// A steady sight picture must move a little while the underlying aim stays
+// fixed. Compare projected displacement, not angular width, across optics.
+for(const fov of [8,17,34,59]){
+ const rest=sightBreath(1,1,.35,fov),tired=sightBreath(1,1,.35,fov,0,0)
+ const y=450*Math.tan(rest.pitch)/Math.tan(fov*Math.PI/360)
+ assert(y>2&&y<3)
+ assert(tired.pitch>rest.pitch&&tired.pitch<rest.pitch*1.4)
+ assert(sightBreath(1,1,.35,fov,1).pitch<rest.pitch)
+ assert(sightBreath(3,1,.35,fov).pitch<0)
+ close(sightBreath(1,0,.35,fov).pitch,0)
+ close(sightBreath(1,1,0,fov).yaw,0)
+}
+for(const [w,h] of [[1600,900],[3440,1440],[1280,1024]]){
+ for(const [angle,x,y] of [[0,.5,0],[Math.PI/2,1,.5],[Math.PI,.5,1],[-Math.PI/2,0,.5]]){
+  const edge=incomingRay(angle+.83,.83,w,h)
+  close(edge.x/w,x);close(edge.y/h,y)
+ }
+}
+const children=new Set()
+const doc=globalThis.document
+try{
+ globalThis.document={createElement(){return {style:{setProperty(){}},appendChild(){},remove(){children.delete(this)}}}}
+ const marks=incomingDisplay({appendChild:node=>children.add(node)})
+ const add=(x,z,t)=>marks.add({x,z},{x:0,z:0},t)
+ add(.01,2,0);add(-.01,2,20);add(0,0,50)
+ assert.equal(children.size,1)
+ add(1,0,300);add(0,-1,400);add(-1,0,500)
+ assert.equal(children.size,3)
+ marks.update(Math.PI/3,840,1600,900)
+ for(const child of children)assert(child.style.opacity>0&&child.style.opacity<1)
+ marks.update(0,1200,1600,900);assert.equal(children.size,2)
+ marks.clear();assert.equal(children.size,0)
+}finally{if(doc===undefined)delete globalThis.document;else globalThis.document=doc}
 const hud=new HitMarker()
 assert.equal(hud.step(.05,0).hit,null)
 hud.push(hit)

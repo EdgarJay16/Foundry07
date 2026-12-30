@@ -27,7 +27,7 @@ import assert from 'node:assert/strict'
  for(let i=0;i<40;i++){q.travel+=.3;assert.equal(footfall(track,q,100*i),null)}
  q.vy=-4;footfall(track,q,4000);q.vy=0
  assert(footfall(track,q,4100)?.landing)
- q.ads=false;q.speed=3.2/7.6;q.travel+=1.6
+ q.ads=false;q.speed=3.52/7.6;q.travel+=1.6
  assert(footfall(track,q,4200))
 }
 const file=new URL('../server.mjs',import.meta.url)

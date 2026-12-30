@@ -58,12 +58,20 @@ for(const [i,g] of guns.entries()){
   assert.equal(p.mags[i],capacity)
   tick(10)
   const hip=bounds(p)
-  close(hip,g.spread*(i===bowId?1:g.pellets?1.10:1.20))
+  close(hip,g.spread*(i===bowId?1:g.pellets?1.22:1.52))
   tick(16,{ads:true})
   const still=bounds(p)
   close(still,g.ads*(mask(p)&2?.79:mask(p)&64?.87:1))
   if(i!==3){
    assert(hip>still)
+   // No hip accuracy bonus can leak into ADS when handling attachments.
+   let previous=hip
+   for(const fraction of [.1,.35,.5,.7,.95,1]){
+    const radius=shotSpread({...p,sight:fraction})
+    assert(radius<=previous+1e-8)
+    previous=radius
+   }
+   close(previous,still)
    const posture=fields=>shotSpread({...p,...fields})
    assert(posture({crouch:1})<still)
    assert(posture({heat:1})>still)
@@ -125,9 +133,10 @@ while(p.y>range.targets[0].y+.001&&hang++<40){
  assert(shotSpread(p)>steady*10)
  tick(1,{ads:true})
 }
-assert(apex&&hang>12&&hang<28)
+assert(apex&&hang>=19&&hang<=22)
 assert(shotSpread(p)>steady)
-tick(4,{ads:true});close(shotSpread(p),steady)
+tick(4,{ads:true});assert(shotSpread(p)>steady)
+tick(2,{ads:true});close(shotSpread(p),steady)
 for(const armor of [0,25,50,100])for(const g of guns){
  const u={hp:100,armor}
  const d=applyDamage(u,Math.round(g.damage*g.head))

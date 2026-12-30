@@ -81,7 +81,10 @@ export function stepMix(surface,q,local,phase,landing=false){
  const pace=sat(Number(q?.speed??q?.pace)||0),duck=sat(Number(q?.crouch)||0)
  const sign=phase%2?-1:1
  const speed=pace*pace
- const level=(local?.247:.508)*(.66+.23*pace+.24*speed)*(1-.62*duck)*(landing?1.26:1)
+ // Speed is normalized by 7.6 m/s. Keep landings heavy even from rest.
+ const stride=sat((pace-.38)/.41)
+ const energy=landing?1.25*(.66+.23*pace+.24*speed):.293+.364*pace+.275*stride*stride*(3-2*stride)+.243*speed
+ const level=(local?.247:.508)*energy*(1-(landing?.62:.52)*duck)
  const pitch=(landing?.874:.923+pace*.092-.023*duck)*(1+sign*.027)
  return {key,level,pitch,pan:sign*(.095+.059*pace),kit:level*(.087+speed*.156)*(1-.47*duck),kitDelay:.03+.047*(1-pace)}
 }

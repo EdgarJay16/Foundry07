@@ -69,6 +69,11 @@ try{
  assert.equal(runner.p.hp,100)
  await until(()=>target.p.hp===0);shooting=false
  assert.equal(owner.kill.source,owner.p.id);assert(owner.hit)
+ const incoming=target.events.filter(e=>e.event==='hurt')
+ assert(incoming.some(e=>e.armor&&e.flesh))
+ assert(incoming.some(e=>!e.armor&&e.flesh))
+ assert(incoming.every(e=>Number.isFinite(e.x)&&Number.isFinite(e.z)))
+ assert.equal(owner.events.filter(e=>e.event==='hit'&&e.kill).length,1)
  owner.send({type:'reload'});await until(()=>owner.p.load>0)
  await until(()=>owner.state.mags[2]===15)
  target.send({type:'input',fire:true});await wait(160)

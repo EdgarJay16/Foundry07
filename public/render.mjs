@@ -4,7 +4,7 @@ import {underArch} from './park-zones.mjs'
 import {arenaName,train,school,campus,capacity,expedition,coop} from './arena.mjs'
 import {trainViews} from './train.mjs'
 import {visualBudget,presentationMeter,glTiming,scheduleCascades,foundryShadows,softwareDevice,shadowCoverage} from './performance.mjs'
-import {Roll,StrideCamera} from './controls.mjs'
+import {Roll,StrideCamera,sightBreath} from './controls.mjs'
 import {turntableDeck} from './stand.mjs'
 import {pickupGuide,risers} from './insertion.mjs'
 import {lampGlare} from './optics.mjs'
@@ -824,9 +824,12 @@ async function buildStage(pool,level,report,practice){
    const at=eyePoint(loc,yaw)
    stride.step(id,loc,sway,pace,ads,state.reduced||state.spectating?0:state.bob,dt)
    cam.position.set(at.x,at.y+stride.lift,at.z)
-   look(cam,yaw,pitch)
-   cam.rotation.z=bank.step(id,loc.peek,state.tilt??.07,dt)+stride.roll
    cam.fov=68-ads*(68-68/magnification(weapon,state.bits))
+   if(ads>0&&state.bore&&state.bob&&!state.reduced&&!loc.drop&&!loc.climb){
+    const breath=sightBreath(t,ads,state.bob,cam.fov,loc.crouch,loc.stamina)
+    look(cam,yaw+breath.yaw,pitch+breath.pitch)
+   }else look(cam,yaw,pitch)
+   cam.rotation.z=bank.step(id,loc.peek,state.tilt??.07,dt)+stride.roll
   }
   cam.updateProjectionMatrix()
   const moved=play&&(Math.abs(yaw-reflectYaw)>.083||Math.abs(pitch-reflectPitch)>.074||Math.abs(cam.fov-mirror.fov)>2.5)

@@ -31,8 +31,8 @@ for(const rate of [6,7,30,60,144]){
  const state={}
  let steps=0
  for(let i=0;i<=rate*10;i++)
-  if(footfall(state,{travel:6.1*i/rate,speed:6.1/7.6,vy:0},i*1000/rate))steps++
- assert.equal(steps,32)
+  if(footfall(state,{travel:6.71*i/rate,speed:6.71/7.6,vy:0},i*1000/rate))steps++
+ assert.equal(steps,36)
 }
 console.log('PASS vertical ring, both stairwells, jump apex, landing, stale samples, 6–144 fps cadence')
 

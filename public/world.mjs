@@ -656,8 +656,8 @@ function climb(p,dt){
  p.vx=p.vz=p.peek=p.crouch=p.lift=0;p.vy=(p.y-prev)/dt
  if(t>=1){p.vy=0;delete p.climb}
 }
-export const walkSpeed=3.2,sprintSpeed=6.1
-const jumpCost=15,runCost=12.5
+export const walkSpeed=3.52,sprintSpeed=6.71
+const jumpCost=12,runCost=9
 function exert(p,cost){
  p.stamina=Math.max(0,p.stamina-cost)
  p.staminaWait=.68
@@ -680,20 +680,21 @@ export function move(p,u,dt){
  const airborne=Math.abs(p.vy)>.9||p.y>floor(p.x,p.z,p.y)+.012
  const run=u.run&&!p.winded&&!u.treat&&!u.ads&&!u.peek&&!u.crouch
  const side=!run&&!jump&&!airborne?clamp(u.peek||0,-1,1):0
- const rate=(side?.73:1)*mix(u.treat?2.1:u.ads?2.45:run?sprintSpeed:walkSpeed,u.treat?1.24:u.ads?1.5:2.04,p.crouch||0)
+ const rate=(side?.73:1)*mix(u.treat?2.31:u.ads?2.695:run?sprintSpeed:walkSpeed,u.treat?1.364:u.ads?1.65:2.244,p.crouch||0)
  // Approach a normalized target velocity in metres/second. The same integrator
  // handles ground traction, release, reversals and prediction after a correction.
  const m=Math.hypot(u.x,u.z),k=rate/Math.max(1,m),vx=p.vx||0,vz=p.vz||0
  const dx=u.x*k-vx,dz=u.z*k-vz,d=Math.hypot(dx,dz)
- // Weight goes onto the leading foot before the push. Fast reversals
- // spend a few ticks braking, then re-enter the same launch curve.
+ // A sprint has a strong first push regardless of key order. Requesting
+ // sprint mid-walk keeps momentum instead of restarting an ease-in.
  const speed2=vx*vx+vz*vz,alignment=vx*u.x+vz*u.z
- const push=clamp(speed2/10,0,1)
- // A short tap should only shift weight. Keep braking crisp and allow
- // controlled, faster starts for small adjustments behind a sight.
- const launch=mix(u.ads?.6:.39,1.03,push*(2-push))*(run?15.6:16.4)
+ const push=clamp(speed2/(walkSpeed*walkSpeed),0,1)
+ const launch=run?mix(29.4,24,push):mix(u.ads?15.6:14.4,19.2,push)
  const brake=alignment<0?mix(29,40,push):vx*dx+vz*dz<0?36:launch
- const accel=airborne?5.6:m<.01?39:brake*(1-.24*(p.lift||0))
+ // Air steering is intentionally weaker than ground traction. Releasing
+ // movement preserves the take-off vector; opposite input cannot pivot it.
+ const airControl=m<.01?.62:alignment<0?1.8:2.45
+ const accel=airborne?airControl:m<.01?39:brake*(1-.31*(p.lift||0))
  const blend=d<.0001?1:Math.min(1,dt*accel/d)
  p.vx=vx+dx*blend;p.vz=vz+dz*blend
  // No sprint carry into a healing / ADS jump, including the first airborne tick.
@@ -715,14 +716,16 @@ export function move(p,u,dt){
   })
  }
  const takeoff=jump&&!p.crouch&&p.y<=f+.01&&p.vy<=0
- if(takeoff)p.vy=6.12
- let dy=(p.vy-=20.4*dt)*dt
+ // Use actual speed after collision, not the sprint button, for the
+ // extra push. Keep a running jump below the mantle-only ledges.
+ if(takeoff)p.vy=5.52+.22*clamp(Math.hypot(p.vx,p.vz)/sprintSpeed,0,1)-.67*(p.lift||0)
+ let dy=(p.vy-=15.45*dt)*dt
  if(dy>0&&blocked(p.x,p.z,p.y,.34,head+dy)){dy=0;p.vy=0}
  // Bill only actual movement. A wall, a held key at rest or a rejected
  // jump must not drain energy. Walk recovery continues with sprint held.
  const moved=Math.hypot(p.x-fromX,p.z-fromZ)
  if(takeoff&&dy>0)exert(p,jumpCost)
- else if(run&&m>.01&&moved>dt*.1)exert(p,runCost*dt)
+ else if(run&&!airborne&&m>.01&&moved>dt*.1)exert(p,runCost*dt)
  else{
   p.staminaWait=Math.max(0,(p.staminaWait||0)-dt)
   if(!airborne&&!p.staminaWait)p.stamina=Math.min(100,p.stamina+dt*(moved>dt*.1?16:20))
@@ -733,12 +736,12 @@ export function move(p,u,dt){
  // down a 20 cm step must not be classified as a jump.
  if(p.y<=f){
   if(p.vy< -3.9&&p.lift===1){
-   const settle=clamp(1-(-p.vy-3.9)*.048,.79,1)
+   const settle=clamp(1-(-p.vy-3.9)*.077,.76,1)
    p.vx*=settle;p.vz*=settle
   }
-  p.y=f;p.vy=0;p.lift=Math.max(0,(p.lift||0)-dt*7.5)
+  p.y=f;p.vy=0;p.lift=Math.max(0,(p.lift||0)-dt*5)
  }else if(p.vy>0||p.y-f>.22||p.vy< -3||p.lift===1)p.lift=1
- else p.lift=Math.max(0,(p.lift||0)-dt*7.5)
+ else p.lift=Math.max(0,(p.lift||0)-dt*5)
  const old=p.peek||0
  p.peek=leanLimit(p,u.yaw||0,old+clamp(side-old,-dt*6.65,dt*6.65))
 }

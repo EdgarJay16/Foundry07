@@ -362,10 +362,11 @@ function flushFeed(r,p,live=0){
 function damage(r,p,amt,k=null,head=false,shot){
  if(expedition&&k&&(runLocked(r)||allies(p,k)))return
  if(p.hp<=0)return
+ const healthBefore=p.hp
  const result=applyDamage(p,expedition&&k?runDamage(r,p,k,amt,shot):amt,!!k)
  if(k){
   p.underFire=r.time;interrupt(p);p.search=null;k.damage+=result.amount
-  send(p.ws,{event:'hurt',x:shot?.from[0]??k.x,z:shot?.from[2]??k.z})
+  send(p.ws,{event:'hurt',armor:result.armored,flesh:p.hp<healthBefore,x:shot?.from[0]??k.x,z:shot?.from[2]??k.z})
  }
  if(p.hp<=0){
   recordDeath(r,p,k)

@@ -71,7 +71,13 @@ dialog{background:#121d23f7;color:white;border:1px solid #586369;width:37rem;max
 
 @media(max-height:670px){html{font-size:11px}h1{font-size:5rem}.field{margin-top:1.2rem}header{top:3vh}#foot{bottom:3vh}}
 
-#heading{left:50%;top:50%;width:12rem;height:12rem;border-radius:50%;background:conic-gradient(from -43deg,transparent,#fa5626 43deg,transparent 86deg);mask-image:radial-gradient(circle,#0000 61%,black 68%)}
+#heading,#heading>div{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#heading>div{--impact:255 67 36;--tip:255 226 175}
+#heading>.shield{--impact:48 179 255;--tip:214 244 255}
+#heading>div:before,#heading>div:after{content:"";position:absolute;left:50%;top:50%;width:clamp(170px,26vmin,360px);aspect-ratio:1;transform:translate(-50%,-50%) rotate(var(--incoming));border-radius:50%;mask-image:radial-gradient(closest-side,transparent 90%,black 96%)}
+#heading>div:before{background:conic-gradient(from -26deg,transparent,rgb(var(--impact)) 21deg,rgb(var(--tip)) 26deg,rgb(var(--impact)) 31deg,transparent 52deg)}
+#heading>div:after{background:conic-gradient(from -5deg,transparent,rgb(var(--tip)) 5deg,transparent 10deg);mask-image:radial-gradient(closest-side,transparent 82%,#000 88%,transparent 93%)}
+#heading i{display:block;position:absolute;width:58vmin;height:58vmin;background:radial-gradient(closest-side,rgb(var(--tip)/.95),rgb(var(--impact)/.78) 7%,rgb(var(--impact)/.29) 26%,transparent 76%)}
 #receipts{bottom:18%;left:3.2%;font-size:.93rem}
 #receipts div{padding:.38rem .65rem;margin:.35rem 0;background:linear-gradient(100deg,#101d25de,transparent);border-left:2px solid #ebb352;animation:receipt .22s ease-out both}
 @keyframes receipt{from{opacity:0;transform:translateX(-12px)}}

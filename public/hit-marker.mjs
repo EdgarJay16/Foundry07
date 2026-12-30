@@ -2,6 +2,45 @@ import {clamp} from './world.mjs'
 import {ease} from './recoil.mjs'
 import {spring} from './gun-motion.mjs'
 
+// Store a world bearing per incoming burst. Re-project on every turn, including
+// across the yaw seam. The nearest edge and inner arc use the same ray.
+export function incomingRay(bearing,yaw,width,height){
+ const theta=bearing-yaw,x=Math.sin(theta),y=-Math.cos(theta)
+ const distance=.5/Math.max(Math.abs(x)/width,Math.abs(y)/height)
+ return {theta,x:width*.5+x*distance,y:height*.5+y*distance}
+}
+export function incomingDisplay(root){
+ const bursts=[]
+ function clear(){while(bursts.length)bursts.pop().node.remove()}
+ function add(event,player,now){
+  if(!player||event.replay)return
+  const dx=event.x-player.x,dz=player.z-event.z
+  if(!(Math.hypot(dx,dz)>.01))return
+  const angle=Math.atan2(dx,dz)
+  const index=bursts.findIndex(b=>Math.cos(angle-b.angle)>.94)
+  let b=index>=0?bursts.splice(index,1)[0]:bursts.length===3?bursts.shift():null
+  if(!b){
+   const node=document.createElement('div'),flare=document.createElement('i')
+   node.appendChild(flare)
+   root.appendChild(node)
+   b={node,flare}
+  }
+  b.angle=angle;b.at=now;b.node.className=event.armor?'shield':''
+  bursts.push(b)
+ }
+ function update(yaw,now,width,height){
+  while(bursts.length&&now-bursts[0].at>880)bursts.shift().node.remove()
+  for(const b of bursts){
+   const {theta,x,y}=incomingRay(b.angle,yaw,width,height)
+   const t=clamp((now-b.at)/880,0,1)
+   b.node.style.opacity=1-ease(.22,1,t)
+   b.node.style.setProperty('--incoming',theta+'rad')
+   b.flare.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%)'
+  }
+ }
+ return {clear,add,update}
+}
+
 // The four arms share momentum. A fatal hit gets its own expanding layer,
 // so the next target can register without cancelling the elimination.
 export function strikeDelayMs(event,serial,contact,now,practice=false){

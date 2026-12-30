@@ -899,18 +899,18 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   }
   if(!q.vy||q.drop)descent=0
   flying=!!q.drop
-  landing=Math.max(0,landing-dt*2.6)
+  landing=Math.max(0,landing-dt*2.16)
   const injury=force&&!dead?flinch(age,force):0
   // The distance accumulator on the server drives a common left/right foot phase.
   const pace=clamp(q.pace||0,0,1.16)
   gait+=(pace-gait)*(1-Math.exp(-dt*17))
   travel=q.travel??travel+dt*pace*5
   let theta=travel*2.17,footfall=Math.sin(theta),stride=gait
-  const airborne=flying||Math.abs(q.vy||0)>.55
+  const airborne=flying||Math.abs(q.vy||0)>.55||!!q.vy&&q.y>floor(q.x,q.z,q.y)+.22
   // Filter the run transition separately from the step cycle. The vest
   // follows the shoulders with a short, damped delay as weight transfers.
-  const runGoal=airborne||q.ads||q.load||q.heal?0:smooth(.47,.79,q.speed||0)
-  drive+=(runGoal-drive)*(1-Math.exp(-dt*9))
+  const runGoal=airborne||q.ads||q.load||q.heal?0:smooth(.48,.87,q.speed||0)
+  drive+=(runGoal-drive)*(1-Math.exp(-dt*13))
   loadShift+=(Math.sin(theta-.22)*stride-loadShift)*(1-Math.exp(-dt*11))
   const recoil=shot
   shot*=Math.exp(-dt*13)
@@ -989,7 +989,7 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   for(let side of sides){
    const s=side==='L'?-1:1,u=s*footfall
    const swing=Math.max(0,-Math.cos(theta)*s)
-   const raise=airborne?.154:(.112+.042*drive-.025*crouch)*swing*stride
+   const raise=airborne?(flying?.154:(.17+.035*s)*(.22+.78*smooth(-5.3,-1.1,q.vy))):(.112+.042*drive-.025*crouch)*swing*stride
    if(studio){
     // The showroom lives in the near camera's coordinates. Querying the map
     // floor here used to lift both boots by 22 cm at some camera depths.

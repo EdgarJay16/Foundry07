@@ -55,6 +55,16 @@
 }
 #expHUD .dealResult.compact strong{font-size:1em;margin:0}
 #expHUD .dealResult.compact footer,#expHUD .dealResult.compact .dealLink{display:none}
+#expHUD .installed .freshCard{color:var(--tone);font-weight:800;animation:deal-seal .68s ease-out}
+@keyframes deal-seal{from{translate:0 .55em;box-shadow:0 0 .8em var(--tone)}}
+#expHUD .dealResult.confirmed{border-left-color:var(--tone)}
+#expHUD .dealResult.confirmed strong{color:var(--tone)}
+#expHUD .dealResult.confirmed:not(.compact)::after{
+ content:"";position:absolute;inset:0;pointer-events:none;border-top:2px solid var(--tone);
+ background:linear-gradient(100deg,color-mix(in srgb,var(--tone) 24%,transparent),transparent 75%);
+ transform-origin:left;animation:deal-lock .71s ease-out both
+}
+@keyframes deal-lock{from{transform:scaleX(.04)}35%{transform:scaleX(1);opacity:1}to{opacity:0}}
 #expHUD .exMain span:not(.lift){text-overflow:ellipsis;overflow:hidden}
 #expHUD .exMain strong{flex-shrink:0}
 #expHUD .exMain b{flex-shrink:0}
@@ -74,7 +84,7 @@
  #expHUD .dealHand footer{display:none}
 }
 @media(prefers-reduced-motion:reduce){
- #expHUD .dealResult,#expHUD .dealHand{animation:none}
+ #expHUD .dealResult,#expHUD .dealHand,#expHUD .installed .freshCard,#expHUD .dealResult.confirmed:not(.compact)::after{animation:none}
  #expHUD .exBar i,#expHUD .dealColumns button{transition:none}
 }
 #expHUD .exEvent b{color:var(--ex)}

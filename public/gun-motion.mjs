@@ -45,7 +45,7 @@ export class GunMotion {
   const side=(cs*vx+sn*vz)*norm,ahead=(sn*vx-cs*vz)*norm
   const busy=Math.max(loading,swap,p.climb?1:0)
   const sprint=state.run&&grounded&&!busy&&ads<.12&&age>.09
-  const goal=sprint?ease(0,7.2,speed):0
+  const goal=sprint?ease(0,6.71,speed):0
   if(dt>0){
    // Integrate the phase so a change in energy never snaps the wrists.
    const fatigue=clamp(1-(p.stamina??100)/100,0,1)
@@ -55,7 +55,7 @@ export class GunMotion {
    this.trail=follow(this.trail,ahead,6.5*rate,dt)
    spring(this.lean,side,21*rate,18.7*rate,dt)
    this.gait=follow(this.gait,Math.min(1,speed/5.15),16*rate,dt)
-   this.run=follow(this.run,goal,(goal>this.run?12:7.5)*rate,dt)
+   this.run=follow(this.run,goal,(goal>this.run?18:8.5)*rate,dt)
    // Complete a single sprint exit even if the next SMG round lands
    // during the lift. A second shot must not pull the gun down again.
    if(this.run<.001)this.raised=0
@@ -84,7 +84,7 @@ export class GunMotion {
   const sway=Math.sin(this.phase+.22),step=Math.cos(2*this.phase+.45)
   const settle=.55+.45*ease(.09,.23,age)
   const walk=this.gait*(1-this.run)*free*settle
-  const land=2.2*this.impact*Math.exp(-14*this.landAge)*Math.sin(23*this.landAge)
+  const land=2.2*this.impact*Math.exp(-10.8*this.landAge)*Math.sin(17.6*this.landAge)
   const idle=free*(.46+.54*ease(.18,.94,this.still))*(1-.55*this.gait)*(1+.9*this.effort)
   const rise=Math.sin(this.breath)+.16*Math.sin(2*this.breath+.36)
   const x=(.014*walk+.023*run)*sway+free*(-.016*lean-.004*this.pan)+.0022*idle*Math.sin(this.breath-.84)

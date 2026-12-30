@@ -78,7 +78,7 @@ function plan(m,L){
  return e.route.map((x,i)=>'<span><b>'+marker(i+1)+'</b>'+site(x,L,true)+'</span>').join('<i>›</i>')
 }
 let lastDeal='',condenseAt=0
-function draft(m,L,accent){
+function draft(m,L,accent,confirmed){
  const e=m.zone.ex,id=m.id,deck=e.cards[id],hand=e.hands?.[id]
  const {gun,swapped,waiting}=draftModel(m)
  const reward=coop&&R.late[e.i]?'<div class="dealLink">'+L('本轮达标且个人获得任务分或淘汰 2 人　额外 +','Complete task + earn task points or get 2 kills　+')+R.late[e.i]+L(' 铸币',' credits')+'</div>':''
@@ -87,7 +87,7 @@ function draft(m,L,accent){
   if(signature!==lastDeal){lastDeal=signature;condenseAt=now+1500}
   const selected=parseInt(deck.at(-1),36)
   const bonus=combo(deck.slice(0,-1),selected,L)
-  return '<section class="dealResult '+accent+(now>=condenseAt?' compact':'')+'"><header>'+L('配装完成','Loadout ready')+'<time></time></header>'+
+  return '<section class="dealResult '+(confirmed?'confirmed ':'')+accent+(now>=condenseAt?' compact':'')+'" style="--tone:'+family(selected)[2]+'"><header>'+L('配装完成','Loadout ready')+'<time></time></header>'+
    '<strong>'+weaponTitle(L,m.players[id].weapon)+'　·　'+L(...perks[selected].slice(0,2))+'</strong>'+
    (bonus?'<div class="dealLink">'+L('联动　','Linked　')+bonus+'</div>':'')+
    '<footer>'+plan(m,L)+'</footer></section>'
@@ -131,7 +131,7 @@ function report(m,L,accent){
   '<strong>'+title+'</strong><div>'+data+'</div>'+extra+
   (follow?'<footer>'+L('下一轮','Next')+follow+'</footer>':'')+'</section>'
 }
-export function drawExpedition(L,html,time,m,me){
+export function drawExpedition(L,html,time,m,me,confirmed=false){
  const z=m.zone,e=z.ex,id=me.id,deck=e.cards[id]||''
  const accent=coop?'tide':'relay'
  const stage=[L('备战','Draft'),L('行动','Live'),L('战报','Results')][e.phase]
@@ -149,11 +149,13 @@ export function drawExpedition(L,html,time,m,me){
   '<div class="exMain"><b>'+verb+'</b><strong>'+target+lift+'</strong><span>'+note+'</span></div>'+
   '<div class="exBar"><i style="width:'+Math.round(progress)+'%"></i></div>'+
   '<div class="exEvent">'+info+'</div></div>')
- html('expDraft',e.phase===0?draft(m,L,accent):e.phase===2?report(m,L,accent):'')
+ html('expDraft',e.phase===0?draft(m,L,accent,confirmed):e.phase===2?report(m,L,accent):'')
  if(e.phase!==1){
   const clock=document.querySelector('#expDraft time'),text=z.left+' s'
   if(clock&&clock.textContent!==text)clock.textContent=text
  }
  const built=build(deck,L).map(a=>'<span style="--tone:'+a.tint+'">'+a.name+' ×'+a.n+(a.n>1?' ↗':'')+'</span>').join('')
- html('expKit',built?'<div class="installed">'+built+'</div>':'')
+ const applied=confirmed&&e.phase===1&&deck.length>e.i?parseInt(deck[e.i],36):-1
+ const badge=applied>=0?'<span class="freshCard" style="--tone:'+family(applied)[2]+'">'+L(...perks[applied].slice(0,2))+'</span>':''
+ html('expKit',built?'<div class="installed">'+badge+built+'</div>':'')
 }

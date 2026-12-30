@@ -72,7 +72,7 @@ window.qaCtrl=()=>{
    const base=path==='/base-stage.mjs'
    return reply("import {arenaName} from './arena.mjs';export async function "+(base?'createBaseStage':'createRenderer')+"(){const base="+base+"; (window.qaScenes??=[]).push(base?'base':arenaName);return {auto:true,activate(){},draw(v){window.view=v},muzzle(){},shot(){},footing(){return 'stone'},level:2,stats:{base,gpu:true,scale:1,calls:501,ms:8}}}")
   }
-  if(path==='/sound.mjs')return reply("const n=()=>{};export {n as baseAudio,n as musicVolume,n as confirmedHit,n as step,n as play,n as listen,n as volume,n as balance,n as nearMiss,n as postureSound};export async function unlock(){};export async function primeField(){window.qaFieldAudio=true}")
+  if(path==='/sound.mjs')return reply("const n=()=>{};export {n as baseAudio,n as musicVolume,n as confirmedHit,n as receivedHit,n as step,n as play,n as listen,n as volume,n as balance,n as nearMiss,n as postureSound};export async function unlock(){};export async function primeField(){window.qaFieldAudio=true}")
   if(path==='/game.mjs')return reply(source('public/game.mjs')+'\n'+harness)
   const file=(['/schema.mjs','/diagnostics.mjs','/diagnostics.css'].includes(path)?'cloud':'public')+path
   if(!existsSync(file)){problems.push('Missing '+path);return r.fulfill({status:404})}

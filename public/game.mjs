@@ -1,5 +1,5 @@
 import {readPref,putPref} from './player-settings.mjs'
-import {hitDisplay,strikeDelayMs} from './hit-marker.mjs'
+import {hitDisplay,incomingDisplay,strikeDelayMs} from './hit-marker.mjs'
 import {LastMoment,actionOverlay} from './finale.mjs'
 import {settingsView} from './preferences.mjs'
 import {lobbyHome,bindMaps,ruleButton,sectorText,maps,selectedArena,commitArena} from './operations.mjs'
@@ -12,6 +12,7 @@ import {parseFriend,joinInfo,friendSocket,hostSignal,stopPeers,roomLink,linkTarg
 import {WeaponRecoil,movementSpread} from './recoil.mjs'
 import {arrowSpread,bowId,drawLimit,fullDraw,tension} from './archery.mjs'
 import {bowFeedback,bowRoll} from './bow-feedback.mjs'
+import {sceneNotice,draftFeedback} from './scene-cues.mjs'
 import {LookFilter,readSensitivity,readBob,wrap,maxPitch,stance,held,preferences,protection,setupBindings,gameKeys,label,modified} from './controls.mjs'
 import {customize} from './customize.mjs'
 import {careerPanel} from './career.mjs'
@@ -27,7 +28,7 @@ import {createBaseStage} from './base-stage.mjs'
 import {switchWorld} from './world.mjs'
 import {guns,loot,clamp,mix,distance,blocks,towers,spawns} from './world.mjs'
 import {has,options,searchTime,switchTicks,cone,Trigger} from './arsenal.mjs'
-import {baseAudio,primeField,musicVolume,confirmedHit,step,play,unlock,listen,volume,balance,nearMiss,postureSound} from './sound.mjs'
+import {baseAudio,primeField,musicVolume,confirmedHit,receivedHit,step,play,unlock,listen,volume,balance,nearMiss,postureSound} from './sound.mjs'
 const $=s=>document.getElementById(s),args=new URLSearchParams(location.search)
 import {backpack} from './backpack.mjs'
 import {PickupFocus} from './scavenge.mjs'
@@ -45,8 +46,9 @@ let tap=false,keys={},mouse=false,right=false,jump=false,seq=0,pending=[],debt=0
 const motion=new MotionBuffer(),link=new LinkMeter(),trigger=new Trigger(),bag=backpack(L,send,lock,suspend)
 const wheel=quickWheel(L,send,play)
 const bowHUD=bowFeedback($('bowMeter'),play)
+const cardFeedback=draftFeedback()
 let loose=false,letDown=false,stopNock
-let lastWeapon=-1,stopReload,lastGather=0,pickHistory=[],wounded=0,bearing=0,equipAt=0
+let lastWeapon=-1,stopReload,lastGather=0,pickHistory=[],equipAt=0
 const pickupFocus=new PickupFocus(),shots=new WeaponRecoil()
 let moveCone=0,drill=null,station=null
 let switching=false,r,readyGate=0,inspectAt=0
@@ -541,7 +543,7 @@ function announceFor(t,d=2){announce=t;until=performance.now()+d*1000}
 let swingSerial=-1,swingContact=0,lateMark
 function clearMarkers(){
  swingSerial=-1;swingContact=0;lateMark=null
- markers.clear()
+ markers.clear();incoming.clear()
 }
 function markHit(m,now){
  markers.push(m,now)
@@ -594,6 +596,7 @@ function receive(m){
  case 'replaced':
   socket=null;leave();notify(L('已在另一窗口恢复对局','Session opened in another window'));break
  case 'joined':
+  cardFeedback.reset()
   primeField()
   career.clear()
   linkedRoom=''
@@ -621,8 +624,8 @@ function receive(m){
    bag.close();$('settings').close();$('board')?.close()
    if(playing){
     lookFilter.blocked=closeChords=0;crouchWarned=false
-    yaw=wrap(me.yaw);pitch=clamp(me.pitch,-maxPitch,maxPitch);shots.reset(me.weapon);clearMarkers();aim=hurt=debt=0;self=null;watch=false;spec=-1;seq=0;pending=[];killfeed=[];pickHistory=[];trigger.reset();wounded=0;pickupFocus.clear();selected=-1;otherSteps={};focusY=undefined;resetInput();until=0
-    play('ring',.5)
+    yaw=wrap(me.yaw);pitch=clamp(me.pitch,-maxPitch,maxPitch);shots.reset(me.weapon);clearMarkers();aim=hurt=debt=0;self=null;watch=false;spec=-1;seq=0;pending=[];killfeed=[];pickHistory=[];trigger.reset();pickupFocus.clear();selected=-1;otherSteps={};focusY=undefined;resetInput();until=0
+    if(!school)play('ring',.5)
    }else{stopReload?.();stopReload=null;if(document.pointerLockElement)document.exitPointerLock();resetInput()}
    if(phase==='end'){
     career.complete(room,m)
@@ -633,6 +636,9 @@ function receive(m){
    }
   }
   if(playing){
+   const notice=sceneNotice(arenaName,prev,m),confirmed=cardFeedback.accept(m,received)
+   if(confirmed)play('fxDraftLock',.22)
+   if(notice)play(notice,notice==='fxCanopy'?.28:notice==='fxSchoolBell'?.15:.21,null,false,confirmed?.18:0)
    if(expedition&&m.zone?.ex&&prev?.phase==='play'&&prev.zone?.ex){
     const before=prev.zone.ex,now=m.zone.ex
     if(before.i!==now.i||before.phase!==now.phase){
@@ -643,7 +649,7 @@ function receive(m){
      if(now.phase!==1||before.i!==now.i){yaw=me.yaw;pitch=me.pitch}
      focusY=undefined;aim=debt=hurt=until=0
      if(now.phase===0){watch=false;spec=-1;killfeed=[];otherSteps={}}
-     play('ring',.41)
+     if(now.phase!==1)play('ring',.41)
      if(now.phase===1)announceFor(coop?L('恢复两路供电','Restore both circuits'):L('取函　›　验票　›　交付','Take　›　Validate　›　Deliver'),1.4)
     }else if(coop&&before.secured<now.secured){
      play('ring',.37)
@@ -675,16 +681,15 @@ function receive(m){
     equipAt=received;mouse=right=tap=jump=false
     if(!expedition)announceFor(train?L('选择满配武器　·　F 拾取　G 切换','F Take weapon　G Cycle'):L('寻找枪械　·　靠近后按 F 拾取','Find a gun　·　Press F to pick it up'),3.6)
    }
-   if(me.drop?.stage===3&&prev?.players[m.id]?.drop?.stage===2)play('rustle',.53)
    self=p
    if(school&&m.zone.final!==undefined&&prev?.zone?.final===undefined){
     const route=floorGuide(me,m.zone)
-    if(route){play('ring',.42);announceFor(L('决胜楼层　','Final floor　')+route.goal+'F',3.8)}
+    if(route)announceFor(L('决胜楼层　','Final floor　')+route.goal+'F',3.8)
    }
    if(school&&m.zone.warning>=0&&m.zone.warning!==prev?.zone?.warning){
-    play('ring',.44);announceFor((m.zone.warning+1)+'F '+L('即将封锁，请撤离','closing soon. Evacuate'),3.2)
+    announceFor((m.zone.warning+1)+'F '+L('即将封锁，请撤离','closing soon. Evacuate'),3.2)
    }
-   if(prev?.zone?.closing!==m.zone.closing&&m.zone.closing){play('ring',.45);announceFor(school?(m.zone.last+1)+'F '+L('已封锁','closed'):L('封锁区正在收缩','Ring closing'))}
+   if(prev?.zone?.closing!==m.zone.closing&&m.zone.closing)announceFor(school?(m.zone.last+1)+'F '+L('已封锁','closed'):L('封锁区正在收缩','Ring closing'))
    if(!me.hp&&!watch){
     bag.close();resetInput();watch=true;trigger.reset();stopReload?.();stopReload=null;pickHistory=[];selected=-1
     announceFor(expedition?L('等待增援','Awaiting redeployment'):L('已被淘汰　·　第 ','Eliminated　·　#')+me.place+L(' 名',''),1.8);play('loss',.37)
@@ -725,7 +730,9 @@ function receive(m){
   else markHit(m,now)
   confirmedHit(m,delay*.001);break
  }
- case 'hurt':hurt=wounded=1;if(self)bearing=Math.atan2(m.x-self.x,self.z-m.z);play('thud',.55);break
+ case 'hurt':
+  if(!watch&&!m.replay){hurt=1;incoming.add(m,self??me,performance.now());receivedHit(m)}
+  break
  case 'arrowImpact':{
   if(!drill)replay.note(m,me?.id,performance.now())
   const own=m.id===me?.id
@@ -769,7 +776,7 @@ function followNext(m){
  const live=m.players.filter(q=>q.hp&&(!coop||q.id<4))
  if(!live.length){spec=m.id;return}
  spec=live[(live.findIndex(q=>q.id===spec)+1)%live.length].id
- shots.reset(m.players[spec].weapon);clearMarkers();hurt=wounded=0;focusY=undefined;aim=m.players[spec].ads?1:0
+ shots.reset(m.players[spec].weapon);clearMarkers();hurt=0;focusY=undefined;aim=m.players[spec].ads?1:0
  if(!reduced.matches)$('spectate').animate([{opacity:.25,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:180})
 }
 const world=$('world')
@@ -780,7 +787,10 @@ function chooseKit(type,slot){
  draftAction(snapshot,type,slot,packet=>{
   // Browser capture requires a trusted gesture. Reacquire on the pick itself,
   // not when the subsequent network acknowledgement arrives.
-  if(packet.pick!==undefined&&!document.pointerLockElement)lock()
+  if(packet.pick!==undefined){
+   cardFeedback.request(snapshot,packet.pick)
+   if(!document.pointerLockElement)lock()
+  }
   send(packet)
  })
 }
@@ -1032,6 +1042,7 @@ const time=s=>Math.floor(Math.max(0,s)/60)+':'+String(Math.floor(Math.max(0,s))%
 const mapHeight=$('map').height
 let radar,compass,vitals,releaseInstruments
 const reduced=matchMedia('(prefers-reduced-motion:reduce)')
+const incoming=incomingDisplay($('heading'))
 const replay=new LastMoment(),overlay=actionOverlay(L),markers=hitDisplay($('hit'),$('hitNumbers'),L)
 let lastCombat=null,mapTime=0,lastMap=false
 let lastEnergy=''
@@ -1071,7 +1082,7 @@ function hud(p,alive,t){
  const floorNote=school?'<span class="floorInfo'+(route?.blocked?' sealed':'')+'">'+(levelOf(p.y)+1)+'F'+(target?'　'+target:'')+'</span>':''
  $('expHUD').hidden=!expedition||bag.visible||full
  if(expedition&&z.ex){
-  drawExpedition(L,html,time,snapshot,me)
+  drawExpedition(L,html,time,snapshot,me,cardFeedback.visible(snapshot))
   augmentCue(L,snapshot,me,play)
  }
  else if(train){
@@ -1110,8 +1121,6 @@ function hud(p,alive,t){
  html('pickup',tip)
  pickHistory=pickHistory.filter(e=>t-e.at<2450).slice(0,3)
  html('receipts',pickHistory.map(e=>'<div>'+e.text+'</div>').join(''))
- $('heading').style.opacity=wounded
- $('heading').style.transform='translate(-50%,-50%) rotate('+(bearing-p.yaw)+'rad)'
  const outside=outsideZone(p,z)
  const floorAlert=route?.blocked?L('楼层已封锁　','Floor sealed　')+target:
   route&&z.warning!==undefined&&z.left<=22?L('撤离　','EVAC　')+target+'　'+time(z.left):''
@@ -1232,7 +1241,8 @@ function frame(now){
   sway=((steps?.phase||0)%2+(steps?.stride||0))*Math.PI
   postureSound(aim,loc.crouch,watch||!!(p.drop||p.load||p.heal||loc.climb||bag.visible))
   const impulse=shots.pose(aim,reduced.matches)
-  wounded=Math.max(0,wounded-dt*.98);hurt*=Math.exp(-dt*3.5)
+  incoming.update(qYaw,now,innerWidth,innerHeight)
+  hurt*=Math.exp(-dt*3.5)
   // Follow the predicted fall directly. A one-metre snap threshold used
   // to reset the camera's smoothing repeatedly at terminal velocity.
   focusY=loc.drop||focusY===undefined||Math.abs(focusY-loc.y)>1?loc.y:mix(focusY,loc.y,1-Math.exp(-dt*21))
@@ -1247,7 +1257,7 @@ function frame(now){
   state={play:true,inspectAt,emptyReload:p.load>0&&rounds===0,reduced:reduced.matches,bob,tilt:config.tilt,spectating:watch,rounds,layout:drill?loot:lootFor(snapshot.seed),look:p.look,locale:L,melee:drill?career.melee:p.melee??(watch?0:career.melee),
    use:p.use||'',useProgress,useDuration,
    showParts:!drill&&!watch&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&aim<.24&&!p.drop&&p.weapon!==3&&snapshot.bag.length<bagCap,
-   needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,bore,impulse,kick:0,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:watch?0:swapping?clamp((swapping-since*30)/switchTicks[p.weapon],0,1):clamp(1-(now-equipAt)/243,0,1),run:watch?specRunner===p.id:u.run&&!loc.winded&&!u.fire,reload,healing:p.heal>0}
+   needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,bore,impulse,kick:0,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt*.14,outsideZone(p,snapshot.zone)?.45:0),swap:watch?0:swapping?clamp((swapping-since*30)/switchTicks[p.weapon],0,1):clamp(1-(now-equipAt)/243,0,1),run:watch?specRunner===p.id:u.run&&!loc.winded&&!u.fire,reload,healing:p.heal>0}
   if(p.weapon===bowId){
    const draw=watch?motionPlayer.drawTicks:(mouse||loose)?(drill?p:trigger).drawTicks:0
    state.drawTicks=draw?Math.min(drawLimit,draw+(watch?0:debt*30)):0
@@ -1330,7 +1340,7 @@ function stageTools(){
 function resetStage(){
  replay.clear();lastCombat=null;overlay.render(null,null,null,false)
  clearMarkers();motion.clear();trigger.reset();shots.reset();lastWeapon=-1
- watch=false;spec=-1;debt=aim=hurt=wounded=0;otherSteps={};focusY=undefined
+ watch=false;spec=-1;debt=aim=hurt=0;otherSteps={};focusY=undefined
 }
 function stageError(error,retry,exit){
  console.warn('Scene initialization',error)

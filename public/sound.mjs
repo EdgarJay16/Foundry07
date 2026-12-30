@@ -6,6 +6,9 @@ import {blocks,dir,distance,lamps,machines,industry,eyePoint,trace,clamp,halfDep
 import {arenaName,school,train,levelOf} from './arena.mjs'
 import {reloadTime} from './loadout.mjs'
 import {bowSamples} from './bow-sfx.mjs'
+import {fullDraw} from './archery.mjs'
+import {combatKeys,combatPCM,combatTakes} from './combat-sfx.mjs'
+import {sceneCues} from './scene-cues.mjs'
 import {reports,strides,velocity,suppressedPitch,reloadPitch,profile,stepMix,roomAt,transmission} from './acoustics.mjs'
 let bearing=[0,0],context,master,airBus,effects,returns,reverb,limiter,head,ear,lastMix=-1,nextMetal=0,nextDrop=0,nextBird=0,readyTask,echoSend,hallReflections,fieldReflections
 const setting=(v,fallback)=>Number.isFinite(+v)&&v!=null?clamp(+v,0,1):fallback
@@ -224,8 +227,28 @@ function startBed(name,clip){
  lastMix=-1
  if(head)listen(head,...bearing,null)
 }
+async function prepareCombat(){
+ // Synthesize during streaming, never during a hit or a frame update. Make
+ // one of each sound available before filling the alternate takes.
+ // Render the same cable resonance as the PC bank even on 96 kHz devices.
+ // AudioBufferSourceNode resamples from this fixed rate on playback.
+ const hz=48000
+ for(let v=0;v<combatTakes;v++)for(const key of combatKeys){
+  const pcm=combatPCM(key,v,hz)
+  const clip=context.createBuffer(1,pcm.length,hz)
+  clip.getChannelData(0).set(pcm)
+  bank.set(key+v,clip)
+  await new Promise(done=>setTimeout(done,0))
+ }
+}
 async function prepare(){
  bowSamples(context,bank)
+ const combat=prepareCombat()
+ for(const [key,wave] of sceneCues(context.sampleRate)){
+  const clip=context.createBuffer(1,wave.length,context.sampleRate)
+  clip.getChannelData(0).set(wave)
+  bank.set(key,clip)
+ }
  // Keep wav fetch/decode bounded while the map and GLBs are loading. Each
  // family has a playable take before any additional takes enter the queue.
  // Do not let long environmental loops or end-of-round stings occupy
@@ -244,6 +267,7 @@ async function prepare(){
    if(layers.includes(key))startBed(key,clip)
   }
  }))
+ await combat
  return status
 }
 async function recover(force=false){
@@ -499,7 +523,7 @@ export function listen(p,a,b,players,viewer=p.id){
  }
 }
 function pick(key){
- const n=library[key]
+ const n=combatKeys.includes(key)?combatTakes:library[key]
  if(!n)return bank.get(key)
  // Hear every take once, with no repeat at shuffle boundaries.
  let bag=bags.get(key)
@@ -539,7 +563,7 @@ function voice(key,level,pos,delay,rate,panLocal=0,priority=false,slice=0){
  let limit=audible>.12?48:36
  if(weapon)limit=pos?59:76
  else if(foot)limit=!pos?61:priority?60:57
- else if(!pos&&(uiEvents.includes(key)||key==='kill'))limit=75
+ else if(!pos&&(uiEvents.includes(key)||key==='fxStamp'||key==='kill'))limit=75
  else if(!pos&&priority)limit=74
  if(active.size>=limit||(!priority&&pos&&audible<.009)||!Number.isFinite(audible)||level<=0){
   status.culled++
@@ -561,7 +585,7 @@ function voice(key,level,pos,delay,rate,panLocal=0,priority=false,slice=0){
  if(!pos&&weapon){
   const wet=gain(echoSend,weapon.room)
   wet.connect(reverb);g.connect(wet);parts.push(wet)
- }else if(!pos&&!uiEvents.includes(key)&&key!=='kill'&&!environment.includes(key)){
+ }else if(!pos&&!uiEvents.includes(key)&&key!=='kill'&&!combatKeys.includes(key)&&!environment.includes(key)){
   const wet=gain(reverb,foot?.33:.48);g.connect(wet);parts.push(wet)
  }
  const at=context.currentTime+delay+(curve?.delay||0)
@@ -753,7 +777,7 @@ function uiCue(slice){
 document.addEventListener('click',e=>{
  if(e.button!==0)return
  const el=e.target?.closest?.('button,[role=button],[role=tab],summary')
- if(!el||el.disabled||el.getAttribute('aria-disabled')==='true')return
+ if(!el||el.disabled||el.getAttribute('aria-disabled')==='true'||el.dataset?.deal==='pick')return
  const slice=el.matches('#start,#create,#submit,#again,#join,[type=submit],[data-buy],[data-equip]')?2:
   el.matches('#done,#back,#leave,[data-close],[data-back],.close,[formmethod=dialog]')?3:
   el.matches('[data-map],[data-target],[data-setting-page],[role=tab],[data-tab]')?1:
@@ -773,6 +797,11 @@ export function play(key,level=1,pos=null,loop=false,delay=0,rate=1,weapon=0){
  if(key==='quiet')rate*=suppressedPitch[weapon]||1
  const archery=key.startsWith('bow')
  const stop=voice(key,level,pos,delay,rate,archery&&!pos ? .085 : 0,!pos&&(archery||firing||uiEvents.includes(key)))
+ if(!pos&&(key==='bowDraw'||key==='bow')){
+  const layer=key==='bowDraw'?voice('fxCord',level*.55,null,delay,.745*30/(fullDraw-1),.062,true):
+   voice('fxFlex',level*.44,null,delay+.006,rate,.071,true)
+  return ()=>{stop?.();layer?.()}
+ }
  if(!stop||!firing||pos)return stop
  const parts=[stop]
  // Make space only in the ambient bed. Enemy steps and nearby actions
@@ -794,16 +823,28 @@ export function play(key,level=1,pos=null,loop=false,delay=0,rate=1,weapon=0){
 }
 // Confirmation belongs to the server's single damage event. A shotgun
 // pellet fan and a reliable feed replay must never multiply these voices.
-let lastHit=-1
+let lastHit=-1,lastHurt=-1
+export function receivedHit(m){
+ if(!context||context.state==='closed'||!m||m.replay)return
+ const at=context.currentTime,span=at-lastHurt
+ if(span<.031)return
+ lastHurt=at
+ const stack=span<.11?.74:1
+ voice('thud',(m.armor?.33:.27)*stack,null,.004,.86,0,true)
+ if(m.armor)voice('shield',.26*stack,null,.007,.84,0,true)
+ if(m.flesh)voice('fxWound',(m.armor?.17:.48)*stack,null,.014,.943,0,true)
+}
 export function confirmedHit(m,delay=0){
- if(!context||context.state==='closed'||!m)return
+ if(!context||context.state==='closed'||!m||m.replay)return
  const weight=clamp((m.amount||20)/86,0,1)
  const at=context.currentTime+delay,stack=at-lastHit<.088?.79:1
  lastHit=at
  // Reserve the confirmation before any low-priority detail voice.
- const stop=voice(m.kill?'kill':'hit',m.kill?.57:stack*(m.head?.47:.37),
-  null,delay,m.head?1.19:m.kill?.94:1.04-.12*weight,0,true)
+ const stop=m.kill?voice('fxStamp',.69,null,delay+.062,m.head?1.047:.987,0,true):
+  voice('hit',stack*(m.head?.31:.19),null,delay,m.head?1.19:1.04-.12*weight,0,true)
  if(!stop)return
+ if(!m.shield&&!m.armored)voice('fxWetStrike',(.54+.083*weight)*stack,null,delay+.003,m.head?1.054:.983,0,true)
+ else if(!m.shield)voice('shield',.18*stack,null,delay+.01,.91,.02,true)
  if(m.shield){
   voice('shield',.23,null,delay,.97,-.046,true)
   voice('crack',.41,null,delay+.012,1.08,.071,true)

@@ -8,6 +8,7 @@ import {buildRange} from '../public/range-scene.mjs'
 import {fullDraw} from '../public/archery.mjs'
 import {switchTicks} from '../public/arsenal.mjs'
 import {advance,predicted} from '../public/deploy.mjs'
+import {defaults,stance} from '../public/controls.mjs'
 import {lobbyHome} from '../public/operations.mjs'
 
 assert.deepEqual([...rack].sort((a,b)=>a-b),guns.map((_,i)=>i))
@@ -141,7 +142,7 @@ assert.equal(dots.count,160)
 assert(dots.instanceMatrix.array.every(Number.isFinite))
 stage.clear();assert.equal(dots.count,0)
 range.reset();ticks(30,{x:1,run:true})
-assert(p.x>line.x+4&&p.x<line.x+5&&Math.abs(p.speed-6.1/7.6)<.001&&p.moveCone>0)
+assert(p.x>line.x+5.9&&p.x<line.x+6.1&&Math.abs(p.speed-6.71/7.6)<.001&&p.moveCone>0)
 ticks(100,{x:1,run:true})
 assert(p.x<line.x+14.6&&p.x>line.x+14&&p.vx===0)
 range.reset();ticks(2,{jump:true})
@@ -162,25 +163,55 @@ for(const i of rack){
  assert.equal(p.drawTicks,0)
  assert.equal(p.ads,false)
 }
-range.reset()
 const sprint={z:-1,run:true}
+for(const key of ['ShiftLeft','ShiftRight'])for(const delay of [0,1,4,15]){
+ range.reset()
+ ticks(delay,{z:-1})
+ const initial=-p.vz
+ const u={z:-1,...stance({KeyW:true,[key]:true},defaults,false,false)}
+ ticks(1,u)
+ assert(-p.vz>initial+.77&&-p.vz<initial+1.05,'immediate, progressive sprint response')
+ ticks(delay===15?3:7,u)
+ assert.equal(p.vz,-6.71)
+}
+for(const mode of ['stand','coast','reverse','sprint']){
+ range.reset()
+ if(mode!=='stand')ticks(14,sprint)
+ const z=p.z,energy=p.stamina
+ ticks(1,mode==='stand'?{jump:true}:{...sprint,jump:true})
+ let ticksUp=1,peak=0
+ while(p.vy&&ticksUp<35){
+  peak=Math.max(peak,p.y-line.y)
+  ticks(1,mode==='reverse'?{z:1}:mode==='sprint'?sprint:{})
+  ticksUp++
+ }
+ assert(ticksUp>=21&&ticksUp<=22&&peak>.88&&peak<1)
+ assert.equal(p.stamina,energy-12)
+ if(mode==='stand')assert.equal(p.z,z)
+ else assert(z-p.z>4.4&&p.vz< -4.7&&p.vz> -6.1,'air control or landing erased momentum')
+ assert(p.lift>.8)
+ ticks(6)
+ assert(p.lift<1e-6)
+}
+range.reset()
 let previous=predicted(p)
-// 240 moving ticks plus the zero-speed frame at the reversal.
-for(let i=0;i<241;i++){
- const u={...cmd,...sprint,z:i<143?-1:1}
+// 9 points/s; turn inside the practice lane before the end wall.
+for(let i=0;i<334;i++){
+ const u={...cmd,...sprint,z:i<180?-1:1}
  ticks(1,u);advance(previous,u,1/30)
  assert.equal(previous.stamina,p.stamina)
  assert.equal(previous.winded,p.winded)
  assert.equal(previous.vz,p.vz)
+ if(i===332)assert(p.stamina>0&&!p.winded)
 }
 assert.equal(p.stamina,0);assert(p.winded)
 ticks(45,sprint)
 assert(p.winded&&p.stamina>10&&p.stamina<15)
-assert.equal(p.vz,-3.2)
+assert.equal(p.vz,-3.52)
 ticks(1,{...sprint,jump:true});assert.equal(p.vy,0)
 ticks(35,{z:1});assert(!p.winded&&p.stamina>=30)
 ticks(168);assert.equal(p.stamina,100)
-ticks(2,{jump:true});assert.equal(p.stamina,85)
+ticks(2,{jump:true});assert.equal(p.stamina,88)
 range.reset();ticks(180,{x:1,run:true})
 assert.equal(p.stamina,100,'blocked movement must recover energy')
 ticks(30,{z:1,run:true});assert(p.stamina<100)
