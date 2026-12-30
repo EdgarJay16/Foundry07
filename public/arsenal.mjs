@@ -7,6 +7,18 @@ import {guns,loot,dir,clamp,trace,eyeHeight,eyePoint} from './world.mjs'
 import {sightRate,slots,magazine,reserve,armorCap,medCap,bagCap,has,slotFull,firearms,gunFor,part,attachments,mask,newPack,primaries,quickSlots} from './loadout.mjs'
 export {reserve,armorCap,medCap,has}
 export const searchTime=.72
+// 30 Hz, indexed by weapon ID. Keep the real equip lock synchronized with
+// the view weapon even if the last shot still has a longer cooldown.
+export const switchTicks=Object.freeze([26,20,15,13,24,28,34,38,18,28,23,17,26])
+export function beginSwitch(p){
+ p.swapTicks=Math.max(switchTicks[p.weapon],Math.ceil((p.cd||0)*30-1e-7))
+ p.cd=p.swapTicks/30;p.ads=false
+}
+export function advanceSwitch(p,u){
+ if(!p.swapTicks)return
+ p.swapTicks--
+ u.fire=u.loose=u.ads=false
+}
 // Selection keys are generated from live contents on both sides. A key never
 // addresses a mutable row position (another player can loot this bag too).
 export function entries(c){

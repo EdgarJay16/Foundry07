@@ -3,7 +3,7 @@ import {station} from './yard.mjs'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
-import {loot,spawns,distance} from '../public/world.mjs'
+import {loot,spawns,distance,walkSpeed} from '../public/world.mjs'
 const port=23500+Math.floor(Math.random()*400)
 const server=spawn(process.execPath,['tools/range.mjs'],{env:{...process.env,PORT:String(port),HOST:'127.0.0.1',F07_TEST_SPEED:'1'},windowsHide:true,stdio:['ignore','pipe','inherit']})
 const sleep=t=>new Promise(r=>setTimeout(r,t))
@@ -30,11 +30,12 @@ async function open(v){
 let c,timer
 const input=()=>{if(c?.ws.readyState===1&&!c.paused)c.send({type:'input',seq:++c.seq,...c.u})}
 async function moveTo(x,z){
+ const seconds=Math.hypot(x-c.p.x,z-c.p.z)/walkSpeed
  await until(()=>{
   const dx=x-c.p.x,dz=z-c.p.z
   c.u={x:dx,z:dz}
   return Math.hypot(dx,dz)<.38
- })
+ },Math.max(5400,Math.ceil((seconds+1.5)*1000)))
  c.u={};await sleep(190)
 }
 async function take(t){
@@ -63,6 +64,8 @@ try{
  // The authored equipment lane stays fixed when seat spacing changes.
  const x=-100
  await moveTo(x,spawns[0].z)
+ assert.equal(c.s.report.stamina,100)
+ assert.equal(c.s.report.winded,false)
  await moveTo(x,81.88);await take(8);await take(11);await take(6)
  assert.equal(c.p.weapon,4);assert(!c.p.bits)
  await kit({type:'fit',i:4,t:8})

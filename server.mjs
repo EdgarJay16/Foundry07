@@ -19,7 +19,7 @@ import {randomBytes} from 'node:crypto'
 import {networkInterfaces} from 'node:os'
 import {WebSocketServer} from './ws/wrapper.mjs'
 import {halfWidth,halfDepth,initialRadius,spawns,guns,loot,move,trace,floor,eyeHeight,distance,visible,mix,clamp,blocked,roadY,eyePoint} from './public/world.mjs'
-import {has,options,inReach,supplies,transfer,fallen,searchTime,resolveShot,applyDamage,advanceHandling,decayDelay,cycleDelay} from './public/arsenal.mjs'
+import {has,options,inReach,supplies,transfer,fallen,searchTime,resolveShot,applyDamage,advanceHandling,decayDelay,cycleDelay,beginSwitch,advanceSwitch} from './public/arsenal.mjs'
 import {path} from './navigation.mjs'
 const privateHost=process.env.F07_PRIVATE_HOST==='1'
 const cloud=process.env.F07_ORIGIN?(await import('./cloud/service.mjs')).createCloud():null
@@ -84,7 +84,7 @@ const botNames=['ARGON','VESPER','CINDER','LARCH','QUARTZ','KITE','FALCON','ORBI
 const rnum=(a,b)=>a+Math.random()*(b-a)
 function reset(p){
  p.drawTicks=p.drawSeq=0;p.blockTrigger=false
- Object.assign(p,spawns[p.id],{hp:100,armor:spawnArmor,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,moveCone:0,lift:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})
+ Object.assign(p,spawns[p.id],{hp:100,armor:spawnArmor,stamina:100,winded:false,staminaWait:0,swapTicks:0,feedSent:0,crouch:0,vx:0,vz:0,vy:0,yaw:0,pitch:0,kills:0,weapon:3,...freshLoadout(),drop:null,use:'',landed:0,peek:0,inventoryNext:0,receivedSeq:0,rtt:0,heat:0,speed:0,moveCone:0,lift:0,travel:0,sight:0,search:null,nGrab:0,damage:0,survival:0,place:0,hits:0,lootNext:0,load:0,heal:0,cd:0,ads:false,history:[],input:empty(),queue:[],seq:0,route:[],think:0,next:0,focus:null,pace:0,shot:0})
  delete p.climb;p.patrol=null;p.memory=null;p.lastHeard=-99;p.lostAt=-99;p.lastReport=-99;p.noise=null;p.underFire=-99;p.evade=0;p.coverAfter=0;p.hold=0;p.sprint=false;p.stuckTime=0;p.switchAfter=0;p.strafeAfter=0;p.sprintUntil=0;p.recoverAfter=0;p.arcError=null
  p.lateral=0;p.forward=1
  if(p.bot){p.route=[];p.targetError=[0,0];p.lootNext=0;p.side=p.id%2?1:-1}
@@ -183,11 +183,11 @@ function lowerBow(p){
 function equip(p,i){
  if(!Number.isInteger(i)||i<0||i>=guns.length||i===p.weapon||!has(p,i))return
  if(i===bowId||p.weapon===bowId)lowerBow(p)
- p.weapon=i;p.search=null;p.heat=p.sight=0;p.load=0;interrupt(p);p.cd=Math.max(.21,p.cd)
+ p.weapon=i;p.search=null;p.heat=p.sight=0;p.load=0;interrupt(p);beginSwitch(p)
 }
 function reload(p){
  let i=p.weapon,g=guns[i]
- if(i!==3&&!p.load&&!p.heal&&p.mags[i]<capacity(p)&&p.ammo[i]>0){p.search=null;p.load=reloadTime(i,mask(p));send(p.ws,{event:'reload',i,duration:p.load})}
+ if(i!==3&&!p.swapTicks&&!p.load&&!p.heal&&p.mags[i]<capacity(p)&&p.ammo[i]>0){p.search=null;p.load=reloadTime(i,mask(p));send(p.ws,{event:'reload',i,duration:p.load})}
 }
 const itemAt=(r,i)=>i<loot.length?r.loot[i]:r.drops[i-loot.length]
 function collect(r,p,i,l,add){
@@ -512,9 +512,9 @@ function cover(r,p,q){
 function manageKit(r,p,threat){
  if(p.load||p.heal||p.input.fire||p.cd>0||p.search)return
  const t=r.time
- // Station duelists exploit the first opening after a confirmed close
+ // Duelists and allied escorts exploit the first opening after a confirmed close
  // hit. The target must be perceived normally. Never interrupt a bow draw.
- if(expedition&&!coop&&p.aug?.families[5]&&t>p.switchAfter){
+ if(expedition&&(!coop||allies(p,r.players[0]))&&p.aug?.families[5]&&t>p.switchAfter){
   const main=p.rack[0],side=quickSlots(p)[2]
   if(main>=0&&main!==bowId&&side>=0&&isSidearm(side)){
    const recent=threat&&p.aug.target===threat.id&&t-p.aug.hit<=2.35
@@ -796,6 +796,7 @@ function tick(r){
    u={...empty(),yaw:p.yaw,pitch:p.pitch,crouch:p.crouch>.5,seq:p.receivedSeq}
    p.input=u;p.queue.length=0
   }
+  advanceSwitch(p,u)
   if(r.series)recordActivity(r,p,u,dt)
   p.seq=u.seq||p.seq;p.yaw=u.yaw;p.pitch=u.pitch
   if(p.drop){
@@ -844,7 +845,7 @@ function tick(r){
   p.speed=clamp(travel/(dt*7.6),0,1);p.travel+=travel;p.pace=clamp(p.speed*1.5,0,1)
   advanceHandling(p,dt)
   if(p.search)search(r,p,u)
-  p.history.push({x:p.x,y:p.y,z:p.z,pitch:p.pitch,pace:p.pace,yaw:p.yaw,peek:p.peek,crouch:p.crouch,sink:p.pace*(.061-.025*Math.cos(p.travel*5.12)),stride:Math.sin(p.travel*2.56)*p.pace,forward:p.forward,lateral:p.lateral,lean:.045*p.pace});if(p.history.length>10)p.history.shift()
+  p.history.push({x:p.x,y:p.y,z:p.z,pitch:p.pitch,pace:p.pace,yaw:p.yaw,peek:p.peek,crouch:p.crouch,sink:p.pace*(.061-.025*Math.cos(p.travel*4.34)),stride:Math.sin(p.travel*2.17)*p.pace,forward:p.forward,lateral:p.lateral,lean:.045*p.pace});if(p.history.length>10)p.history.shift()
   p.cd=decayDelay(p.cd,u.fire)
   if(p.load>0&&(p.load-=dt)<=0){
    let i=p.weapon,n=Math.min(p.ammo[i],capacity(p,i)-p.mags[i])
@@ -911,9 +912,9 @@ function snapshot(r){
  // preserving space on the ordered channel for reliable actions and identity messages.
  let common,observer,aliveFrame,watchFrame
  for(let p of r.players)if(p.ws?.readyState===1&&p.ws.bufferedAmount<49152){
-  const kit={id:p.id,climb:p.climb,mags:p.mags,ammo:p.ammo,bag:p.bag,wraps:p.wraps,plates:p.plates,heavyPlates:p.heavyPlates,mods:p.mods,med:p.med,armor:p.armor,owned:p.owned,rack:p.rack,search:p.search,cd:p.cd,heat:p.heat,moveCone:quant(p.moveCone),report:{items:p.nGrab,shots:p.shot,hits:p.hits,damage:p.damage},seq:p.seq,lift:p.lift||0,vx:quant(p.vx),vz:quant(p.vz),vy:p.vy}
+  const kit={id:p.id,climb:p.climb,mags:p.mags,ammo:p.ammo,bag:p.bag,wraps:p.wraps,plates:p.plates,heavyPlates:p.heavyPlates,mods:p.mods,med:p.med,armor:p.armor,owned:p.owned,rack:p.rack,search:p.search,cd:p.cd,heat:p.heat,moveCone:quant(p.moveCone),report:{items:p.nGrab,shots:p.shot,hits:p.hits,damage:p.damage,stamina:quant(p.stamina??100),staminaWait:quant(p.staminaWait||0),winded:!!p.winded,swapTicks:p.swapTicks||0},seq:p.seq,lift:p.lift||0,vx:quant(p.vx),vz:quant(p.vz),vy:p.vy}
   if(expedition&&p.hp&&p.aug?.until>r.time)kit.report.cue=p.aug.cue
-  if(coop&&r.ex?.i>=5){
+  if(coop&&r.ex?.i>=2){
    kit.report.late=p.late
    kit.report.bonus=p.bonus
    kit.report.contributed=p.jobs>0||p.frags>=2

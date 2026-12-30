@@ -656,20 +656,31 @@ function climb(p,dt){
  p.vx=p.vz=p.peek=p.crouch=p.lift=0;p.vy=(p.y-prev)/dt
  if(t>=1){p.vy=0;delete p.climb}
 }
+export const walkSpeed=3.2,sprintSpeed=6.1
+const jumpCost=15,runCost=12.5
+function exert(p,cost){
+ p.stamina=Math.max(0,p.stamina-cost)
+ p.staminaWait=.68
+ if(p.stamina<.0001){p.stamina=0;p.winded=true}
+}
 export function move(p,u,dt){
- if(!p.climb&&u.jump&&!u.treat&&!u.ads){
+ p.stamina=clamp(p.stamina??100,0,100)
+ p.winded=p.stamina<=0||!!p.winded&&p.stamina<30
+ const jump=u.jump&&!p.winded&&p.stamina>=jumpCost
+ if(!p.climb&&jump&&!u.treat&&!u.ads){
   const plan=climbPlan(p,u)
-  if(plan)p.climb=plan
+  if(plan){p.climb=plan;exert(p,jumpCost)}
  }
  if(p.climb){climb(p,dt);return}
  const current=p.crouch||0
- const stance=clamp(current+((u.crouch&&!u.jump)?5.3:-5.74)*dt,0,1)
+ const stance=clamp(current+((u.crouch&&!jump)?5.3:-5.74)*dt,0,1)
  if(stance>=current||!blocked(p.x,p.z,p.y,.36,1.78-.426*stance))p.crouch=stance
  const head=1.78-.426*(p.crouch||0)
  freeRail(p,head)
  const airborne=Math.abs(p.vy)>.9||p.y>floor(p.x,p.z,p.y)+.012
- const side=!u.run&&!u.jump&&!airborne?clamp(u.peek||0,-1,1):0
- const rate=(side?.73:1)*mix(u.treat?2.6:u.ads?3:u.run?7.6:4.35,u.treat?1.5:u.ads?1.79:2.47,p.crouch||0)
+ const run=u.run&&!p.winded&&!u.treat&&!u.ads&&!u.peek&&!u.crouch
+ const side=!run&&!jump&&!airborne?clamp(u.peek||0,-1,1):0
+ const rate=(side?.73:1)*mix(u.treat?2.1:u.ads?2.45:run?sprintSpeed:walkSpeed,u.treat?1.24:u.ads?1.5:2.04,p.crouch||0)
  // Approach a normalized target velocity in metres/second. The same integrator
  // handles ground traction, release, reversals and prediction after a correction.
  const m=Math.hypot(u.x,u.z),k=rate/Math.max(1,m),vx=p.vx||0,vz=p.vz||0
@@ -680,16 +691,17 @@ export function move(p,u,dt){
  const push=clamp(speed2/10,0,1)
  // A short tap should only shift weight. Keep braking crisp and allow
  // controlled, faster starts for small adjustments behind a sight.
- const launch=mix(u.ads?.61:.42,1.06,push*(2-push))*(u.run&&!u.ads?18.2:20)
+ const launch=mix(u.ads?.6:.39,1.03,push*(2-push))*(run?15.6:16.4)
  const brake=alignment<0?mix(29,40,push):vx*dx+vz*dz<0?36:launch
  const accel=airborne?5.6:m<.01?39:brake*(1-.24*(p.lift||0))
  const blend=d<.0001?1:Math.min(1,dt*accel/d)
  p.vx=vx+dx*blend;p.vz=vz+dz*blend
  // No sprint carry into a healing / ADS jump, including the first airborne tick.
- if((u.ads||u.treat)&&(u.jump||airborne)){
+ if((u.ads||u.treat)&&(jump||airborne)){
   const speed=Math.hypot(p.vx,p.vz)
   if(speed>rate){p.vx*=rate/speed;p.vz*=rate/speed}
  }
+ const fromX=p.x,fromZ=p.z
  let x=clamp(p.x+p.vx*dt,.6-halfWidth,halfWidth-.6),z=clamp(p.z+p.vz*dt,.6-halfDepth,halfDepth-.6)
  if(!blocked(x,p.z,Math.max(p.y,floor(x,p.z,p.y)),.36,head))p.x=x;else p.vx=0
  if(!blocked(p.x,z,Math.max(p.y,floor(p.x,z,p.y)),.36,head))p.z=z;else p.vz=0
@@ -697,14 +709,25 @@ export function move(p,u,dt){
  // A running capsule can travel farther than one stair tread before
  // gravity pulls it down 20 cm. Stay planted only on a single descending
  // tread. Jumping, stepping off a balcony or leaving a side edge still fall.
- if(expedition&&!u.jump&&p.vy===0&&Math.abs(p.y-f-.2)<.001){
+ if(expedition&&!jump&&p.vy===0&&Math.abs(p.y-f-.2)<.001){
   contacts(p.x,p.z,.36,b=>{
    if(b.tag==='step'&&Math.abs(b.hi-f)<.001)p.y=f
   })
  }
- if(u.jump&&!p.crouch&&p.y<=f+.01&&p.vy<=0)p.vy=6.12
+ const takeoff=jump&&!p.crouch&&p.y<=f+.01&&p.vy<=0
+ if(takeoff)p.vy=6.12
  let dy=(p.vy-=20.4*dt)*dt
  if(dy>0&&blocked(p.x,p.z,p.y,.34,head+dy)){dy=0;p.vy=0}
+ // Bill only actual movement. A wall, a held key at rest or a rejected
+ // jump must not drain energy. Walk recovery continues with sprint held.
+ const moved=Math.hypot(p.x-fromX,p.z-fromZ)
+ if(takeoff&&dy>0)exert(p,jumpCost)
+ else if(run&&m>.01&&moved>dt*.1)exert(p,runCost*dt)
+ else{
+  p.staminaWait=Math.max(0,(p.staminaWait||0)-dt)
+  if(!airborne&&!p.staminaWait)p.stamina=Math.min(100,p.stamina+dt*(moved>dt*.1?16:20))
+  if(p.stamina>=30)p.winded=false
+ }
  p.y+=dy
  // Preserve the jump through its apex and let the landing settle. Walking
  // down a 20 cm step must not be classified as a jump.

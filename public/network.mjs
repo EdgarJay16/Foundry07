@@ -127,7 +127,7 @@ export function footfall(track,q,now){
  }
  // A quiet walk never erases a hard landing or an ongoing sprint.
  if(q.weapon===3&&q.ads&&q.speed<=.41){track.stride=0;return null}
- const length=q.speed>.78?1.78:q.ads?1.12:1.47
+ const length=q.speed>.64?1.85:q.ads?1.2:1.5
  track.stride+=delta/length
  if(track.stride<1)return null
  track.stride%=1

@@ -160,7 +160,7 @@ export function careerLayout(L){
     <span>${h.coins>=0?'+':''}${h.coins}</span></div>`
   }).join('')||`<p>${L('完成对局后，在这里查看奖励。','Complete a match to see rewards here.')}</p>`}</div>
    <p>${L('厂房、教学楼、游乐园与车站按存活时间、淘汰和胜利结算。列车 1 / 10 / 30 胜制奖励 12 / 84 / 210 铸币。单人基础收益为 35%。','Survival, eliminations and victory count outside Train. Train series to 1 / 10 / 30 award 12 / 84 / 210 credits. Solo base rewards are 35%.')}</p>
-   <p>${L('游乐园第 6 / 7 / 8 轮复电，且本人当轮获得任务分或淘汰至少 2 人，额外获得 2 / 4 / 6 铸币和 5 / 10 / 15 经验。','Restore power in Park rounds 6 / 7 / 8 for an extra 2 / 4 / 6 credits and 5 / 10 / 15 XP. You must also earn objective points or get 2 kills in that round.')}</p>`
+   <p>${L('游乐园第 3 / 4 / 5 轮完成目标，且本人当轮获得任务分或淘汰至少 2 人，额外获得 2 / 4 / 6 铸币和 5 / 10 / 15 经验。','Complete objectives in Park rounds 3 / 4 / 5 for an extra 2 / 4 / 6 credits and 5 / 10 / 15 XP. You must also earn objective points or get 2 kills in that round.')}</p>`
  }
  function header(title,closed=false){
   return `<div class="cr-title"><h2 id="careerTitle">${title}</h2>

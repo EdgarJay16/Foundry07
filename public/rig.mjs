@@ -9,6 +9,7 @@ import {canopy} from './canopy.mjs'
 import {mounts,walnut} from './furniture.mjs'
 import * as T from 'three/webgpu'
 import {bowAction} from './bow.mjs'
+import {bowRoll} from './bow-feedback.mjs'
 import {clone} from './vendor/SkeletonUtils.js'
 import {clamp,floor,distance,guns,trace,dir,eyePoint} from './world.mjs'
 import {normalizeLook,dyes,lenses,piping} from './outfit.mjs'
@@ -542,6 +543,14 @@ function reach(model,side,gun,id,pull,motion,fp,flex){
   }else{
    p.set(.128+.047*motion.fetch+.0018*motion.tremble,-.052-.168*motion.fetch,motion.grasp+.083)
    rotate=turn(.09-.10*motion.fetch,.08+.078*motion.extend,-.13-.16*motion.extend)
+   // The string hand does not inherit the full roll of the bow. Rotate
+   // about the pinched shaft, keeping its contact with the glove fixed.
+   if(fp){
+    const unwind=turn(0,0,-gun.rotation.z*.32)
+    const point=V(.053+.044*motion.fetch+.0018*motion.tremble,.01-.168*motion.fetch,motion.grasp)
+    p.sub(point).applyQuaternion(unwind).add(point)
+    rotate.premultiply(unwind)
+   }
   }
  }
  const guard=left&&id===3&&motion.hand
@@ -624,7 +633,6 @@ export function firstPerson(scene,asset,weapons,kit){
    gun.position.x-=.037*extension
    gun.position.y+=.026*extension
    gun.position.z-=.042*extension
-   gun.rotation.z+=.14*extension
   }
   presentAction(gun,state,motion)
   inspect.pose(gun,id)
@@ -812,7 +820,7 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
  const hand=offhand()
  let back=false
  scene.add(root)
- let gait=0,shot=0,fall=0,dead=false,travel=0,last=null,drive=0,loadShift=0
+ let gait=0,shot=0,fall=0,dead=false,travel=0,last=null,drive=0,loadShift=0,cant
  let impact=null,age=0,body=null
  const response=new WeaponRecoil(()=>shotSide)
  let shotSide=.5
@@ -897,11 +905,11 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   const pace=clamp(q.pace||0,0,1.16)
   gait+=(pace-gait)*(1-Math.exp(-dt*17))
   travel=q.travel??travel+dt*pace*5
-  let theta=travel*2.56,footfall=Math.sin(theta),stride=gait
+  let theta=travel*2.17,footfall=Math.sin(theta),stride=gait
   const airborne=flying||Math.abs(q.vy||0)>.55
   // Filter the run transition separately from the step cycle. The vest
   // follows the shoulders with a short, damped delay as weight transfers.
-  const runGoal=airborne||q.ads||q.load||q.heal?0:smooth(.69,.97,q.speed||0)
+  const runGoal=airborne||q.ads||q.load||q.heal?0:smooth(.47,.79,q.speed||0)
   drive+=(runGoal-drive)*(1-Math.exp(-dt*9))
   loadShift+=(Math.sin(theta-.22)*stride-loadShift)*(1-Math.exp(-dt*11))
   const recoil=shot
@@ -935,7 +943,8 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   const peek=bank
   const studio=!!state.portrait||!!q.fitting
   const ready=studio&&q.readyPose&&!q.fitting
-  const breath=studio?Math.sin(t*1.73)+.2*Math.sin(t*3.46):0
+  const breath=studio?Math.sin(t*1.73)+.2*Math.sin(t*3.46):
+   Math.sin(t*1.66+(q.id??0)*1.82)*(q.ads?.24:.56)*(1-.65*stride)
   const balance=ready?Math.sin(t*.763):0
   const hips=V(.128*peek+.029*footfall*stride+.026*pushX,.9+bob-sink,
    .026*pushZ+.031*crouch-.072*angle)
@@ -1031,12 +1040,16 @@ export function actor(scene,asset,weapons,index,cloth,cullBody=false,kit){
   const sprint=drive*stride*(1-recoil)
   let lower=Math.sin(Math.PI*progress),tilt=angle+(kick?kick.pitch*.83:0)-.337*lower-.187*(q.ads?0:stride)-.102*sprint
   gun.position.copy(gunPivot)
-  gun.position.y+=bob+(q.ads?.087:0)+.205*Math.sin(tilt)-lower*.118-sink+.027*pushZ
+  gun.position.y+=bob+.005*breath+(q.ads?.087:0)+.205*Math.sin(tilt)-lower*.118-sink+.027*pushZ
   gun.position.z+=(kick?.z||0)*.74-.026*crouch+.132*lower+.098*Math.abs(tilt)
   gun.position.y-=.042*peek*peek
   gun.position.x+=.274*peek+.017*footfall*stride+.045*pushX
   if(state.portrait){gun.position.y-=.098;gun.position.z-=.004;tilt=-.412+.011*Math.sin(t*1.9)}
   gun.quaternion.copy(turn(tilt,-.082*stride+.28*lower+.16*sprint,-.16*peek-.6*lower-.071*pushX+(kick?.roll||0)*.62))
+  if(id===12){
+   cant=bowRoll(q.drawTicks,Number(!!q.ads),cant,dt)
+   gun.rotateZ(-cant)
+  }else cant=undefined
   if(id===3)carryMelee(gun,meleeId(q.melee),elapsed,!back,!!state.portrait,tilt,hand,root)
   const wristY=gun.position.y
   aid?.lower(q,gun)

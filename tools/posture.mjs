@@ -219,7 +219,7 @@ frame()
 assert(all.every(b=>b.matrixAutoUpdate),'Drop controls retained a fitting transform')
 q.drop=null
 for(let i=0;i<120;i++)frame()
-for(const travel of [0,Math.PI/2.56]){
+for(const travel of [0,Math.PI/2.17]){
  q.travel=travel;frame()
  const flat=travel?'BootL':'BootR',swing=travel?'BootR':'BootL',heel=position(flat)
  const heights=soles()
@@ -238,7 +238,7 @@ const lift=(speed,ads=false)=>{
  close(feet.BootR,0,.003)
  return feet.BootL
 }
-const walkLift=lift(.5),runLift=lift(1),aimLift=lift(1,true)
+const walkLift=lift(3.2/7.6),runLift=lift(6.1/7.6),aimLift=lift(6.1/7.6,true)
 assert(runLift>walkLift+.025,'A sprint should clear the toe more than a walk')
 close(aimLift,walkLift,.001)
 q.speed=0;q.ads=false
@@ -249,7 +249,7 @@ for(const angle of [0,Math.PI/2,Math.PI,-Math.PI/2,Math.PI/4,-Math.PI*.75]){
  q.lateral=Math.sin(angle);q.forward=Math.cos(angle)
  let lo=Infinity,hi=-Infinity
  for(let k=0;k<96;k++){
-  q.travel=k*Math.PI*2/96/2.56;frame()
+  q.travel=k*Math.PI*2/96/2.17;frame()
   const left=position('BootL'),right=position('BootR')
   assert(right.x-left.x>.13,'Legs crossed during a lateral step')
   const step=right.z*q.forward-right.x*q.lateral

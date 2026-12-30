@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
 import {compoundBow} from '../public/bow.mjs'
+import {bowId,fullDraw,bowCant} from '../public/archery.mjs'
 const loader=new GLTFLoader()
 const staged=new Set(process.env.F07_REVIEW_ASSETS?.split(','))
 async function model(key){
@@ -161,13 +162,18 @@ function checkEye(weapon,id,bit){
   assert(open>=0&&open<=1&&cam.zoom>=last&&cam.zoom<3.5)
   last=cam.zoom
  }
- levelWeapon(weapon,id,bit,1)
  cam.updateMatrixWorld()
- weapon.updateMatrixWorld(true)
  const project=y=>glass.localToWorld(new T.Vector3(0,.108+y,fit.ocular)).project(cam)
- const center=project(0),diameter=project(fit.radius).y
- assert(Math.hypot(center.x,center.y)<.0001,'off-axis '+id+' '+bit)
- assert(Math.abs(diameter-fit.diameter)<.001,'aperture '+id+' '+bit+' '+diameter)
+ for(const draw of id===bowId?[0,fullDraw-3,fullDraw]:[0]){
+  levelWeapon(weapon,id,bit,1,bowCant(draw,1))
+  weapon.updateMatrixWorld(true)
+  const center=project(0),edge=project(fit.radius)
+  // A canted optic rotates its upper rim sideways. Measure in pixels
+  // relative to the viewport height, accounting for both screen axes.
+  const diameter=Math.hypot(edge.x*cam.aspect,edge.y)
+  assert(Math.hypot(center.x,center.y)<.0001,'off-axis '+id+' '+bit)
+  assert(Math.abs(diameter-fit.diameter)<.001,'aperture '+id+' '+bit+' '+diameter)
+ }
  assert.equal(eyeRelief(cam,id,bit,0),0)
  assert(cam.zoom===1&&cam.position.z===0)
  weapon.position.copy(saved);weapon.quaternion.copy(rotation)

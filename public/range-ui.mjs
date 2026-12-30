@@ -29,6 +29,7 @@ export function rangeUI(range,L,{lock,leave,settings,changed}){
   '<div class="rangeRack" role="group" aria-label="'+L('选择武器','Choose weapon')+'">'+
   rack.map((i,n)=>'<button data-gun="'+i+'" title="'+title(i)+'"><kbd>'+('1234567890-=]'[n])+'</kbd>'+(i===12?bowIcon():i===3&&p.melee?meleeIcon(p.melee):'<i style="--row:'+i+'"></i>')+'<b>'+title(i)+'</b></button>').join('')+'</div>'
  document.body.append(root)
+ root.querySelector('.rangeReport').append(document.getElementById('stamina'))
  const get=q=>root.querySelector(q)
  const hintLine=get('.rangeHint')
  const gunName=get('.rangeReport b'),values=root.querySelectorAll('dd'),mods=get('.rangeMods')
@@ -46,7 +47,7 @@ export function rangeUI(range,L,{lock,leave,settings,changed}){
   const key=[i,bits,p.melee,range.endless,range.moving,range.armored].join('/')
   if(active!==key){
    active=key;gunName.textContent=title(i)
-   hintLine.textContent=i===12?L('长按拉弦　松手射击　R 收弓','Hold to draw　 Release to shoot　 R Cancel'):L('Tab　装备','Tab　Loadout')
+   hintLine.textContent=i===12?L('左键拉满松开发射　右键开镜　切枪取消','Hold LMB, release at full draw　 RMB aims　 Switch to cancel'):L('Tab　装备','Tab　Loadout')
    get('[data-cmd="endless"]').disabled=i===12
    for(const el of root.querySelectorAll('[data-gun]'))el.setAttribute('aria-pressed',+el.dataset.gun===i)
    for(const name of Object.keys(options))get('[data-cmd="'+name+'"]').setAttribute('aria-pressed',range[name]&&(name!=='endless'||i!==12))

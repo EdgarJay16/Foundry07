@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import {start,tick} from './authority.mjs'
 import {arenaName,expedition,coop,matchSeconds,roomSize} from '../public/arena.mjs'
-import {choices,choose,allies,runGoal} from '../public/expedition.mjs'
+import {startRun,choices,choose,allies,runGoal} from '../public/expedition.mjs'
 import {rounds as R} from '../public/round-rules.mjs'
 import {rng,visible,eyePoint,distance} from '../public/world.mjs'
 import {path} from '../navigation.mjs'
@@ -20,7 +20,7 @@ for(let seed=1;seed<=n;seed++)for(const style of styles){
  Math.random=rng(3026+seed)
  const clients=Array.from({length:count},(_,id)=>({p:{id,ws:{readyState:0},bot:false,last:Date.now()},route:[],next:0,drift:0,react:0}))
  const p=clients[0].p,r={players:clients.map(c=>c.p)}
- start(r)
+ start(r);r.seed=3026+seed;startRun(r)
  const cards=choices(r.seed,0,0,'')
  assert.equal(new Set(cards).size,3)
  choose(r,p,1,0);choose(r,p,0,3);assert(!p.cards)
@@ -28,7 +28,7 @@ for(let seed=1;seed<=n;seed++)for(const style of styles){
  assert(!allies(p,r.players[6]))
  const noise=rng(seed)
  let stage=-1,ticks=0,down=0,fights=0,steals=0,prior=0,owner=-1,change=0
- const points=[],legs=[],times=[],clear=[],costs=[]
+ const duration=[],points=[],legs=[],times=[],clear=[],costs=[]
  const stops=new Map(),slowest={seconds:0}
  const chooseGoal=(s,q)=>style==='hunt'?(q||r.players.filter(x=>x!==s&&x.hp&&!allies(s,x)).sort((a,b)=>distance(a,s)-distance(b,s))[0]||s):runGoal(r,s)
  for(;r.phase==='play'&&ticks<40000;ticks++){
@@ -45,7 +45,7 @@ for(let seed=1;seed<=n;seed++)for(const style of styles){
    fights++
    if(!p.hp)down++
    if(e.legs!==prior){
-    prior=e.legs;legs[stage]=e.legs;times[stage]??=Math.round(t%R.seconds-R.draft)
+    prior=e.legs;legs[stage]=e.legs;times[stage]??=Math.round(t-e.combatStart)
    }
    if(e.owner!==owner){
     if(e.owner<0&&e.cargo)steals++
@@ -94,31 +94,34 @@ for(let seed=1;seed<=n;seed++)for(const style of styles){
   if(e.phase!==change){
    change=e.phase
    if(change===2){
+    legs[stage]=e.legs
+    if(e.done)times[stage]??=Math.round(r.time-e.combatStart)
+    duration.push([e.mode,Math.round(r.time-e.combatStart),e.done])
     clear.push(p.points)
     if(process.argv.includes('--trace'))console.log('  Round',stage+1,'legs',e.legs,'step',e.step,'site',e.site,'owner',e.owner,'awake',e.awake,'tally',r.players.map(q=>q.tally).join('/'),'first',times[stage])
    }
   }
  }
- assert.equal(r.phase,'end');assert.equal(matchSeconds,1320)
- assert.equal(ticks,matchSeconds*30);assert.equal(fights,R.count*(R.seconds-R.draft-R.report)*30)
- assert.equal(new Set(points).size,district(coop).points.length)
+ assert.equal(r.phase,'end');assert(matchSeconds<=600&&r.time<=matchSeconds)
+ assert(ticks<=matchSeconds*30&&Math.abs(ticks/30-r.time)<.01);assert(fights>0&&fights<=R.count*(R.seconds-R.draft-R.report)*30)
+ assert.equal(new Set(points).size,R.count)
  assert(points.every((v,i)=>i===0||v!==points[i-1]))
- assert(r.players.every(q=>q.cards.length===8&&Number.isFinite(q.x+q.y+q.z)))
+ assert(r.players.every(q=>q.cards.length===R.count&&Number.isFinite(q.x+q.y+q.z)))
  const clears=legs.filter(n=>n>=(coop?R.circuits:1)).length
  if(coop){
   assert.equal(r.ex.secured,clears)
-  assert.equal(r.ex.boost,legs.filter(n=>n>R.circuits).length)
+  assert.equal(r.ex.boost,legs.slice(0,-1).filter(n=>n>=R.circuits).length)
   assert(Number.isInteger(p.late)&&p.late>=0&&p.late<=12&&p.late%2===0)
   assert(p.late<=legs.reduce((n,v,i)=>n+(v>=R.circuits?R.late[i]:0),0))
   if(style==='idle')assert.equal(p.late,0)
  }else{
   assert(r.players.every(q=>q.late===0))
  }
- assert.equal(p.place===1,coop?clears>=R.win:r.winner===0)
+ assert.equal(p.place===1,coop?r.ex.bossDown:r.winner===0)
  if(style==='idle')assert.notEqual(p.place,1)
  assert.equal(r.drops.length,0);assert.equal(r.items.length,0)
  costs.sort((a,b)=>a-b)
  console.log(JSON.stringify({map:arenaName,seed,count,style,kills:p.kills,deaths:p.falls,down:Math.round(1000*down/fights)/10,
-  score:p.points,place:p.place,delivered:p.deliveries,total:legs.reduce((a,b)=>a+b,0),clears,
+  time:r.time,duration,score:p.points,place:p.place,delivered:p.deliveries,total:legs.reduce((a,b)=>a+b,0),clears,
   first:times,bonus:r.ex.boost,steals,medals:clear,slowest,ms95:+costs[Math.floor(.95*costs.length)].toFixed(3)}))
 }

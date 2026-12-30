@@ -1,15 +1,18 @@
 import * as T from 'three/webgpu'
 import {pumpPull} from './recoil.mjs'
 import {sightHeight,aimDepth} from './sight-fit.mjs'
+import {bowCant} from './archery.mjs'
 
 // The first-person mount is reset every frame, before movement, reload,
 // inspection and impulse. The optic centre is a real mesh-space dimension.
 const handgun=id=>id===2||id===11
-export function levelWeapon(gun,id,bits,ads){
+export function levelWeapon(gun,id,bits,ads,cant){
  const rest=1-ads,pistol=handgun(id)
  if(id===12){
-  gun.position.set(.15*rest,-.145*rest-sightHeight(id,bits)*ads,-.479*rest-aimDepth*ads)
-  gun.rotation.set(0,.125*rest,-.32*rest,'XYZ')
+  // Rotate the bow about its sight, not about the grip below the lens.
+  const roll=-(cant??bowCant(0,ads)),h=sightHeight(id,bits)*ads
+  gun.position.set(.15*rest+Math.sin(roll)*h,-.145*rest-Math.cos(roll)*h,-.479*rest-aimDepth*ads)
+  gun.rotation.set(0,.125*rest,roll,'XYZ')
   return
  }
  gun.position.set((pistol?.151:.182)*rest,-(pistol?.152:.182)*rest-sightHeight(id,bits)*ads,

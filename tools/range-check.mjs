@@ -5,6 +5,9 @@ import {guns,blocks,floor,trace,rng} from '../public/world.mjs'
 import {attachments,capacity,armorCap,reloadTime,recoilScale} from '../public/loadout.mjs'
 import {line,paper,rack,hotkeys,installDeck,createRange} from '../public/range.mjs'
 import {buildRange} from '../public/range-scene.mjs'
+import {fullDraw} from '../public/archery.mjs'
+import {switchTicks} from '../public/arsenal.mjs'
+import {advance,predicted} from '../public/deploy.mjs'
 import {lobbyHome} from '../public/operations.mjs'
 
 assert.deepEqual([...rack].sort((a,b)=>a-b),guns.map((_,i)=>i))
@@ -38,7 +41,7 @@ const last=type=>events.findLast(e=>e.event===type)
 const aim=(x,z,h)=>({yaw:Math.atan2(x-p.x,p.z-z),pitch:Math.atan2(line.y+h-p.y-1.57,Math.hypot(x-p.x,z-p.z))})
 const shotAt=(q,h=1.17)=>{
  const target={...aim(q.x,q.z,h),ads:true}
- if(p.weapon===12)ticks(23,{...target,fire:true})
+ if(p.weapon===12)ticks(fullDraw,{...target,fire:true})
  ticks(1,{...target,fire:p.weapon!==12,loose:p.weapon===12})
 }
 const centre=range.targets.find(q=>q.distance===10)
@@ -110,7 +113,7 @@ for(const [part,bits,v,h] of [[12,16,88,100],[10,20,74,84],[22,132,84,69],[10,12
 range.mount(9);range.mount(8)
 assert.equal(p.bits,1)
 range.mount(10);range.mount(11);assert.equal(p.bits,13)
-ticks(10);shotAt(centre);range.reload()
+ticks(p.swapTicks+1);shotAt(centre);range.reload()
 assert(p.load>0)
 range.select(5);assert(!p.load&&!p.bits)
 range.select(4);assert.equal(p.bits,13)
@@ -138,7 +141,7 @@ assert.equal(dots.count,160)
 assert(dots.instanceMatrix.array.every(Number.isFinite))
 stage.clear();assert.equal(dots.count,0)
 range.reset();ticks(30,{x:1,run:true})
-assert(p.x>line.x+5&&p.speed>.98&&p.moveCone>0)
+assert(p.x>line.x+4&&p.x<line.x+5&&Math.abs(p.speed-6.1/7.6)<.001&&p.moveCone>0)
 ticks(100,{x:1,run:true})
 assert(p.x<line.x+14.6&&p.x>line.x+14&&p.vx===0)
 range.reset();ticks(2,{jump:true})
@@ -146,6 +149,43 @@ assert(p.vy>0&&p.y>line.y)
 ticks(40,{crouch:true,peek:1})
 assert.equal(p.y,line.y);assert.equal(p.crouch,1);assert.equal(p.peek,1)
 console.log('PASS individual pellet marks, bounded paper impacts, automatic reload, endless magazine, stance and collision')
+
+for(const i of rack){
+ if(p.weapon===i)range.select(i===4?2:4)
+ range.reset()
+ range.select(i)
+ const shots=p.shot
+ assert.equal(p.swapTicks,switchTicks[i])
+ ticks(p.swapTicks,{fire:true,ads:true})
+ assert.equal(p.shot,shots,'fired while equipping '+i)
+ assert.equal(p.swapTicks,0)
+ assert.equal(p.drawTicks,0)
+ assert.equal(p.ads,false)
+}
+range.reset()
+const sprint={z:-1,run:true}
+let previous=predicted(p)
+// 240 moving ticks plus the zero-speed frame at the reversal.
+for(let i=0;i<241;i++){
+ const u={...cmd,...sprint,z:i<143?-1:1}
+ ticks(1,u);advance(previous,u,1/30)
+ assert.equal(previous.stamina,p.stamina)
+ assert.equal(previous.winded,p.winded)
+ assert.equal(previous.vz,p.vz)
+}
+assert.equal(p.stamina,0);assert(p.winded)
+ticks(45,sprint)
+assert(p.winded&&p.stamina>10&&p.stamina<15)
+assert.equal(p.vz,-3.2)
+ticks(1,{...sprint,jump:true});assert.equal(p.vy,0)
+ticks(35,{z:1});assert(!p.winded&&p.stamina>=30)
+ticks(168);assert.equal(p.stamina,100)
+ticks(2,{jump:true});assert.equal(p.stamina,85)
+range.reset();ticks(180,{x:1,run:true})
+assert.equal(p.stamina,100,'blocked movement must recover energy')
+ticks(30,{z:1,run:true});assert(p.stamina<100)
+range.reset();assert.equal(p.stamina,100);assert(!p.winded)
+console.log('PASS 13 switch locks; sprint depletion, held-key recovery, jump, prediction, collision and reset')
 
 // Mix changes, bursts and reversals for long enough to catch leaked state.
 const random=rng(2607)

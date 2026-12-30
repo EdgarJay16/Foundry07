@@ -436,6 +436,15 @@ body[data-page=arsenal] #menu{
 #hud #health .armour{height:.42rem;background:#ddeaf341}
 #hud #plateLine{background:linear-gradient(0deg,#69afd5,#9cd7f7)}
 #hud #health .hp{height:.39rem;margin-top:.27rem}
+#stamina:not([hidden]){display:flex;align-items:center;gap:.27rem;margin-top:.24rem}
+#stamina{color:#89e6d0}
+#stamina svg{width:.83rem;height:.83rem;fill:currentColor}
+#stamina div{position:relative;flex:1;background:#e2f4ff3a;overflow:hidden;transform:skewX(-14deg)}
+#staminaLine{display:block;height:max(3px,.24rem);background:currentColor;transform-origin:left}
+#stamina.low{color:#ffbe61}
+#stamina.winded{color:#ff8461}
+#stamina.winded div:after{content:"";position:absolute;inset:0 auto 0 30%;width:2px;background:#ffe6bd}
+@media(prefers-reduced-motion:no-preference){#staminaLine{transition:transform .1s linear}}
 #hud #kitHint{color:#d9e6ef;font-weight:590;font-size:.78rem;white-space:nowrap}
 #hud #kitHint:empty{display:none}
 #hud #ammo{

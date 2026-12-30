@@ -21,6 +21,7 @@ export class GunMotion {
   this.owner=null;this.weapon=-1
   this.phase=this.gait=this.forward=this.trail=this.run=this.raised=0
   this.climb=this.fall=this.impact=this.pan=this.nod=this.still=0
+  this.breath=this.effort=0
   this.landAge=1
   this.lean={x:0,v:0}
  }
@@ -46,6 +47,10 @@ export class GunMotion {
   const sprint=state.run&&grounded&&!busy&&ads<.12&&age>.09
   const goal=sprint?ease(0,7.2,speed):0
   if(dt>0){
+   // Integrate the phase so a change in energy never snaps the wrists.
+   const fatigue=clamp(1-(p.stamina??100)/100,0,1)
+   this.effort=follow(this.effort,fatigue,fatigue>this.effort?3:1.6,dt)
+   this.breath=(this.breath+dt*(1.66+1.86*this.effort))%tau
    this.forward=follow(this.forward,ahead,16*rate,dt)
    this.trail=follow(this.trail,ahead,6.5*rate,dt)
    spring(this.lean,side,21*rate,18.7*rate,dt)
@@ -80,9 +85,10 @@ export class GunMotion {
   const settle=.55+.45*ease(.09,.23,age)
   const walk=this.gait*(1-this.run)*free*settle
   const land=2.2*this.impact*Math.exp(-14*this.landAge)*Math.sin(23*this.landAge)
-  const idle=ease(2.1,2.9,this.still)*free
-  const x=(.014*walk+.023*run)*sway+free*(-.016*lean-.004*this.pan)+.004*idle*Math.sin(time*1.83)
-  const y=(.009*walk+.012*run)*step+free*(-.017*land-.013*this.climb-.003*this.nod)+.003*idle*Math.sin(time*2.13)
+  const idle=free*(.46+.54*ease(.18,.94,this.still))*(1-.55*this.gait)*(1+.9*this.effort)
+  const rise=Math.sin(this.breath)+.16*Math.sin(2*this.breath+.36)
+  const x=(.014*walk+.023*run)*sway+free*(-.016*lean-.004*this.pan)+.0022*idle*Math.sin(this.breath-.84)
+  const y=(.009*walk+.012*run)*step+free*(-.017*land-.013*this.climb-.003*this.nod)+.0037*idle*rise
   // Counter-rotate about a point down the bore. Sights follow a much
   // shorter arc at full ADS. The compact low-ready crosses the chest.
   return {

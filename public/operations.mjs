@@ -5,8 +5,8 @@ const solos=n=>[n+' 人单排',n+' solos']
 export const maps={
  foundry:[['铸造厂 07','Foundry 07'],solos(arenaSeats.foundry),['滨海工业区　 /　 清晨','COASTAL PLANT  /  DAWN'],['地面潜入或跳伞空降。搜集装备，挺过三轮缩圈。','Deploy by land or air. Gear up and survive three zone collapses.']],
  school:[['白桦教学楼','Birch Academy'],solos(arenaSeats.school),['四层教学楼　 /　 白昼','FOUR FLOORS  /  DAY'],['每层部署一人。封锁预警持续 36 秒，及时换层，留到最后。','One player per floor. Move within 36 seconds of a lockdown warning.']],
- tide:[['星湾游乐园','Starbay Park'],['1–4 人合作','1–4 co-op'],['断电行动　 /　 22 分钟','BLACKOUT  /  22 MIN'],['海湾电网陷入瘫痪，备用电路沿游乐设施铺开，熔芯是重启园区的关键。','Power has failed along the bay. A network of emergency circuits links the rides to the core.']],
- relay:[['星港总站','Starport Central'],['8 人单排','8 solos'],['密函争夺　 /　 22 分钟','INTERCEPT  /  22 MIN'],['末班列车已经封闭。密函在大厅与站台间转手，检票闸机仍在运行。','The last train is locked. A case changes hands between the concourse and platforms. The gates are still running. Eight rounds.']],
+ tide:[['星湾游乐园','Starbay Park'],['1–4 人合作','1–4 co-op'],['午夜巡游　 /　 最长 9:35','MIDNIGHT RUN  /  9:35 MAX'],['摩天轮再度亮起时，夜巡队也回来了。','The wheel flickers back to life. The night watch returns.']],
+ relay:[['星港总站','Starport Central'],['8 人单排','8 solos'],['末班列车　 /　 最长 9:35','LAST TRAIN  /  9:35 MAX'],['车站封锁。最后一张车票仍在八名乘客之间辗转。','The terminal is sealed. Eight passengers, one ticket left.']],
  train:[['海峡特快','Strait Express'],['1 对 1','1 v 1'],['跨海大桥　 /　 朝阳','SEA BRIDGE  /  SUNRISE'],['沿车厢或车顶推进。每轮从出生点拾取满配枪，坠车即输掉本轮。','Fight inside or on the roof. Pick up a fitted gun at spawn. A fall costs the round.']]
 }
 const identities={
@@ -50,11 +50,11 @@ const rules={
   ['楼层封锁','Lockdown','四层各一名玩家，物资分布在教室、画室和办公室。','One player per floor. Classrooms, studios and offices contain gear.'],
   ['安全层','Safe floor','随机楼层在预警 36 秒后开始持续造成伤害，直至只剩一个安全楼层。','A random floor becomes hazardous after a 36-second warning, until only one floor is safe.']],
  tide:[
-  ['断电行动','Blackout','每条电路由通电、击破精英、送达熔芯组成。两条电路点亮一轮。','Each circuit runs from power-up to an elite fight and a core delivery. Two circuits clear the round.'],
-  ['增压','Overdrive','第三次交付为全队提供补给和持续增伤。八轮中五轮成功即为胜方。','A third delivery supplies the team and boosts damage. Five successful rounds out of eight win.']],
+  ['午夜巡游','Midnight Run','首轮送回熔芯。追猎、连击与过载随机登场，每次行动成功削减首领 20 点护甲，全队增伤 2.5%。','Return the core. Hunt, chain kills and overcharge in shuffled order. Each success removes 20 boss armor and adds 2.5% team damage.'],
+  ['午夜首领','Midnight Boss','四秒内接续淘汰多得一枚火花。过载时持芯充电，过站加 8，淘汰加 3。末轮击败两阶段首领取胜。','Chain kills within 4s for extra sparks. Charge by carrying, passing gates (+8) or killing (+3). Beat both boss phases to win.']],
  relay:[
-  ['密函争夺','Intercept','密函经过闸机后可以交付。携带者位置间歇公开，密函掉落后保留验票状态。','A case can be delivered after validation. Its carrier pings periodically. Dropped cases retain validation.'],
-  ['奖章','Medals','取函、验票和交付均计分。单轮前五名奖励 6、4、3、2、1 枚奖章，按取函、验票、交付分别封顶 2、4、6 枚。八轮累计最多者获胜。','Taking, validating and delivering score points. Top five earn 6, 4, 3, 2 and 1 medals, capped at 2 for pickup, 4 for validation or 6 for delivery. Most medals after eight rounds wins.']],
+  ['末班列车','Last Train','五轮累计奖章决胜。密函需验票，末班车票则直接交付，击杀持票人即接手。','Most medals after five rounds wins. Stamp a dispatch before delivery. The final ticket transfers to the killer and needs no stamp.'],
+  ['悬赏与兑现','Contracts','悬赏榜首值 3 分。持金票按秒计分，过闸加 6。兑现轮淘汰获得 2 枚筹码，阵亡丢失未存筹码，击杀者夺走一半。','A bounty leader is worth 3. Hold the gold ticket for points, gates add 6. Cash Out kills pay 2 chips. Death loses unbanked chips and the killer takes half.']],
  train:[
   ['双线对攻','Two decks','双方在列车两端随机部署，可用武器相同。坠车视为淘汰。','Random starts at opposite ends with matching gear. Falling counts as elimination.'],
   ['赛制','Series','一命决胜、先得 10 分或先得 30 分。每轮重新配枪。','Sudden death, first to 10 or first to 30. New gear each round.']]

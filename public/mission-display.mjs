@@ -22,11 +22,12 @@ function eventTag(e,L){
   coop?L('互动加速 50%','Interact +50%'):L('位置脉冲 3s','Ping 3s')
  ][e.event]
 }
+const mission=(e,L)=>L(...(coop?R.tide:R.relay)[e.mode])
 function prompt(m,p,L){
  const e=m.zone.ex,mine=p.id===e.owner,who=id=>escape(m.players[id]?.name)
  const bonus=coop&&R.late[e.i]
- if(e.phase===0)return [L('备战','Draft'),site(e.site,L),L(...R.events[e.event]),eventTag(e,L)]
- if(e.phase===2)return [L('战报','Results'),coop?L('断电行动','Blackout'):L('密函争夺','Dispatch'),'',e.next?L('下一轮自动部署','Automatic deployment'):L('准备结算','Final results')]
+ if(e.phase===0)return [mission(e,L),site(e.site,L),L(...R.events[e.event]),eventTag(e,L)]
+ if(e.phase===2)return [L('战报','Results'),mission(e,L),'',e.next?L('下一轮自动部署','Automatic deployment'):L('准备结算','Final results')]
  let verb='',note='',target=site(e.site,L)
  if(coop){
   if(e.rest){verb=L('整备','Regroup');note=e.rest+'s'}
@@ -44,10 +45,30 @@ function prompt(m,p,L){
    note=mine?L('持函　暴露倒计时 ','You · Pulse in ')+e.pulse+'s':who(e.owner)+'　'+L('脉冲 ','Ping ')+e.pulse+'s'
   }
  }
- const tip=coop?e.legs<R.circuits?L('电路 ','Circuits ')+e.legs+'/'+R.circuits:e.legs===R.circuits?L('加赛　全队增伤','Bonus · Team boost'):L('增压 +','Boost +')+e.boost*2.5+'%':
+ const mode=e.mode
+ if(coop&&mode===1||coop&&mode===4){
+  verb=mode===1?L('追猎','Hunt'):L('首领','Boss')
+  target=e.elite>=0?who(e.elite):L('增援','Incoming')
+  note=e.elite>=0?L('耐久 ','HP + armor ')+e.guard:e.rest+'s'
+ }else if(coop&&mode===2){
+  verb=L('焰火连击','Firestorm');target=L('火花 ','Sparks ')+e.value+'/'+e.goal
+  note=e.chain?L('双倍 ','Double ')+e.chain+'s':L('连击窗口 4s','Chain in 4s')
+ }else if(coop&&mode===3){
+  verb=e.owner<0?L('夺芯','Recover'):mine?L('过载','Charge'):L('护送','Escort')
+  note=L('电量 ','Power ')+e.value+'/'+e.goal
+ }else if(!coop&&mode===1){
+  verb=L('头号悬赏','Most Wanted');target=e.marked<0?L('首杀','First blood'):who(e.marked)
+  note=L('领先 ','Top ')+e.value+'/'+e.goal
+ }else if(!coop&&mode===3){
+  verb=L('兑现','Cash Out');note=L('未存 ','At risk ')+e.purses[p.id]
+ }else if(!coop&&(mode===2||mode===4)){
+  verb=e.owner<0?L('夺票','Claim'):mine?L('持票','Carrier'):L('截票','Steal')
+  note=mine?mode===2?L('过闸 +6','Gate +6'):L('末班列车','Last Train'):e.owner>=0?who(e.owner):mission(e,L)
+ }
+ const tip=coop?L('增压 +','Power +')+e.boost*2.5+'%':
   L('本轮 ','Round ')+e.live[p.id]+'　/　'+L('最高 ','Best ')+Math.max(...e.live)
  if(!p.hp)return [L('重返 ','Return ')+e.down[p.id]+'s',target,verb,tip]
- const personal=bonus?L('额外 +','Bonus +')+bonus+' '+L('币','cr')+' '+(!m.report?.contributed?L('得任务分或淘汰 2 人','Task or 2 kills'):e.legs<R.circuits?L('等待复电','Restore power'):'✓'):''
+ const personal=bonus?L('额外 +','Bonus +')+bonus+' '+L('币','cr')+' '+(!m.report?.contributed?L('得任务分或淘汰 2 人','Task or 2 kills'):e.legs<R.circuits?L('行动中','Active'):'✓'):''
  const pass=mine&&e.pass!==undefined?'<b>F　'+(coop?L('交接 / 放下','Pass / Drop'):L('放下诱敌','Drop decoy'))+'</b>':personal||eventTag(e,L)
  return [verb,target,note,tip+'　·　'+pass]
 }
@@ -60,7 +81,7 @@ let lastDeal='',condenseAt=0
 function draft(m,L,accent){
  const e=m.zone.ex,id=m.id,deck=e.cards[id],hand=e.hands?.[id]
  const {gun,swapped,waiting}=draftModel(m)
- const reward=coop&&R.late[e.i]?'<div class="dealLink">'+L('本轮复电且个人获得任务分或淘汰 2 人　额外 +','Restore power + earn task points or get 2 kills　+')+R.late[e.i]+L(' 铸币',' credits')+'</div>':''
+ const reward=coop&&R.late[e.i]?'<div class="dealLink">'+L('本轮达标且个人获得任务分或淘汰 2 人　额外 +','Complete task + earn task points or get 2 kills　+')+R.late[e.i]+L(' 铸币',' credits')+'</div>':''
  if(deck.length!==e.i){
   const signature=[m.round,m.seed,id,e.i].join('/'),now=performance.now()
   if(signature!==lastDeal){lastDeal=signature;condenseAt=now+1500}
@@ -77,11 +98,12 @@ function draft(m,L,accent){
  const source=globalThis.f07Asset?.('rack.png')||'assets/rack.png'
  const labels=[L('机动','Mobile'),L('火力','Assault'),L('精确','Precise')]
  return '<section class="dealHand '+accent+'" data-swap="'+swapped+'" style="--armKit:url(&quot;'+source+'&quot;)">'+
-  '<header><b>'+L('配装','Loadout')+'　'+['Ⅰ','Ⅱ','Ⅲ'][level-1]+'</b>'+
+  '<header><b>'+mission(e,L)+'　'+['Ⅰ','Ⅱ','Ⅲ'][level-1]+'</b>'+
   '<small>'+L('1–3 指定武器　 7–9 确认强化　 Tab 光标','1–3 Weapon　 7–9 Confirm perk　 Tab Cursor')+'</small><time></time></header>'+
   '<div class="dealColumns">'+hand.map((n,i)=>{
    const [cn,en,zh,us]=perks[n]
-   const [name,title,tint]=family(n),extra=combo(deck,n,L),w=guns[i],active=gun===i
+   const [name,title,tint,pair,triple]=family(n),extra=combo(deck,n,L),w=guns[i],active=gun===i
+   const benefit=extra?'↗ '+extra:L('2 件　','2×  ')+L(...pair)+'<br>'+L('3 件　','3×  ')+L(...triple)
    const redraw=swapped<0&&i===(gun<0?1:gun)
    return '<article style="--tone:'+tint+'" class="'+(active?'locked':'')+'">'+
     '<button type="button" class="dealGun" data-deal="gun" data-slot="'+i+'" aria-pressed="'+active+'">'+
@@ -89,7 +111,7 @@ function draft(m,L,accent){
     (w===12?bowIcon(2):'<i style="--row:'+w+'"></i>')+'</button>'+
     '<button type="button" class="perk" data-deal="pick" data-slot="'+i+'"'+(waiting?' disabled':'')+'>'+
     '<kbd>'+(7+i)+'</kbd><b>'+L(cn,en)+'</b><em>'+L(name,title)+'</em>'+
-    '<small>'+L(zh,us)+'</small><span class="dealLink">'+(extra?'↗ '+extra:'')+'</span></button>'+
+    '<small>'+L(zh,us)+'</small><span class="dealLink">'+benefit+'</span></button>'+
     (swapped<0?'<button type="button" class="redraw" data-deal="reroll" data-slot="'+i+'"'+(waiting?' disabled':'')+'>'+
       (redraw?'<kbd>0</kbd>':'↻')+L('换一张','Reroll')+'</button>':
      '<div class="spent">'+(swapped===i?'↻ '+L('已重抽','Redrawn'):'')+'</div>')+
@@ -98,9 +120,9 @@ function draft(m,L,accent){
 }
 function report(m,L,accent){
  const e=m.zone.ex,id=m.id,award=e.awards?.[id]||0
- const title=coop?(e.legs>=R.circuits?L('电力恢复','Restored'):L('电路中断','Offline')):
+ const title=coop?(e.legs>=R.circuits?L('行动成功','Success'):L('行动失败','Failed')):
   e.victor===id?L('本轮第一','Round won'):e.victor>=0?L('领先　','Leader　')+escape(m.players[e.victor].name):L('本轮结束','Round ended')
- const data=coop?L('交付熔芯 ','Cores ')+e.legs+'　·　'+L('累计复电 ','Restored ')+e.secured+'/'+R.win:
+ const data=coop?mission(e,L)+'　·　'+L('增压 +','Boost +')+e.boost*2.5+'%':
   L('行动分 ','Round points ')+e.live[id]+'　·　'+L('奖章 +','Medals +')+award
  const follow=e.next?e.next.map((x,i)=>'<span><b>'+marker(i+1)+'</b>'+site(x,L,true)+'</span>').join('<i>›</i>'):''
  const gain=coop&&m.report?.bonus
@@ -113,15 +135,15 @@ export function drawExpedition(L,html,time,m,me){
  const z=m.zone,e=z.ex,id=me.id,deck=e.cards[id]||''
  const accent=coop?'tide':'relay'
  const stage=[L('备战','Draft'),L('行动','Live'),L('战报','Results')][e.phase]
- html('zone','<b>'+stage+'</b> '+(e.i+1)+'/8　'+time(z.left))
+ html('zone','<b>'+stage+'</b> '+(e.i+1)+'/'+R.count+'　'+time(z.left))
  html('score','<div><b>'+time(e.left)+'</b>'+L('剩余','Left')+'</div>'+(coop?
-  '<div><b>'+e.secured+'/8</b>'+L('复电 ≥5','Need 5')+'</div>':
+  '<div><b>'+e.boost+'/4</b>'+L('增压','Boost')+'</div>':
   '<div><b>'+e.scores[id]+'</b>'+L('奖章','Medals')+'</div><div><b>'+Math.max(...e.scores)+'</b>'+L('最高','Best')+'</div>'))
  const [verb,target,note,info]=prompt(m,me,L)
  const active=e.phase===1&&e.tap===id
  const delta=z.next.y-me.y
  const lift=e.phase!==2&&Math.abs(delta)>R.height?' <span class="lift">'+(delta>0?'↑':'↓')+Math.round(Math.abs(delta))+'m</span>':''
- const progress=active?e.progress:e.phase===1?(coop?Math.min(1,e.legs/R.circuits):e.step/2)*100:
+ const progress=active?e.progress:e.phase===1?Math.min(1,(coop||e.mode>0&&e.mode<4)?e.value/e.goal:e.step/2)*100:
   100*z.left/(e.phase===2?R.report:R.draft)
  html('expStatus','<div data-phase="'+e.phase+'" class="objective '+accent+(active?' holding':'')+'">'+
   '<div class="exMain"><b>'+verb+'</b><strong>'+target+lift+'</strong><span>'+note+'</span></div>'+

@@ -7,7 +7,9 @@ import {encodeSnapshot,decoder} from '../public/wire.mjs'
 import {createRange,installDeck,line} from '../public/range.mjs'
 import * as T from 'three/webgpu'
 import {compoundBow,bowAction,arrowEffects} from '../public/bow.mjs'
-import {fullDraw,minimumDraw,drawLimit,steadyUntil,arrowSpread,arrowProfile} from '../public/archery.mjs'
+import {fullDraw,minimumDraw,nockTime,drawLimit,steadyUntil,arrowSpread,arrowProfile,bowCant} from '../public/archery.mjs'
+import {levelWeapon} from '../public/weapon-actions.mjs'
+import {sightHeight} from '../public/sight-fit.mjs'
 
 const i=gunFor(27),g=guns[i]
 assert.equal(g.id,'bow')
@@ -55,11 +57,13 @@ const pitch=.5*Math.asin(50*g.gravity/g.arrowSpeed**2)
 assert.equal(arrowTrace(from,ray,poses).target,undefined)
 const actor={...p,weapon:i,vy:0,yaw:0,pitch,heat:0,sight:1,speed:0}
 const {hit,shot}=resolveShot(actor,poses,from,(q,amount)=>({amount,kill:false}),true,()=>0)
-const partial=resolveShot({...actor},poses,from,()=>assert.fail('partial draw should fall short'),true,()=>0,minimumDraw)
+// Low-power profiles are physics fixtures only. No live partial draw can fire.
+assert.equal(minimumDraw,fullDraw)
+const partial=resolveShot({...actor},poses,from,()=>assert.fail('partial draw should fall short'),true,()=>0,5)
 assert(!partial.hit&&partial.shot.flight>shot.flight)
-const short=arrowProfile(g,minimumDraw)
+const short=arrowProfile(g,5)
 assert(short.damage<g.damage&&short.arrowSpeed<g.arrowSpeed)
-assert(arrowSpread(minimumDraw)>arrowSpread(drawLimit));assert.equal(arrowSpread(steadyUntil),0)
+assert(arrowSpread(5)>arrowSpread(drawLimit));assert.equal(arrowSpread(steadyUntil),0)
 assert(arrowSpread(drawLimit)>0)
 assert.equal(shot.victim,target.id)
 assert(hit.head);assert(hit.amount>g.damage)
@@ -79,14 +83,19 @@ const events=[]
 const range=createRange(m=>events.push(m),()=>0)
 range.select(i)
 let seq=0
-const hold=(n,fire=true,loose=false)=>{while(n--)range.step({x:0,z:0,fire,loose,ads:true,yaw:0,pitch:0,seq:++seq})}
-const release=()=>hold(1,false,true)
-hold(12,false)
+const hold=(n,fire=true,loose=false,ads=true)=>{while(n--)range.step({x:0,z:0,fire,loose,ads,yaw:0,pitch:0,seq:++seq})}
+const release=(ads=true)=>hold(1,false,true,ads)
+hold(fullDraw+5,false)
+assert.equal(range.player.drawTicks,0)
 hold(minimumDraw-1);release();assert.equal(range.player.mags[i],40)
+assert.equal(range.player.drawTicks,0)
 hold(minimumDraw);hold(1,false);release();assert.equal(range.player.mags[i],40)
-hold(fullDraw);assert.equal(range.player.drawTicks,fullDraw)
+hold(fullDraw-6);hold(6,true,false,false)
+assert.equal(range.player.ads,false)
+assert.equal(range.player.drawTicks,fullDraw)
 assert.equal(range.player.mags[i],40)
-release();assert.equal(events.at(-1).draw,fullDraw)
+release(false);assert.equal(events.at(-1).draw,fullDraw)
+release(false)
 assert.equal(range.player.mags[i],39)
 hold(90);assert(range.player.drawTicks>fullDraw)
 assert.equal(range.player.mags[i],39)
@@ -94,11 +103,23 @@ range.mount(8);range.setOption('endless');range.reload()
 range.select(4);range.select(i)
 release()
 assert.equal(range.player.mags[i],39)
-for(let n=0;n<43;n++){hold(40);release()}
+for(let n=0;n<43;n++){hold(fullDraw+Math.ceil(nockTime*30)+1);release()}
 assert.equal(range.player.mags[i],0)
 assert.equal(range.scores[i].shots,40)
 assert.equal(range.player.load,0)
 range.reset();assert.equal(range.player.mags[i],40)
+for(const bits of [0,1,2,64]){
+ const mount=new T.Group()
+ for(const ads of [0,1])for(const ticks of [0,16,24,27,fullDraw,drawLimit]){
+  levelWeapon(mount,i,bits,ads,bowCant(ticks,ads))
+  assert.equal(mount.rotation.z,-bowCant(ticks,ads))
+  assert.equal(mount.rotation.z<0,ticks<fullDraw)
+  if(ads){
+   const centre=new T.Vector3(0,sightHeight(i,bits),0).applyQuaternion(mount.quaternion).add(mount.position)
+   assert(Math.hypot(centre.x,centre.y)<1e-6)
+  }
+ }
+}
 for(const low of [true,false]){
  const bow=compoundBow(low).clone(),pose=bowAction(bow)
  const shaft=bow.getObjectByName('F07_Shaft'),wheel=bow.getObjectByName('F07_CamUpper')

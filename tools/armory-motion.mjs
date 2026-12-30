@@ -9,6 +9,7 @@ import {install} from '../public/furniture.mjs'
 import {guns} from '../public/world.mjs'
 import {attachments,reloadTime} from '../public/loadout.mjs'
 import {Inspection,levelWeapon} from '../public/weapon-actions.mjs'
+import {bowRoll} from '../public/bow-feedback.mjs'
 import {actionSample,meleeId,selectMelee,palmSeat} from '../public/melee.mjs'
 import {separateLiveRound} from '../public/shot-shell.mjs'
 
@@ -154,7 +155,8 @@ const peak=(metric,n,label)=>{
 const sample=(hz,label,previous,checkGrip=true)=>{
  const {weapon:id,ads,bits}=state
  const gun=guns3[id]
- levelWeapon(gun,id,bits,ads)
+ state.bowRoll=id===12?bowRoll(state.drawTicks,ads,previous?state.bowRoll:undefined,1/hz):undefined
+ levelWeapon(gun,id,bits,ads,state.bowRoll)
  fp.update(state,1/hz,t+=1/hz,gun)
  const wrists=palms.map(b=>b.getWorldPosition(V()))
  for(let i=0;i<2;i++){
@@ -362,7 +364,7 @@ assert(maximum.coverMM.value<25,maximum.coverMM.label+' cover drift')
 assert(maximum.caseMM.value<3,maximum.caseMM.label+' case drift')
 assert(maximum.rightMps.value<7.1&&maximum.leftMps.value<4.5,'abrupt wrist transition '+JSON.stringify([maximum.leftMps,maximum.rightMps]))
 assert(maximum.strikeAngle.value<38&&maximum.guardAngle.value<24,'wrist bent away from forearm')
-assert(maximum.gripAngle.value<50&&maximum.supportAngle.value<55,'excessive wrist angle with gun')
+assert(maximum.gripAngle.value<50&&maximum.supportAngle.value<55,'excessive wrist angle with gun '+JSON.stringify([maximum.gripAngle,maximum.supportAngle]))
 assert(maximum.strikeRadPerSec.value<23&&maximum.repeatDegrees.value<2.5,'strike motion restarted with a jump')
 assert(clearance.every(px=>px>72),'melee prop obscures centre')
 console.log(JSON.stringify({frames,maximum,clearance}))

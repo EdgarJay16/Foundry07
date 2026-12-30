@@ -1,52 +1,53 @@
-// Draft order is common to all seats. A row holds two cards per rarity.
-// One base-36 character per pick keeps the full build in a reconnect snapshot.
+// One base-36 character per pick keeps the whole build in a reconnect snapshot.
+// Two cards per tier in each school. IDs are also used by the offline client.
 const schools=[
- ['连锁','Chain','#77dcff',['二连回甲 4','2 hits · +4 armor'],['四连增伤 15%','4 hits · +15% damage']],
- ['破阵','Rush','#ff916d',['近距淘汰回甲 14','Close kill · +14 armor'],['近距减伤 16% / 4秒','First close hit −16%']],
- ['鹰眼','Eagle','#ced08a',['远距首击回甲 7','Long opener · +7 armor'],['远距二连增伤 13%','Long follow-up +13%']],
- ['余烬','Ember','#f3a3ce',['满血脱战回甲 2/秒','Excess regen → armor'],['濒危时燃甲回血','Low · armor → HP']],
- ['接力','Relay','#7eeaca',['互动完成回甲 12','Task · +12 armor'],['携带者击杀回复 24','Carry kill · +24 HP']],
- ['接战','Pivot','#dab1ff',['换枪命中回甲 8','Swap hit · +8 armor'],['交替命中 +14% 伤害','Swap hit +14%']]
+ ['连锁','Chain','#77dcff',['每两连回甲 6','Every 2 hits · +6 armor'],['三连过载 2 秒，增伤 22%','3 hits · +22% for 2s']],
+ ['破阵','Rush','#ff916d',['近击回甲 14，间隔 4 秒','Close hit · +14 armor / 4s'],['破阵后 2 秒减伤 25%','Breach · −25% taken for 2s']],
+ ['鹰眼','Eagle','#ced08a',['远击标记 4 秒，回甲 10','Long hit · mark 4s, +10 armor'],['追击标记增伤 24%，回填一发','Marked · +24%, feed 1']],
+ ['余烬','Ember','#f3a3ce',['脱战 4 秒，每秒回 4 甲','Safe 4s · +4 armor/s'],['首次低于半血，回甲 30 并护身 3 秒','First low · +30 armor & ward 3s']],
+ ['接力','Relay','#7eeaca',['目标或淘汰回甲 18，淘汰间隔 8 秒','Task or kill (8s) · +18 armor'],['接力后 6 秒增伤 20% 并减伤 15%','Relay · +20% damage, −15% taken 6s']],
+ ['接战','Pivot','#dab1ff',['换枪追击，收起的枪回填半匣','Swap hit · feed ½ stowed mag'],['追击回甲 14，增伤 25%','Swap hit · +14 armor, +25%']]
 ]
 export const perks=[
- ['鼓点','Beat','二连命中 +8% 伤害','2nd hit +8% damage'],
- ['弹链','Belt','三连命中回填 20% 弹匣','3 hits · feed 20% mag'],
- ['追电','Arc','连续命中窗口延长至 4 秒','Chain window 4s'],
- ['余波','Ripple','三连命中回复 10 血','3 hits · +10 HP'],
- ['雷暴','Storm','每第四次连击 +28% 伤害','Every 4th hit +28%'],
- ['穿梭','Weave','淘汰后 4 秒内首击直接三连','Kill · start at 3 hits for 4s'],
- ['尖锋','Breach','10 米内伤害 +7%','≤10 m · +7% damage'],
- ['冲撞','Bash','近距淘汰回填 30% 弹匣','Close kill · feed 30% mag'],
- ['裂纹','Crack','对无甲目标增伤 10%','Unarmored · +10% damage'],
- ['热身','Rush','近距命中回 7 血，间隔 3 秒','Close hit · +7 HP / 3s'],
- ['反扑','Counter','半血以下近距增伤 22%','Below 50 HP · close +22%'],
- ['夺甲','Plunder','近距淘汰 +22 甲，超额转回复','Close kill · +22 armor, excess heals'],
- ['校准','Zero','20 米外伤害 +7%','≥20 m · +7% damage'],
- ['高台','Perch','高差优势 2 米以上增伤 9%','2 m above target · +9%'],
- ['掩护','Cover','20 米外受击减伤 10%','Long hits taken −10%'],
- ['折返','Turn','远距淘汰回 18 血','Long kill · +18 HP'],
- ['静默','Still','3 秒未命中后首击增伤 16%','First hit after 3s +16%'],
- ['长风','Tailwind','远距命中回填 1 发，间隔 2 秒','Long hit · feed 1 round / 2s'],
- ['慢燃','Kindle','脱战 6 秒后每秒回 3 血','After 6s safe · +3 HP/s'],
+ ['鼓点','Beat','每两连增伤 16%','Every 2nd hit +16%'],
+ ['弹链','Belt','三连回填 35% 弹匣','3 hits · feed 35% mag'],
+ ['追电','Arc','连击延至 5 秒，换目标不断连','5s chain across targets'],
+ ['余波','Ripple','每三连回 14 血','3 hits · +14 HP'],
+ ['雷暴','Storm','每三连增伤 35%','Every 3rd hit +35%'],
+ ['穿梭','Weave','淘汰后 6 秒，首击直接三连并增伤 30%','Kill · next hit starts at 3, +30% / 6s'],
+ ['尖锋','Breach','10 米内增伤 14%','≤10 m · +14% damage'],
+ ['冲撞','Bash','近距淘汰回填半匣','Close kill · feed ½ mag'],
+ ['裂纹','Crack','对无甲目标增伤 18%','Unarmored · +18% damage'],
+ ['热身','Rush','近击回 12 血，间隔 3 秒','Close hit · +12 HP / 3s'],
+ ['反扑','Counter','近击增伤 15%，自身半血下翻倍','Close +15%, doubled below half HP'],
+ ['夺甲','Plunder','近距淘汰回甲 35，超额回血','Close kill · +35 armor, excess heals'],
+ ['校准','Zero','16 米外增伤 14%','≥16 m · +14% damage'],
+ ['高台','Perch','高出目标 2 米增伤 18%','2 m above target · +18%'],
+ ['掩护','Cover','16 米外受击减伤 18%','Long hits taken −18%'],
+ ['折返','Turn','远距淘汰回 26 血','Long kill · +26 HP'],
+ ['静默','Still','3 秒未命中，首击增伤 25%','First hit after 3s +25%'],
+ ['长风','Tailwind','远击回 12 血并回填一发，间隔 2 秒','Long hit · +12 HP, feed 1 / 2s'],
+ ['慢燃','Kindle','脱战 4 秒，每秒回 5 血','Safe 4s · +5 HP/s'],
  ['陶瓷','Shell','部署额外 +20 甲','Spawn +20 armor'],
- ['急救','Aid','淘汰后回 16 血','Kill · +16 HP'],
- ['护心','Guard','半血以下减伤 12%','Below 50 HP · −12% taken'],
- ['回火','Reforge','破甲后 2 秒回 22 甲，冷却 18 秒','Break · +22 armor after 2s / 18s'],
- ['复燃','Phoenix','每次部署首次降至 30 血回 20 血','Once per life ≤30 HP · +20 HP'],
- ['快手','Deft','目标互动提速 32%','Tasks 32% faster'],
- ['行囊','Pack','每 28 秒补一匣备弹与小甲','Ammo and plate every 28s'],
- ['哨兵','Sentry','对携带者及精英增伤 12%','Carrier or elite · +12%'],
- ['信使','Porter','携带期间减伤 10%','Carrying · −10% taken'],
- ['顺风','Gale','互动成功后 6 秒增伤 15%','Task · +15% damage for 6s'],
- ['补给线','Lifeline','互动成功回 22 血并回填弹匣','Task · +22 HP and fill mag'],
- ['短打','Sidekick','手枪增伤 10%','Sidearm +10% damage'],
- ['备份','Backup','副武器淘汰填满主弹匣','Sidearm kill · feed primary'],
- ['游击','Skirmish','移动命中回 4 血，间隔 2 秒','Moving hit · +4 HP / 2s'],
- ['掠影','Slip','换枪命中后 3 秒内减伤 9%','Swap hit · 9% ward for 3s'],
- ['绝响','Finale','弹匣末发增伤 20%','Last round +20% damage'],
- ['接棒','Baton','换枪命中将连击推至第四段','Swap hit · jump to 4 hits']
+ ['急救','Aid','淘汰回 24 血','Kill · +24 HP'],
+ ['护心','Guard','半血以下减伤 20%','Below 50 HP · −20% taken'],
+ ['回火','Reforge','破甲 1 秒后回甲 32，冷却 14 秒','Break · +32 armor after 1s / 14s'],
+ ['复燃','Phoenix','每次部署首次降至 30 血回 32 血','Once per life ≤30 HP · +32 HP'],
+ ['快手','Deft','目标互动提速 50%，接力回 12 血','Tasks +50%, relay +12 HP'],
+ ['行囊','Pack','每 18 秒补一匣备弹和一块小甲','Ammo and plate every 18s'],
+ ['哨兵','Sentry','对携带者、精英及半血目标增伤 18%','Carrier, elite or low HP · +18%'],
+ ['信使','Porter','携带中或接力后 6 秒减伤 18%','Carry or relay · −18% taken 6s'],
+ ['顺风','Gale','目标或淘汰（间隔 8 秒）增伤 25% 持续 6 秒','Task or kill (8s) · +25% damage 6s'],
+ ['补给线','Lifeline','目标或淘汰（间隔 8 秒）回 26 血并填匣','Task or kill (8s) · +26 HP, fill mag'],
+ ['短打','Sidekick','手枪增伤 18%','Sidearm +18% damage'],
+ ['备份','Backup','手枪淘汰回 18 血并填满主弹匣','Sidearm kill · +18 HP, feed primary'],
+ ['游击','Skirmish','移动命中回 8 血，间隔 2 秒','Moving hit · +8 HP / 2s'],
+ ['掠影','Slip','换枪追击后 3 秒减伤 18%','Swap hit · −18% taken 3s'],
+ ['绝响','Finale','弹匣首发和末发增伤 25%','First and last round +25%'],
+ ['接棒','Baton','换枪追击直接三连，增伤 30%','Swap hit · jump to 3, +30%']
 ]
-export const tier=i=>[0,0,1,0,1,2,1,2][i]
+// A signature effect at spawn, then two links and a second build.
+export const tier=i=>[2,1,0,1,2][i]
 export const family=id=>schools[Math.floor(id/6)]
 const count=(deck,group)=>Array.from(deck).reduce((s,c)=>s+(Math.floor(parseInt(c,36)/6)===group),0)
 export function combo(deck,id,L){
@@ -70,21 +71,33 @@ function draw(seed){
   return ((x^x>>>14)>>>0)/4294967296
  }
 }
-// Spread the three slots across playstyles. A full set reduces the weight\n// of extras, leaving space for a second combo. No duplicates
-// within a hand, no stacking identical cards. Reroll salt stays at the referee.
-export function choices(seed,id,index,deck='',salt=0,exclude=[]){
+const group=id=>Math.floor(id/6)
+export function choices(seed,id,index,deck='',salt=0,exclude=[],reroll=-1){
  const random=draw(seed^Math.imul(index+1,73489)^Math.imul(id+9,7919)^salt)
- const pool=perks.map((_,n)=>n).filter(n=>(n%6>>1)===tier(index)&&!deck.includes(n.toString(36))&&!exclude.includes(n))
+ const pick=items=>items[Math.floor(random()*items.length)]
+ const owned=schools.map((_,g)=>count(deck,g))
+ const blocked=exclude.filter((_,slot)=>slot!==reroll).map(group)
+ const pool=schools.map((_,g)=>{
+  const first=6*g+tier(index)*2
+  return [first,first+1].filter(n=>!deck.includes(n.toString(36))&&!exclude.includes(n))
+ })
+ const open=pool.map((_,g)=>g).filter(g=>pool[g].length&&!blocked.includes(g))
+ // Prefer completing a triple, then building a pair. If the linked slot is
+ // rerolled, preserve its link when possible. Never repeat a retained school.
+ const link=n=>open.filter(g=>owned[g]===n)
+ const best=[2,1,3,4].find(n=>link(n).length||blocked.some(g=>owned[g]===n))
+ const forced=best&&!blocked.some(g=>owned[g]===best)?pick(link(best)):null
  const hand=[]
- for(let j=0;j<3&&pool.length;j++){
-  const seen=new Set(hand.map(n=>Math.floor(n/6)))
-  const weights=pool.map(n=>{
-   const g=Math.floor(n/6),links=count(deck,g)
-   return (seen.has(g)?.14:1)*(links===1?1.05:links===2?.61:links>=3?.55:1)
-  })
-  let roll=random()*weights.reduce((a,b)=>a+b,0)
-  const k=weights.findIndex(w=>(roll-=w)<=0)
-  hand.push(pool.splice(k,1)[0])
+ while(open.length&&hand.length<3){
+  const g=!hand.length&&forced!==null?forced:pick(open)
+  open.splice(open.indexOf(g),1)
+  hand.push(pick(pool[g]))
+ }
+ // Rerolls consume the first draw. Regular offers shuffle the guaranteed
+ // link so that a timer auto-pick cannot always complete a perfect build.
+ if(!exclude.length)for(let i=hand.length-1;i>0;i--){
+  const j=Math.floor(random()*(i+1))
+  ;[hand[i],hand[j]]=[hand[j],hand[i]]
  }
  return hand
 }

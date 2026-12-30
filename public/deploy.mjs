@@ -146,5 +146,6 @@ export function advance(p,u,dt){
  }
 }
 export function predicted(q){
- return {...(q.climb?{climb:{...q.climb}}:{}),x:q.x,y:q.y,z:q.z,vx:q.vx||0,vz:q.vz||0,vy:q.vy,lift:q.lift||0,crouch:q.crouch||0,peek:q.peek||0,drop:q.drop?{...q.drop}:null}
+ return {...(q.climb?{climb:{...q.climb}}:{}),x:q.x,y:q.y,z:q.z,vx:q.vx||0,vz:q.vz||0,vy:q.vy,lift:q.lift||0,crouch:q.crouch||0,peek:q.peek||0,drop:q.drop?{...q.drop}:null,
+  stamina:q.stamina??100,staminaWait:q.staminaWait||0,winded:!!q.winded}
 }

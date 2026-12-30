@@ -3,7 +3,13 @@
 // Animation and sound use the exact threshold. The referee can first
 // observe it on the following whole tick. Keep the steady window intact.
 export const fullDrawThreshold=23+.15*30
-export const bowId=12,minimumDraw=5,fullDraw=Math.ceil(fullDrawThreshold),steadyUntil=fullDraw+29,drawLimit=steadyUntil+36
+export const bowId=12,fullDraw=Math.ceil(fullDrawThreshold),minimumDraw=fullDraw,steadyUntil=fullDraw+29,drawLimit=steadyUntil+36
+// Clockwise screen angle. The sight axis, held bow and remote pose level
+// together in the last fifth of the pull, with or without magnification.
+export function bowCant(ticks=0,ads=0){
+ const t=Math.max(0,Math.min(1,(ticks/fullDraw-.8)*5))
+ return (18+14*ads)*(1-t*t*(3-2*t))*Math.PI/180
+}
 export const nockTime=.46
 export const tension=ticks=>Math.min(1,Math.max(0,ticks||0)/fullDrawThreshold)
 export const fatigue=ticks=>Math.min(1,Math.max(0,(ticks||0)-steadyUntil)/(drawLimit-steadyUntil))

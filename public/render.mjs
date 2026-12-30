@@ -932,7 +932,7 @@ async function buildStage(pool,level,report,practice){
   const armed=play&&!loc.drop&&!state.replay,canopy=chute(state,eye,t)
   guide(state,cam,t)
   for(let o of playerModels)o.visible=armed&&o===hand
-  levelWeapon(hand,weapon,state.bits,ads)
+  levelWeapon(hand,weapon,state.bits,ads,state.bowRoll)
   armsRig.update(state,dt,t,hand)
   // Ejection and muzzle light use the final wrist pose, including sprint exit.
   debris.draw(dt,hand,weapon,ads,state.bits||0,state.reload,state.impulse?.age,state.rounds)

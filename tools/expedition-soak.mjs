@@ -92,7 +92,7 @@ try{
   let stage=-1
   while(leader.state.phase==='play'){
    const m=leader.state,e=m.zone.ex
-   assert(Date.now()-begin<1460000)
+   assert(Date.now()-begin<600000)
    if(stage!==e.i){
     stage=e.i
     report({run,stage:stage+1,t:+m.time.toFixed(2),site:e.site,pos:m.players.slice(0,2).map(p=>[p.x,p.z]),score:e.scores.slice(0,2),secured:e.secured})
@@ -111,10 +111,10 @@ try{
   }
   await wait(()=>seats.every(c=>c.state.phase==='end'))
   const m=leader.state
-  assert(m.time>=1320&&m.time<1321)
+  assert(m.time>0&&m.time<=575)
   assert.equal(m.winner,seats[1].state.winner)
-  assert(m.zone.ex.cards.every(a=>a.length===8))
-  assert.equal(stage,7);assert(seats[1].rejoined)
+  assert(m.zone.ex.cards.every(a=>a.length===5))
+  assert.equal(stage,4);assert(seats[1].rejoined)
   const seconds=(Date.now()-begin)/1000
   report({run,pass:true,seconds,frames:leader.frames,kBps:+(leader.bytes/seconds/1000).toFixed(1),
    tickP95:pct(leader.costs,.95),intervalP95:pct(leader.gaps,.95),intervalP99:pct(leader.gaps,.99),

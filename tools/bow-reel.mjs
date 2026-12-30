@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {tmp} from './devcache.cjs'
 import {open} from './online-guard.cjs'
 import {testHost} from '../cloud/test-host.mjs'
+import {fullDraw} from '../public/archery.mjs'
 const fallback=process.argv.includes('--gl'),tag=fallback?'CB40-GL':'CB40-GPU'
 const dir=join(tmp,'factory-qa',tag)
 await mkdir(dir,{recursive:true})
@@ -31,7 +32,7 @@ try{
   document.querySelector('canvas').requestPointerLock()
   const render=r.draw
   r.draw=(s,dt,t)=>{
-   window.frame={time:t,draw:s.drawTicks,rounds:s.rounds,weapon:s.weapon,x:s.loc?.x}
+   window.frame={time:t,draw:s.drawTicks,ads:s.ads,roll:s.bowRoll,rounds:s.rounds,weapon:s.weapon,x:s.loc?.x}
    render(s,dt,t)
   }
  })
@@ -48,11 +49,24 @@ try{
  const settle=async time=>page.waitForTimeout(time)
  await settle(530)
  await frame('rest','01　搭箭')
+ await page.mouse.down({button:'right'})
+ await page.waitForFunction(()=>frame.ads>.96)
+ assert.equal(await page.evaluate(()=>window.frame.draw),0)
+ await page.waitForFunction(()=>frame.roll>.54)
+ await page.mouse.down()
+ await charge('draw')
+ await page.mouse.up()
+ for(let i=0;i<4;i++)await page.mouse.click(700,390)
+ await page.mouse.up({button:'right'})
+ await page.waitForFunction(()=>frame.ads===0&&!frame.draw)
+ await ammo(40)
  await page.mouse.down()
  await page.waitForFunction(()=>window.frame.draw>9)
  await frame('draw','02　拉弦')
  await charge('ready')
  await frame('anchor','03　满弓')
+ assert.equal(await page.evaluate(()=>window.frame.ads),0)
+ assert.equal(await page.evaluate(()=>window.frame.roll),0)
  await ammo(40)
  await page.mouse.up()
  await page.waitForFunction(()=>frame.rounds===39)
@@ -90,11 +104,14 @@ try{
  await page.mouse.down()
  await charge('ready')
  await frame('scope')
+ await page.mouse.up({button:'right'})
+ await page.waitForFunction(()=>frame.ads===0)
+ assert(await page.evaluate(ticks=>window.frame.draw>=ticks&&window.frame.roll===0,fullDraw))
+ await ammo(39)
  await charge('tired')
  await frame('fatigue')
  await page.keyboard.press('r')
  await page.mouse.up()
- await page.mouse.up({button:'right'})
  await settle(170)
  await ammo(39)
  const initial=await page.evaluate(()=>window.frame.x)
@@ -107,7 +124,7 @@ try{
  await settle(320)
  await ammo(38)
  assert.deepEqual(issues,[])
- console.log('PASS',await page.evaluate(()=>r.stats.gpu?'WebGPU':'WebGL2'),'switch, pointer loss, blur, overdraw, scope, cancellation, mobile release')
+ console.log('PASS',await page.evaluate(()=>r.stats.gpu?'WebGPU':'WebGL2'),'aim alone, rapid clicks, hip draw, cant, switch, pointer loss, blur, overdraw, exit ADS, cancellation, moving release')
  const board=await browser.newPage({viewport:{width:1460,height:1380}})
  const html='<!doctype html><meta charset="utf-8"><style>body{background:#10191f;padding:18px;color:#fff;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:12px;font:600 19px system-ui}figure{margin:0;background:#1d2a33}img{display:block;width:100%}figcaption{padding:9px 14px;color:#ffd193}</style>'+shots.join('')
  await board.setContent(html)

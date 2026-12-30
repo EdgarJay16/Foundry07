@@ -2,11 +2,11 @@ import {capacity,arenaPath} from '../public/arena.mjs'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
-import {spawns,move,stairs,loot,blocked} from '../public/world.mjs'
+import {spawns,move,stairs,loot,blocked,walkSpeed} from '../public/world.mjs'
 for(let s of stairs){
  let p={x:s.x,z:s.z,y:s.y,vy:0}
  // Allow the standing start, then check the landing at the actual end of the flight.
- const distance=s.n*.36,limit=Math.ceil((.35+distance/4.35)*30)
+ const distance=s.n*.36,limit=Math.ceil((.35+distance/walkSpeed)*30)
  for(let i=0;i<limit&&(p.z-s.z)*s.dir<distance;i++)move(p,{z:s.dir,x:0},1/30)
  assert((p.z-s.z)*s.dir>=distance)
  console.log('stair',s.x,s.z,p.y,p.z)

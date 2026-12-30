@@ -24,9 +24,10 @@ for(let i=0;i<games;i++){
    if(p.armor>a.armor)total.plated++
    if(a.pack&&p.nGrab>a.grabs)total.packs++
    if(p.evade>r.time&&p.evade>0&&p.evade!==a.evade)total.cover++
-   if(a.run!==(p.speed>.82)){
+   const running=p.speed>(a.run?.57:.71)
+   if(a.run!==running){
     if(r.time-a.change<.25)total.jitter++
-    a.change=r.time;a.run=p.speed>.82
+    a.change=r.time;a.run=running
    }
    a.hp=p.hp;a.armor=p.armor;a.pack=!!p.search;a.grabs=p.nGrab;a.evade=p.evade
   }

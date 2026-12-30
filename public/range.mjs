@@ -4,7 +4,7 @@ import {spawnArmor} from './support.mjs'
 import {bowId,bowStep} from './archery.mjs'
 import {launchArrow,advanceArrow} from './arrow-flight.mjs'
 import {freshLoadout,capacity,part,slots,reloadTime,armorCap} from './loadout.mjs'
-import {advanceHandling,applyDamage,resolveShot,cycleDelay,decayDelay} from './arsenal.mjs'
+import {advanceHandling,applyDamage,resolveShot,cycleDelay,decayDelay,beginSwitch,advanceSwitch} from './arsenal.mjs'
 
 export const rack=[4,9,0,1,8,7,5,10,6,2,3,11,12]
 export const hotkeys=['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal','BracketRight']
@@ -35,7 +35,7 @@ export function installDeck(){
 }
 
 function origin(){
- return {...line,vx:0,vy:0,vz:0,lift:0,peek:0,crouch:0,yaw:0,pitch:0,travel:0,pace:0,speed:0,climb:null}
+ return {...line,vx:0,vy:0,vz:0,lift:0,peek:0,crouch:0,yaw:0,pitch:0,travel:0,pace:0,speed:0,climb:null,stamina:100,staminaWait:0,winded:false,swapTicks:0}
 }
 const emptyScore=()=>({shots:0,hits:0,heads:0,kills:0,damage:0,paper:0})
 export function createRange(emit=()=>{},random=Math.random){
@@ -60,13 +60,13 @@ export function createRange(emit=()=>{},random=Math.random){
  function ready(reset=false){
   arrows.length=0
   if(reset||p.weapon!==12)p.mags[p.weapon]=capacity(p)
-  p.cd=.21;p.ads=false;p.load=p.sight=p.moveCone=p.heat=0
+  p.cd=Math.max(.21,(p.swapTicks||0)/30);p.ads=false;p.load=p.sight=p.moveCone=p.heat=0
   p.drawTicks=p.drawSeq=0
   for(const target of targets)restore(target)
  }
  function select(i){
   if(!rack.includes(i)||i===p.weapon)return false
-  p.weapon=i;p.bits=p.mods[i];ready()
+  p.weapon=i;p.bits=p.mods[i];ready();beginSwitch(p)
   return true
  }
  function mount(id){
@@ -93,7 +93,7 @@ export function createRange(emit=()=>{},random=Math.random){
   else for(const q of targets)restore(q)
  }
  function reload(){
-  if(p.weapon===12||p.weapon===3||p.load||p.mags[p.weapon]>=capacity(p))return
+  if(p.weapon===12||p.weapon===3||p.swapTicks||p.load||p.mags[p.weapon]>=capacity(p))return
   p.load=reloadTime(p.weapon,p.bits)
   emit({event:'reload',i:p.weapon,duration:p.load})
  }
@@ -107,8 +107,8 @@ export function createRange(emit=()=>{},random=Math.random){
    old.x=q.x;old.y=q.y;old.z=q.z
    q.x=x;q.travel+=Math.abs(delta)
    q.speed=Math.abs(delta)/(dt*7.6);q.pace=q.speed*1.5;q.lateral=-Math.sign(delta)
-   q.sink=q.pace*(.061-.025*Math.cos(q.travel*5.12))
-   q.stride=Math.sin(q.travel*2.56)*q.pace;q.lean=.045*q.pace
+   q.sink=q.pace*(.061-.025*Math.cos(q.travel*4.34))
+   q.stride=Math.sin(q.travel*2.17)*q.pace;q.lean=.045*q.pace
   }
  }
  function damage(score,q,n){
@@ -143,6 +143,7 @@ export function createRange(emit=()=>{},random=Math.random){
   emit({event:'shot',...shot})
  }
  function step(u){
+  if(p.swapTicks){u={...u};advanceSwitch(p,u)}
   state.time+=dt
   updateTargets()
   if(arrows.length){
@@ -174,6 +175,6 @@ export function createRange(emit=()=>{},random=Math.random){
   if(!p.mags[p.weapon])reload()
   else if(u.fire)fire()
  }
- select(rack[0]);p.cd=0
+ select(rack[0]);p.cd=p.swapTicks=0
  return state
 }

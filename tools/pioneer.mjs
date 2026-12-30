@@ -1,7 +1,7 @@
 // Exercise regional shuffles, ground starts and collision integration without a browser.
 import {capacity} from '../public/arena.mjs'
 import assert from 'node:assert/strict'
-import {loot,blocked,move,trace,guns,rng} from '../public/world.mjs'
+import {loot,blocked,move,trace,guns,rng,walkSpeed,sprintSpeed} from '../public/world.mjs'
 import {freshLoadout,gunFor,weaponTypes,fit,attachments,part,magazine,reloadTime} from '../public/loadout.mjs'
 import {flightPlan,predicted,advance} from '../public/deploy.mjs'
 import {lootFor} from '../public/distribution.mjs'
@@ -95,7 +95,7 @@ for(const walk of [true,false]){
   assert.deepEqual(b,a)
   ;(k<18?v:release).push(+a.vx.toFixed(3))
  }
- const top=walk?4.35:7.6
+ const top=walk?walkSpeed:sprintSpeed
  assert(v[0]>0&&v[0]<.35&&v[3]>v[1]&&v[5]<top*.55)
  assert(v.every((n,i)=>i===0||n>=v[i-1]))
  assert.equal(v.at(-1),top)

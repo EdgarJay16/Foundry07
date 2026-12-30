@@ -10,6 +10,7 @@ import {pumpRelease,twinRelease} from '../public/shot-shell.mjs'
 import {effects} from '../public/effects.mjs'
 import {guns,rng} from '../public/world.mjs'
 import {Trigger,cone} from '../public/arsenal.mjs'
+import {fullDraw,nockTime} from '../public/archery.mjs'
 import {part,primaries,recoilScale,sightRate} from '../public/loadout.mjs'
 import {comparison} from '../public/gear.mjs'
 import {WeaponRecoil,handling,movementSpread,pumpPull} from '../public/recoil.mjs'
@@ -35,7 +36,7 @@ function burst(i,hz,bits=0,ads=0){
   motion.advance(next-t);t=next
   if(cmdTime<=next){
    const aim=motion.aim(0,0)
-   const loose=i===12&&(seq===23||seq===61)
+   const loose=i===12&&(seq===fullDraw||seq===fullDraw*2+Math.ceil(nockTime*30)+1)
    if(trigger.step({seq:++seq,fire:!loose,loose})){
     motion.fire(i,bits,ads)
     close(aim.pitch,motion.aim(0,0).pitch)
@@ -133,6 +134,22 @@ assert(!comparison(zh=>zh,5,0,part(21)).includes('横摆'))
 for(const [id,pct] of [[10,16],[12,12],[22,18]])assert(part(id).hint.every(s=>s.includes('−'+pct+'%')))
 console.log('PASS vertical foregrip, horizontal angled grip, muzzle stacking, sights and loadout comparison')
 
+function breathing(hz,stamina,ads=0){
+ const motion=new GunMotion(),state={id:1,loc:{x:0,y:0,z:0,stamina},ads,weapon:4,yaw:0,pitch:0}
+ const samples=[]
+ for(let j=0;j<8*hz;j++){
+  const pose=motion.step(state,1/hz,j/hz)
+  finite(pose)
+  if(j>=2*hz)samples.push(pose.y)
+ }
+ return Math.max(...samples)-Math.min(...samples)
+}
+for(const rate of [30,60,120]){
+ const resting=breathing(rate,100),tired=breathing(rate,0)
+ assert(resting>.005&&tired>1.6*resting&&tired<.017)
+ close(breathing(rate,0,1),0)
+ close(breathing(60,0),tired,.0001)
+}
 function strides(weapon,hz){
  const motion=new GunMotion(),dt=1/hz
  const loc={x:0,y:0,z:0,vx:0,vy:0,vz:0}

@@ -36,8 +36,8 @@ function sync(){
  assert.equal(trigger.drawTicks,archer.drawTicks)
  assert.equal(trigger.remaining,archer.mags[bowId])
 }
-function input(fire=false,loose=false){
- const command={seq:++seq,x:0,z:0,fire,loose,yaw:0,pitch:.29,ads:true,round:room.round,draw:999,drawTicks:999}
+function input(fire=false,loose=false,ads=true){
+ const command={seq:++seq,x:0,z:0,fire,loose,yaw:0,pitch:.29,ads,round:room.round,draw:999,drawTicks:999}
  const packet=inputPacket(command)
  assert.equal('draw' in packet||'drawTicks' in packet,false)
  assert.equal(!!packet.loose,loose)
@@ -51,24 +51,32 @@ function input(fire=false,loose=false){
  if(predicted)assert.equal(trigger.accept(reports.at(-1).serial),false)
  if(seq%2===0)sync()
 }
-const hold=n=>{for(let i=0;i<n;i++)input(true)}
+const hold=(n,ads=true)=>{for(let i=0;i<n;i++)input(true,false,ads)}
 sync()
+assert.equal(minimumDraw,fullDraw)
+for(let i=0;i<fullDraw+3;i++)input()
+assert.equal(archer.drawTicks,0)
 input(false,true)
 hold(minimumDraw-1);input(false,true)
+assert.equal(archer.drawTicks,0)
+for(let i=0;i<5;i++){hold(3,false);input(false,true,false)}
 hold(fullDraw);input();input(false,true)
 hold(fullDraw);input(true,true)
 assert.equal(reports.length,0)
-hold(fullDraw);input(false,true);input(false,true)
+hold(fullDraw-6);hold(6,false)
+assert.equal(archer.drawTicks,fullDraw)
+assert.equal(reports.length,0)
+input(false,true,false);input(false,true,false)
 assert.equal(reports.length,1)
 assert.equal(reports[0].draw,fullDraw)
 assert.equal(reports[0].i,bowId)
 assert.equal(archer.mags[bowId],39)
 hold(4);input(false,true)
 assert.equal(reports.length,1)
-hold(drawLimit+30);sync()
+hold(drawLimit+30,false);sync()
 assert.equal(trigger.drawTicks,drawLimit)
 assert.equal(archer.mags[bowId],39)
-input(false,true)
+input(false,true,false)
 assert.equal(reports.length,2)
 assert.equal(reports.at(-1).draw,drawLimit)
 hold(44);archer.last=Date.now()-1000
@@ -95,7 +103,7 @@ assert.equal(trigger.accept(1),false);assert.equal(trigger.accept(1),false)
 console.log('PASS one confirmation after resimulation of',waiting.length+1,'unacknowledged inputs')
 
 const samples=[]
-for(const ticks of [minimumDraw,15,fullDraw]){
+for(const ticks of [5,15,fullDraw]){
  for(const distance of [10,40,70]){
   const g={...arrowProfile(guns[bowId],ticks),range:distance}
   const shot=arrowTrace([0,150,0],[0,0,-1],[],g)

@@ -10,8 +10,8 @@ import {meleeTitle} from './career-catalog.mjs'
 import {duelTarget,victory,launchAction} from './operations.mjs'
 import {parseFriend,joinInfo,friendSocket,hostSignal,stopPeers,roomLink,linkTarget} from './friends.mjs'
 import {WeaponRecoil,movementSpread} from './recoil.mjs'
-import {arrowSpread,bowId,drawLimit,fullDraw,minimumDraw,tension} from './archery.mjs'
-import {bowFeedback} from './bow-feedback.mjs'
+import {arrowSpread,bowId,drawLimit,fullDraw,tension} from './archery.mjs'
+import {bowFeedback,bowRoll} from './bow-feedback.mjs'
 import {LookFilter,readSensitivity,readBob,wrap,maxPitch,stance,held,preferences,protection,setupBindings,gameKeys,label,modified} from './controls.mjs'
 import {customize} from './customize.mjs'
 import {careerPanel} from './career.mjs'
@@ -26,7 +26,7 @@ import {createRenderer} from './render.mjs'
 import {createBaseStage} from './base-stage.mjs'
 import {switchWorld} from './world.mjs'
 import {guns,loot,clamp,mix,distance,blocks,towers,spawns} from './world.mjs'
-import {has,options,searchTime,cone,Trigger} from './arsenal.mjs'
+import {has,options,searchTime,switchTicks,cone,Trigger} from './arsenal.mjs'
 import {baseAudio,primeField,musicVolume,confirmedHit,step,play,unlock,listen,volume,balance,nearMiss,postureSound} from './sound.mjs'
 const $=s=>document.getElementById(s),args=new URLSearchParams(location.search)
 import {backpack} from './backpack.mjs'
@@ -45,7 +45,7 @@ let tap=false,keys={},mouse=false,right=false,jump=false,seq=0,pending=[],debt=0
 const motion=new MotionBuffer(),link=new LinkMeter(),trigger=new Trigger(),bag=backpack(L,send,lock,suspend)
 const wheel=quickWheel(L,send,play)
 const bowHUD=bowFeedback($('bowMeter'),play)
-let loose=false,stopNock
+let loose=false,letDown=false,stopNock
 let lastWeapon=-1,stopReload,lastGather=0,pickHistory=[],wounded=0,bearing=0,equipAt=0
 const pickupFocus=new PickupFocus(),shots=new WeaponRecoil()
 let moveCone=0,drill=null,station=null
@@ -115,7 +115,7 @@ function describe(add,offer=false){
  if(!add)return ''
  let line=[]
  if(add.gun>=0&&!offer)line.push(weaponLabel(add.gun))
- if(add.gun===bowId&&offer)line.push(L('按住左键拉弦，松手射击 · R 收弓 · 箭矢不可补充','Hold LMB to draw, release to fire · R Let down · No refills'))
+ if(add.gun===bowId&&offer)line.push(L('左键按住拉弓，满弓松开发射 · 右键开镜 · 切枪取消','Hold LMB, release at full draw · RMB aims · Switch to cancel'))
  for(const a of suppliesKit)if(add[a.key])line.push(L(...a.title)+' +'+add[a.key])
  if(!offer)for(const t of add.parts||[]){
   const fit=add.mounted?.find(a=>a.t===t)
@@ -669,7 +669,7 @@ function receive(m){
    while(pending.length&&pending[0].seq<=m.seq)pending.shift()
    trigger.sync(m,me,pending)
    moveCone=m.moveCone??me.speed??0
-   let p=predicted({...me,lift:m.lift,vx:m.vx,vz:m.vz})
+   let p=predicted({...me,lift:m.lift,vx:m.vx,vz:m.vz,stamina:m.report?.stamina,staminaWait:m.report?.staminaWait,winded:m.report?.winded})
    if(m.time>0&&!roundPaused())for(let u of pending)advance(p,u,1/30)
    if(!watch&&prev?.phase==='play'&&!me.drop&&(prev.players[m.id]?.drop||prev.time<0&&m.time>=0)){
     equipAt=received;mouse=right=tap=jump=false
@@ -789,6 +789,9 @@ const controlsPaused=(look=false)=>preparing||stageFailed||!sessionReady||!!snap
 const captured=()=>document.pointerLockElement===world&&!document.hidden&&focused
 let focused=document.hasFocus(),toggleRun=false,locking=false
 function cancelBow(slack=false){
+ // A second press can arrive before the next 30 Hz command. Reserve a
+ // neutral sample so it never inherits the previous pull or a pending shot.
+ if(me?.weapon===bowId&&(mouse||loose))letDown=true
  mouse=tap=loose=false
  stopNock?.();stopNock=null
  trigger.drawTicks=0
@@ -878,7 +881,10 @@ window.addEventListener('mousedown',e=>{
 },true)
 window.addEventListener('mouseup',e=>{
  if(e.button===0){
-  if(mouse&&me?.weapon===bowId&&captured()&&!controlsPaused()&&!watch&&!bag.visible&&!wheel.active&&!$('settings').open)loose=true
+  if(mouse&&me?.weapon===bowId&&captured()&&!controlsPaused()&&!watch&&!bag.visible&&!wheel.active&&!$('settings').open){
+   if(!letDown&&(drill?me:trigger).drawTicks>=fullDraw)loose=true
+   else cancelBow(true)
+  }
   mouse=false
  }
  if(e.button===2)right=false
@@ -1028,6 +1034,21 @@ let radar,compass,vitals,releaseInstruments
 const reduced=matchMedia('(prefers-reduced-motion:reduce)')
 const replay=new LastMoment(),overlay=actionOverlay(L),markers=hitDisplay($('hit'),$('hitNumbers'),L)
 let lastCombat=null,mapTime=0,lastMap=false
+let lastEnergy=''
+function staminaHUD(p){
+ const amount=Math.round(p.stamina??100),winded=!!p.winded
+ const key=watch||p.drop?'hidden':amount+(winded?'!':'')
+ if(key===lastEnergy)return
+ lastEnergy=key
+ const bar=$('stamina')
+ bar.hidden=key==='hidden'
+ if(bar.hidden)return
+ bar.setAttribute('aria-label',L('体力','Stamina'))
+ bar.setAttribute('aria-valuenow',amount)
+ bar.classList.toggle('low',amount<30)
+ bar.classList.toggle('winded',winded)
+ $('staminaLine').style.transform='scaleX('+amount*.01+')'
+}
 function hud(p,alive,t){
  let {zone:z,time:elapsed,mags,ammo,med}=snapshot,w=p.weapon
  const full=!!keys.KeyM
@@ -1102,12 +1123,12 @@ function hud(p,alive,t){
 // spread and shot pulse. Post-collision movement has already been filtered.
 const cross=$('cross')
 let gapBase=0,reticleGun=-1
-function reticle(p,loc,dt,draw){
+function reticle(p,loc,dt,draw,cant=0){
  const w=p.weapon,sight=p.bits&2?'hasScope':p.bits&64?'hasPrism':''
  const hip=guns[w].pellets?'scatter':w===0||w===6||w===12?'precision':w===1?'pdw':guns[w].id
  const name=aim<=.6?hip:aim>.96&&sight?'aim glassAim '+sight:p.bits&67?'aim':'aim iron'
  if(cross.className!==name)cross.className=name
- if(sight&&aim>.96)cross.style.setProperty('--axis',((loc.peek||0)*.15)+'rad')
+ if(sight&&aim>.96)cross.style.setProperty('--axis',((loc.peek||0)*.15+cant)+'rad')
  const air=loc.lift??(Math.abs(loc.vy)>0),heat=(watch?p.heat:snapshot.heat)||0
  const speed=watch?(p.moveCone??p.speed??p.pace):moveCone
  const unit=innerHeight*.64
@@ -1153,10 +1174,12 @@ function frame(now){
   // Timestamp the write. A RAF timestamp may precede it by an entire stall.
   if(!drill&&now-lastPing>1000){lastPing=performance.now();send({type:'ping',at:lastPing})}
   let dx=(keys.KeyD?1:0)-(keys.KeyA?1:0),dz=(keys.KeyW?1:0)-(keys.KeyS?1:0)
-  const aiming=right||held(keys,config.scope)
+  const swapping=drill?me.swapTicks:snapshot.report?.swapTicks||0
+  const aiming=!swapping&&(right||held(keys,config.scope))
   if(me.weapon===bowId&&(mouse||loose)&&(!captured()||controlsPaused()||wheel.active||bag.visible||watch||me.heal||me.drop||self.climb||!drill&&now-received>530))cancelBow()
   let u={x:dx*Math.cos(yaw)+dz*Math.sin(yaw),z:dx*Math.sin(yaw)-dz*Math.cos(yaw),yaw,pitch,ads:aiming,...stance(keys,config,toggleRun,mouse||tap||aiming||me.heal||me.load),fire:mouse||tap,gather:!!keys.KeyF,rtt}
   u.treat=me.heal>0
+  if(swapping)u.fire=false
   if(u.treat){u.run=false;u.ads=false;u.fire=false}
   if(me.drop||wheel.active||self?.climb)Object.assign(u,{ads:false,peek:0,fire:false,run:false,crouch:false,gather:false})
   if(keys.KeyF&&now>lastGather)gather(true)
@@ -1174,14 +1197,12 @@ function frame(now){
    debt-=1/30
    advanceGun(remaining-debt);remaining=debt
    if(watch||snapshot.time<0||roundPaused())continue
-   let cmd={...u,...shots.aim(yaw,pitch),seq:++seq,type:'input',jump:jump&&!me.load&&(!u.fire||u.ads)};jump=false;tap=false;u.fire=mouse&&!me.drop&&!wheel.active&&!u.treat
-   if(loose){
-    loose=false
-    if(me.weapon===bowId){
-     cmd.fire=false;cmd.loose=true
-     if((drill?me:trigger).drawTicks<minimumDraw)bowHUD.clear(true)
-    }
+   let cmd={...u,...shots.aim(yaw,pitch),seq:++seq,type:'input',jump:jump&&!me.load&&(!u.fire||u.ads)};jump=false;tap=false;u.fire=mouse&&!swapping&&!me.drop&&!wheel.active&&!u.treat
+   if(loose||letDown){
+    if(me.weapon===bowId){cmd.fire=false;cmd.loose=loose&&!letDown}
+    loose=letDown=false
    }
+   if(swapping)cmd.fire=cmd.loose=cmd.ads=false
    if(drill){
     if(captured()&&!$('settings').open)drill.step(cmd)
     continue
@@ -1198,7 +1219,7 @@ function frame(now){
   if(!watch&&!roundPaused()&&snapshot.time>0&&debt>0&&(drill?captured():socket?.readyState===1&&now-received<550))advance(loc,u,debt)
   const pace=watch?p.pace:Math.min(1,Math.hypot(loc.vx,loc.vz)/5.07)
   const motionPlayer=players.find(q=>q.id===p.id)
-  specRunner=watch&&!p.ads&&!p.load&&!p.heal&&!p.crouch&&!p.peek&&motionPlayer.speed>(specRunner===p.id ? .73 : .87)?p.id:-1
+  specRunner=watch&&!p.ads&&!p.load&&!p.heal&&!p.crouch&&!p.peek&&motionPlayer.speed>(specRunner===p.id ? .57 : .71)?p.id:-1
   const qYaw=watch?motionPlayer.yaw:yaw,qPitch=watch?motionPlayer.pitch:pitch
   const bore=watch?null:shots.aim(yaw,pitch)
   if(!watch)moveCone=movementSpread(p.weapon,moveCone,clamp(Math.hypot(loc.vx,loc.vz)/7.6,0,1),dt)
@@ -1226,14 +1247,16 @@ function frame(now){
   state={play:true,inspectAt,emptyReload:p.load>0&&rounds===0,reduced:reduced.matches,bob,tilt:config.tilt,spectating:watch,rounds,layout:drill?loot:lootFor(snapshot.seed),look:p.look,locale:L,melee:drill?career.melee:p.melee??(watch?0:career.melee),
    use:p.use||'',useProgress,useDuration,
    showParts:!drill&&!watch&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&aim<.24&&!p.drop&&p.weapon!==3&&snapshot.bag.length<bagCap,
-   needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,bore,impulse,kick:0,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:clamp(1-(now-equipAt)/243,0,1),run:watch?specRunner===p.id:u.run&&!u.fire,reload,healing:p.heal>0}
+   needsGun:!watch&&p.weapon===3&&!bag.visible&&!wheel.active&&!mouse&&!keys.KeyM&&!snapshot.owned.some((o,i)=>i!==3&&o),loc:{...loc,y:focusY},yaw:qYaw,pitch:qPitch,turnYaw:watch?qYaw:yaw,turnPitch:watch?qPitch:pitch,ads:aim,bore,impulse,kick:0,sway,pace,weapon:p.weapon,bits:p.bits,id:p.id,players,items:snapshot.items,drops:snapshot.drops||[],selected,zone:snapshot.zone,loading,hurt:drill?0:Math.max(hurt,outsideZone(p,snapshot.zone)?.45:0),swap:watch?0:swapping?clamp((swapping-since*30)/switchTicks[p.weapon],0,1):clamp(1-(now-equipAt)/243,0,1),run:watch?specRunner===p.id:u.run&&!loc.winded&&!u.fire,reload,healing:p.heal>0}
   if(p.weapon===bowId){
    const draw=watch?motionPlayer.drawTicks:(mouse||loose)?(drill?p:trigger).drawTicks:0
    state.drawTicks=draw?Math.min(drawLimit,draw+(watch?0:debt*30)):0
+   state.bowRoll=bowRoll(state.drawTicks,aim,lastCombat?.id===p.id?lastCombat.bowRoll:undefined,dt)
   }
   bowHUD.update(state.drawTicks,watch,aim<.75?0:p.bits&2?2:p.bits&64?1:0)
   lastCombat=state
-  reticle(p,loc,dt,state.drawTicks)
+  reticle(p,loc,dt,state.drawTicks,state.bowRoll)
+  staminaHUD(loc)
   if(station)station.update(captured())
   else if(now-ui>45){ui=now;hud({...p,...loc,yaw:qYaw,pace},live,now)}
  }else listen(train?{x:0,y:2,z:12}:school?{x:0,y:4,z:-5}:{x:27,y:5,z:88},-.37,.057)
@@ -1432,9 +1455,7 @@ async function beginRange(){
   stopReload?.();stopReload=null
   shots.reset(me.weapon);clearMarkers();r.clearShots()
   equipAt=performance.now();aim=moveCone=0
-  // A weapon selected from the paused rack is ready on the first click.
-  // On the firing line keep held aim and fire through the normal draw delay.
-  if(!captured())me.cd=0
+  if(!captured()&&!me.swapTicks)me.cd=0
   tap=false
   if(reset){
    yaw=pitch=debt=0;focusY=undefined;otherSteps={};resetInput()
