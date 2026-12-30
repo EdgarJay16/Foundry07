@@ -123,6 +123,9 @@ for(const i of primaries)for(const [bits,v,h] of factors){
 }
 close(cone(4,0,1,false,0,16)/cone(4,0,1,false,0),.80)
 close(sightRate(4,128)/sightRate(4,0),1.17)
+// A 30 Hz referee reaches the bolt rifle's shoulder in ten frames, or
+// eleven with magnification. Its reflex optic remains the quicker option.
+assert.deepEqual([0,2,1].map(bits=>Math.ceil(30/sightRate(6,bits))),[10,11,8])
 const preview=comparison(zh=>zh,4,16,part(22))
 assert(preview.includes('垂直后坐 88% → 100%')&&preview.includes('水平后坐 100% → 82%'))
 assert(comparison(zh=>zh,4,1,part(9)).includes('瞄具横摆系数 60% → 40%'))

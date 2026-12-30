@@ -48,7 +48,7 @@ export const magazine=(i,bits=0)=>guns[i].mag+((bits&8)?[6,12,0,0,12,3,3,0,10,8,
 export const magnification=(i,bits)=>bits&2?4:bits&64?2.5:bits&1?1.7:guns[i].zoom
 // Fraction of the iron-sight swing retained by each optic, before FOV scaling.
 export const sightSway=bits=>bits&2?.40:bits&64?.50:bits&1?.60:1
-export const sightRate=(i,bits)=>[5.3,7.6,8.9,9,6.2,5.6,4.15,4.62,8.35,5.52,6.74,7.72,4.9][i]*(bits&1?1.22:bits&2?.87:1)*(bits&128?1.17:1)
+export const sightRate=(i,bits)=>[5.3,7.6,8.9,9,6.2,5.6,3.25,4.62,8.35,5.52,6.74,7.72,4.9][i]*(bits&1?1.22:bits&2?.87:1)*(bits&128?1.17:1)
 export const reloadTime=(i,bits)=>guns[i].load*(bits&256?.78:1)
 // Apply the muzzle device to both axes. Grips share one slot and affect
 // only their own axis. The loadout preview uses the same multipliers.
